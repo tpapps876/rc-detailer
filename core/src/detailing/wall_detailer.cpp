@@ -7,6 +7,7 @@
 #include "rcd/codes/bs8666.hpp"
 #include "rcd/codes/ec2.hpp"
 #include "rcd/detailing/bar_runs.hpp"
+#include "rcd/detailing/openings.hpp"
 #include "rcd/detailing/slab_detailer.hpp"
 #include "rcd/detailing/vertical_runs.hpp"
 
@@ -79,9 +80,11 @@ std::vector<double> wallHorizontalLevels(const WallInput& wall, const Box3& box,
 }
 
 WallContext wallContext(const WallInput& wall, const std::vector<WallInput>& walls,
-                        const std::vector<SlabInput>& slabs, const std::vector<ConcreteElement>& elements,
-                        const DetailingStandard& st) {
+                        const std::vector<SlabInput>& slabs, const std::vector<Opening>& openings,
+                        const std::vector<ConcreteElement>& elements, const DetailingStandard& st) {
     WallContext ctx;
+    for (const auto& o : openings)
+        if (o.elementId == wall.elementId) ctx.openings.push_back(o);
     const ConcreteElement* el = elementOf(wall.elementId, elements);
     if (!el) return ctx;
     ctx.head = slabTopMatOver(el->box, slabs, elements);
@@ -299,6 +302,8 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
             }
         }
     }
+    applyOpenings(out.bars, ctx.openings, {f.alongX ? Axis::Y : Axis::X, d.cover, d.fck, d.fyk, el->box}, st,
+                  out.issues);
     for (const auto& e : ctx.ends)
         out.issues.push_back({Severity::Info, wall.id,
                               "Horizontals run into " + e.throughId + " and turn along its far face (lap length)"});

@@ -44,13 +44,15 @@ struct WallContext {
     std::vector<Span> keepOutZ;
     // Horizontals of walls framing into this one: its verticals step off them.
     std::vector<CrossingLine> crossings;
+    // Openings in this wall: bars stop, trimmers added.
+    std::vector<Opening> openings;
 };
 
 // Of two perpendicular walls that meet: a wall whose end meets the other's side is the stem
 // (T-junction). At an L corner (both ends meet), the shorter wall is the stem (then higher id).
 WallContext wallContext(const WallInput& wall, const std::vector<WallInput>& walls,
-                        const std::vector<SlabInput>& slabs, const std::vector<ConcreteElement>& elements,
-                        const DetailingStandard& st);
+                        const std::vector<SlabInput>& slabs, const std::vector<Opening>& openings,
+                        const std::vector<ConcreteElement>& elements, const DetailingStandard& st);
 
 // Horizontal bar levels: from firstLinkOffset at the bar spacing, below any head bobs, moved
 // up off the keep-out bands.

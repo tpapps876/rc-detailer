@@ -271,3 +271,67 @@ TEST_CASE("Junctions: wall L corner, both faces turn the same way without crossi
     CHECK_NEAR(sw[1]->path[1].y, -33, 1e-9);
     CHECK(sw[0]->path[0].x > 0 && sw[1]->path[0].x > 0);  // both legs run along TW
 }
+
+#include "rcd/detailing/openings.hpp"
+
+namespace {
+
+// Wall example with a door in W1 (to the wall base) and a riser in S1.
+Model withOpenings() {
+    Model m = examples::wallSlab();
+    m.openings = {{"D1", "W1", {{2000, -100, 0}, {3000, 100, 2100}}, ""},
+                  {"R1", "S1", {{4000, 1500, 2750}, {4600, 2100, 3000}}, ""}};
+    return m;
+}
+
+}  // namespace
+
+TEST_CASE("Openings: cut a bar at a zone") {
+    Bar b = straightBar("A", "M", 12, {0, 0, 0}, {1000, 0, 0});
+    const Box3 zone{{400, -50, -50}, {600, 50, 50}};
+    const auto pieces = detailing::cutBar(b, zone);
+    CHECK(pieces.size() == 2);
+    CHECK_NEAR(pieces[0].path.back().x, 400, 1e-9);
+    CHECK_NEAR(pieces[1].path.front().x, 600, 1e-9);
+    CHECK_NEAR(pieces[1].shape.dims[0], 400, 1e-9);
+    // An L-bar keeps its bob on the piece that holds it: 11 -> 00 + 11.
+    b.path = {{0, 0, 0}, {1000, 0, 0}, {1000, 0, 300}};
+    const auto l = detailing::cutBar(b, zone);
+    CHECK(l.size() == 2 && l[0].shape.code == "00" && l[1].shape.code == "11");
+    CHECK_NEAR(l[1].shape.dims[0], 405, 1e-9);  // 600 to 1000 = 400, + 6 to the outside of the bend = 406 -> 405
+    CHECK(detailing::cutBar(b, {{-10, -50, -50}, {1010, 50, 350}}).empty());  // swallowed
+}
+
+TEST_CASE("Openings: trimmer positions step off existing bars") {
+    // H12: pitch 12 + 25 = 37. Start 1469 going down; a bar at 1465.5 pushes it to 1428.5.
+    const auto pos = detailing::trimmerPositions(2, 1469, -1, 12, {1465.5, 1268.4}, 0, 5000);
+    CHECK(pos.size() == 2);
+    CHECK_NEAR(pos[0], 1428.5, 1e-9);
+    CHECK_NEAR(pos[1], 1391.5, 1e-9);
+    CHECK(detailing::trimmerPositions(3, 40, -1, 12, {}, 0, 5000).size() == 2);  // 40, 3 then out of room
+}
+
+TEST_CASE("Openings: slab riser and wall door get trimmers, no clashes") {
+    const auto run = runDetailing(withOpenings());
+    CHECK(clashCount(run) == 0);
+    // No slab or wall bar passes through an opening (grown by cover).
+    for (const auto& b : run.bars) {
+        if (b.memberId == "S1")
+            CHECK(lengthInside(b.path, Solid({{{3975, 1475, 2700}, {4625, 2125, 3050}}})) < 1e-6);
+        if (b.memberId == "W1" && b.role != BarRole::Starter)
+            CHECK(lengthInside(b.path, Solid({{{1970, -200, 0}, {3030, 200, 2130}}})) < 1e-6);
+    }
+    // Slab B1 trimmers: H12, lbd = 410.8 -> 425 each side: 4000 - 425 to 4600 + 425 = 1450.
+    const auto tr = barsWith(run, "S1-TR-R1-");
+    CHECK(tr.size() == 16);  // 2 each side in each of the four mats
+    CHECK(std::any_of(tr.begin(), tr.end(), [](const Bar* b) { return b->dia == 12 && b->shape.dims[0] == 1450; }));
+    // Door to the wall base: horizontal trimmers above only, verticals both jambs.
+    const auto wt = barsWith(run, "W1-TR-D1-");
+    CHECK(std::none_of(wt.begin(), wt.end(), [](const Bar* b) {
+        return b->path[0].z == b->path[1].z && b->path[0].z < 2100;  // no horizontal trimmer below
+    }));
+    CHECK(hasIssue(run, "W1", "Opening D1"));
+
+    const Model back = exchange::modelFromJson(exchange::modelToJson(withOpenings()));
+    CHECK(back.openings.size() == 2 && back.openings[1].elementId == "S1");
+}

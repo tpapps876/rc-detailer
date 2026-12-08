@@ -8,6 +8,7 @@
 #include "rcd/codes/ec2.hpp"
 #include "rcd/detailing/bar_runs.hpp"
 #include "rcd/detailing/junctions.hpp"
+#include "rcd/detailing/openings.hpp"
 
 namespace rcd::detailing {
 
@@ -55,8 +56,10 @@ SlabLevels slabLevels(const SlabDesign& d, const Box3& box) {
 }
 
 SlabContext slabContext(const SlabInput& slab, const std::vector<BeamInput>& beams,
-                        const std::vector<ConcreteElement>& elements) {
+                        const std::vector<Opening>& openings, const std::vector<ConcreteElement>& elements) {
     SlabContext ctx;
+    for (const auto& o : openings)
+        if (o.elementId == slab.elementId) ctx.openings.push_back(o);
     auto box = [&](const std::string& id) -> const Box3* {
         for (const auto& e : elements)
             if (e.id == id) return &e.box;
@@ -184,6 +187,8 @@ SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>&
                               "Free edge " + edgeName + ": H" + std::to_string(u.dia) + " U-bars, legs " +
                                   std::to_string(static_cast<int>(leg)) + " (EC2 9.3.1.4)"});
     }
+
+    applyOpenings(out.bars, ctx.openings, {Axis::Z, d.coverBottom, d.fck, d.fyk, box}, st, out.issues);
 
     // EC2 9.3.1.1(1): minimum tension steel per metre in the principal bottom layer.
     const double dEff = h - d.coverBottom - d.b1.dia / 2.0;

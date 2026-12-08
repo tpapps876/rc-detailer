@@ -118,6 +118,15 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("members")] public List<string> Members { get; set; } = new();
     }
 
+    public sealed class OpeningDto
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        // The wall or slab element the opening passes through.
+        [JsonPropertyName("element")] public string Element { get; set; } = "";
+        [JsonPropertyName("box")] public BoxDto Box { get; set; } = new();
+        [JsonPropertyName("externalId")] public string ExternalId { get; set; } = "";
+    }
+
     public sealed class CastInDto
     {
         [JsonPropertyName("id")] public string Id { get; set; } = "";
@@ -142,6 +151,7 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("walls")] public List<WallDto> Walls { get; set; } = new();
         [JsonPropertyName("detailGroups")] public List<DetailGroupDto> DetailGroups { get; set; } = new();
         [JsonPropertyName("castIns")] public List<CastInDto> CastIns { get; set; } = new();
+        [JsonPropertyName("openings")] public List<OpeningDto> Openings { get; set; } = new();
         [JsonPropertyName("standard")] public JsonObject? Standard { get; set; }
         // Drawing styles (project/sheets/views/members). Kept raw: the add-in stores and passes it through.
         [JsonPropertyName("presentation")] public JsonObject? Presentation { get; set; }

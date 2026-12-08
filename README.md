@@ -52,6 +52,7 @@ python tools/ifc2rcd/ifc2rcd.py model.ifc -o model.json --recipe my-pours.json
 
 - Footings, columns, walls, beams and slabs (concrete or no material) become elements; columns become members (design from the `RCD_ColumnDesign` property set).
 - Anchor bolts, anchor plates, base plates and anything with `RCD_CastIn.Type` become cast-ins.
+- Openings (`IfcOpeningElement` voiding a wall or slab) become openings: bars stop at them and trimmers are added.
 - `--recipe` re-applies your saved pours, detail groups and standard to the fresh geometry. `--ids name` uses element names as ids (readable recipes); the default is GlobalIds.
 
 ## Revit add-in (Revit 2025+)

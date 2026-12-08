@@ -263,6 +263,8 @@ Model modelFromJson(const std::string& text) {
             }
             m.castIns.push_back(std::move(item));
         }
+        for (const auto& o : optional(j, "openings", json::array()))
+            m.openings.push_back({o.at("id"), o.at("element"), boxFrom(o.at("box")), o.value("externalId", "")});
         m.standard = standardFromJson(optional(j, "standard", json::object()));
         return m;
     } catch (const json::exception& e) {
@@ -296,6 +298,10 @@ std::string modelToJson(const Model& m) {
         if (c.pourOverridden) cj["pour"] = c.pourId;
         j["castIns"].push_back(cj);
     }
+    j["openings"] = json::array();
+    for (const auto& o : m.openings)
+        j["openings"].push_back(
+            {{"id", o.id}, {"element", o.elementId}, {"box", box(o.box)}, {"externalId", o.externalId}});
     j["standard"] = standardToJson(m.standard);
     return j.dump(2);
 }

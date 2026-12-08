@@ -51,4 +51,16 @@ BarShape closedLink(double a, double b, int dia) {
     return {"51", {roundDim(a), roundDim(b), roundDim(minHookLength(dia)), 0, 0}};
 }
 
+BarShape shapeFromPath(const std::vector<Vec3>& path, int dia) {
+    std::vector<double> legs;
+    for (size_t i = 0; i + 1 < path.size(); ++i) legs.push_back(length(path[i + 1] - path[i]));
+    const double h = dia / 2.0;
+    switch (legs.size()) {
+        case 1: return straight(legs[0]);
+        case 2: return lBar(legs[0] + h, legs[1] + h);
+        case 3: return uBar(legs[0] + h, legs[1] + 2 * h, legs[2] + h);
+        default: throw std::invalid_argument("shapeFromPath: unsupported bar path");
+    }
+}
+
 }  // namespace rcd::bs8666

@@ -61,6 +61,11 @@ class Ifc2RcdTest(unittest.TestCase):
         self.assertEqual(c["design"]["barsAlongB"], 3)
         self.assertFalse([w for w in self.warnings if "Column" in w or "Beam" in w])
 
+    def test_openings(self):
+        (o,) = self.model["openings"]
+        self.assertEqual((o["id"], o["element"]), ("R1", "S1"))
+        self.assertEqual(o["box"], {"min": [4000, 1500, 2750], "max": [4600, 2100, 3000]})
+
     def test_cast_ins(self):
         types = sorted(c["type"] for c in self.model["castIns"])
         self.assertEqual(types, ["HoldingDownBolt"] * 4 + ["Sleeve"])

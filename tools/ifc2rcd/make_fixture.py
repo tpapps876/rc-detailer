@@ -55,8 +55,10 @@ def make(path):
     box("IfcBeam", "B1", (200, -150, 2400), (3800, 150, 3000), predefined="BEAM",
         props={"RCD_BeamDesign": {"BottomCount": 3, "BottomDia": 20, "TopCount": 2, "TopDia": 16,
                                   "LinkDia": 8, "LinkSpacing": 200.0}})
-    box("IfcSlab", "S1", (-4000, -4000, 2750), (6000, 4000, 3000), predefined="FLOOR",
-        props={"RCD_SlabDesign": {"B1Dia": 12, "B1Spacing": 150.0, "B2Dia": 10, "B2Spacing": 200.0}})
+    s1 = box("IfcSlab", "S1", (-4000, -4000, 2750), (6000, 4000, 3000), predefined="FLOOR",
+             props={"RCD_SlabDesign": {"B1Dia": 12, "B1Spacing": 150.0, "B2Dia": 10, "B2Spacing": 200.0}})
+    riser = box("IfcOpeningElement", "R1", (4000, 1500, 2750), (4600, 2100, 3000), predefined="OPENING")
+    run("feature.add_feature", f, feature=riser, element=s1)
     box("IfcSlab", "S2", (-4000, -4000, 6000), (6000, 4000, 6250), predefined="ROOF")
     box("IfcSlab", "GF", (-4000, -4000, 0), (6000, 4000, 200), predefined="BASESLAB")
     for i, (x, y) in enumerate([(-300, -300), (300, -300), (300, 300), (-300, 300)]):

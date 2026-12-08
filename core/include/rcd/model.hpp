@@ -234,6 +234,15 @@ struct DetailGroup {
 
 // What the user owns: elements, how they cut them into pours, members, groups, standards.
 // Pours themselves are derived (hosting::buildPours) so they are rebuilt on re-import.
+// A hole through a wall or slab (doors, windows, risers). Bars stop at it and trimmers
+// replace the bars it cuts.
+struct Opening {
+    std::string id;
+    std::string elementId;  // the wall or slab element it passes through
+    Box3 box;
+    std::string externalId;  // Revit UniqueId / IFC GlobalId
+};
+
 struct Model {
     std::vector<ConcreteElement> elements;
     std::vector<PourOp> pourRecipe;
@@ -243,6 +252,7 @@ struct Model {
     std::vector<WallInput> walls;
     std::vector<DetailGroup> detailGroups;
     std::vector<CastInItem> castIns;
+    std::vector<Opening> openings;
     DetailingStandard standard;
 };
 

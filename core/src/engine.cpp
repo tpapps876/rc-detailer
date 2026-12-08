@@ -39,13 +39,13 @@ DetailingRun runDetailing(const Model& model) {
         run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
     }
     for (const auto& slab : model.slabs) {
-        const auto ctx = detailing::slabContext(slab, model.beams, model.elements);
+        const auto ctx = detailing::slabContext(slab, model.beams, model.openings, model.elements);
         auto detail = detailing::detailSlab(slab, model.elements, run.pours, model.standard, ctx);
         std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
         run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
     }
     for (const auto& wall : model.walls) {
-        const auto ctx = detailing::wallContext(wall, model.walls, model.slabs, model.elements, model.standard);
+        const auto ctx = detailing::wallContext(wall, model.walls, model.slabs, model.openings, model.elements, model.standard);
         auto detail = detailing::detailWall(wall, model.elements, run.pours, model.standard, ctx);
         run.members[wall.id] = {detail.lapVertical, detail.spliceLevels};
         std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));

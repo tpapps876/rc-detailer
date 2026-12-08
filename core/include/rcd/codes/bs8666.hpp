@@ -24,4 +24,8 @@ BarShape lBar(double a, double b);                 // 11
 BarShape uBar(double a, double b, double c);       // 21: legs A and C, straight B
 BarShape closedLink(double a, double b, int dia);  // 51
 
+// Shape of an orthogonal bar from its centreline path: 2 points = 00, 3 = 11, 4 = 21.
+// Dimensions are external: a leg ending at a bend gains dia/2 per bend.
+BarShape shapeFromPath(const std::vector<Vec3>& path, int dia);
+
 }  // namespace rcd::bs8666

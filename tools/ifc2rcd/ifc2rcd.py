@@ -5,6 +5,7 @@
 * Concrete elements (footings, columns, walls, beams, slabs) -> `elements` (world AABB, mm).
 * Columns -> `columns`, design from the `RCD_ColumnDesign` property set if present.
 * Cast-ins (anchor bolts, anchor plates, base plates, anything with `RCD_CastIn.Type`) -> `castIns`.
+* Openings (IfcOpeningElement voiding a concrete element) -> `openings`.
 * `--recipe` merges the user's pour recipe, detail groups and standard from a saved
   rcd.model/1 file, so pours are re-applied to the fresh geometry (same as the Revit add-in).
 
@@ -92,7 +93,7 @@ def rounded(p):
 def convert(f, ids: str = "guid", warnings: list[str] | None = None) -> dict:
     warnings = warnings if warnings is not None else []
     model = {"schema": SCHEMA, "units": "mm", "elements": [], "pourRecipe": [], "columns": [], "beams": [], "slabs": [], "walls": [],
-             "detailGroups": [], "castIns": []}
+             "detailGroups": [], "castIns": [], "openings": []}
 
     candidates = []
     for e in f.by_type("IfcElement"):
@@ -103,8 +104,10 @@ def convert(f, ids: str = "guid", warnings: list[str] | None = None) -> dict:
             continue
         if kind or cast:
             candidates.append((e, kind, cast, psets))
+    openings = [o for o in f.by_type("IfcOpeningElement") if o.VoidsElements]
 
-    boxes = bounding_boxes(f, [c[0] for c in candidates])
+    boxes = bounding_boxes(f, [c[0] for c in candidates] + openings)
+    element_ids: dict[int, str] = {}  # IFC entity id -> rcd element id
     names = [c[0].Name for c in candidates if c[1]]
     used: set[str] = set()
 
@@ -131,6 +134,7 @@ def convert(f, ids: str = "guid", warnings: list[str] | None = None) -> dict:
             eid = e.GlobalId
         used.add(eid)
         model["elements"].append({"id": eid, "kind": kind, "box": box, "externalId": e.GlobalId})
+        element_ids[e.id()] = eid
         if kind == "Column":
             model["columns"].append(column(eid, mn, mx, psets, warnings))
         elif kind == "Beam":
@@ -139,6 +143,18 @@ def convert(f, ids: str = "guid", warnings: list[str] | None = None) -> dict:
             model["slabs"].append(mats(eid, psets.get("RCD_SlabDesign"), SLAB_FIELDS, "Slab", warnings))
         elif kind == "Wall":
             model["walls"].append(mats(eid, psets.get("RCD_WallDesign"), WALL_FIELDS, "Wall", warnings))
+
+    # Openings, by the element they void.
+    for o in openings:
+        host = o.VoidsElements[0].RelatingBuildingElement
+        if host.id() not in element_ids:
+            continue
+        if o.id() not in boxes:
+            warnings.append(f"Opening {o.GlobalId} has no geometry, skipped")
+            continue
+        mn, mx = boxes[o.id()]
+        model["openings"].append({"id": o.Name or o.GlobalId, "element": element_ids[host.id()],
+                                  "box": {"min": rounded(mn), "max": rounded(mx)}, "externalId": o.GlobalId})
     return model
 
 
@@ -238,7 +254,7 @@ def main(argv=None) -> int:
     for w in warnings:
         print(f"[WARNING] {w}", file=sys.stderr)
     print(f"{len(model['elements'])} elements, {len(model['columns'])} columns, "
-          f"{len(model['castIns'])} cast-ins", file=sys.stderr)
+          f"{len(model['castIns'])} cast-ins, {len(model['openings'])} openings", file=sys.stderr)
     return 0
 
 
