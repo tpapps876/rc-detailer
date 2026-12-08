@@ -1,0 +1,105 @@
+#include "cli_common.hpp"
+
+#include <algorithm>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <stdexcept>
+
+#include "rcd/examples/beam_frame.hpp"
+#include "rcd/examples/two_storey_column.hpp"
+#include "rcd/examples/wall_slab.hpp"
+#include "rcd/exchange/json_io.hpp"
+#include "rcd/io/drawing_set.hpp"
+#include "rcd/io/pour_view_svg.hpp"
+#include "rcd/io/schedule.hpp"
+#include "rcd/io/svg_elevation.hpp"
+
+namespace fs = std::filesystem;
+
+namespace rcd::cli {
+
+std::string readFile(const fs::path& p) {
+    std::ifstream f(p, std::ios::binary);
+    if (!f) throw std::runtime_error("Cannot open " + p.string());
+    std::ostringstream s;
+    s << f.rdbuf();
+    return s.str();
+}
+
+void writeFile(const fs::path& p, const std::string& text) {
+    std::ofstream f(p, std::ios::binary);
+    if (!f) throw std::runtime_error("Cannot write " + p.string());
+    f << text;
+}
+
+Model example(const std::string& name) {
+    if (name == "column") return examples::twoStoreyColumn();
+    if (name == "beam") return examples::beamFrame();
+    if (name == "wall") return examples::wallSlab();
+    throw std::runtime_error("Unknown example: " + name + " (column, beam, wall)");
+}
+
+DetailingRun runAndWrite(const Model& model, const std::string& modelText, const fs::path& outDir,
+                         const std::string& styleOverride) {
+    io::PresentationSettings presentation =
+        modelText.empty() ? io::PresentationSettings{} : exchange::presentationFromJson(modelText);
+    if (!styleOverride.empty()) {
+        const auto s = io::parsePresentationStyle(styleOverride);
+        if (!s) throw std::runtime_error("Unknown style: " + styleOverride + " (AllBars, SingleLine, Typical)");
+        presentation.project = *s;
+    }
+    DetailingRun run = runDetailing(model);
+    const auto rows = io::buildSchedule(run, model.standard.lengthRounding);
+
+    fs::create_directories(outDir);
+    {
+        std::ostringstream s;
+        io::writeScheduleCsv(s, rows);
+        writeFile(outDir / "schedule.csv", s.str());
+    }
+    {
+        std::ostringstream s;
+        io::writePourCards(s, run, rows);
+        writeFile(outDir / "pour_cards.txt", s.str());
+    }
+    for (const auto& c : model.columns) {
+        std::ostringstream s;
+        io::writeColumnElevationSvg(s, run, c.column, presentation);
+        writeFile(outDir / (c.column.id + "_elevation.svg"), s.str());
+    }
+
+    fs::create_directories(outDir / "pour_views");
+    for (const auto& p : run.pours) {
+        std::ostringstream s;
+        io::writePourViewSvg(s, run, p.id, {}, presentation);
+        writeFile(outDir / "pour_views" / (std::to_string(p.sequence) + "_" + p.id + ".svg"), s.str());
+    }
+
+    // Sheets: the model's drawing set, or one sheet per pour plus a column sheet.
+    const auto saved = modelText.empty() ? std::nullopt : exchange::drawingSetFromJson(modelText);
+    const io::DrawingSet drawings = saved ? *saved : io::defaultDrawingSet(run, model);
+    for (const auto& problem : io::validateDrawingSet(drawings, run, model))
+        std::cerr << "Drawings: " << problem << "\n";
+    writeFile(outDir / "result.json", exchange::resultToJson(run, model, drawings, presentation));
+    fs::create_directories(outDir / "sheets");
+    for (const auto& sheet : drawings.sheets) {
+        std::ostringstream s;
+        io::writeSheetSvg(s, run, model, sheet, presentation);
+        writeFile(outDir / "sheets" / (sheet.id + ".svg"), s.str());
+    }
+
+    io::writePourCards(std::cout, run, rows);
+    io::writeIssues(std::cout, run.issues);
+    std::cout << "\nWrote result.json, schedule.csv, pour_cards.txt, elevation, pour view and sheet SVGs to "
+              << outDir << "\n";
+    return run;
+}
+
+int exitCodeOf(const DetailingRun& run) {
+    const bool errors = std::any_of(run.issues.begin(), run.issues.end(),
+                                    [](const Issue& i) { return i.severity == Severity::Error; });
+    return errors ? 2 : 0;
+}
+
+}  // namespace rcd::cli

@@ -13,8 +13,22 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: Configure
+      - name: SQLite (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+      - name: SQLite (Windows, vcpkg)
+        if: runner.os == 'Windows'
+        run: vcpkg install sqlite3:x64-windows-static-md
+      - name: Configure (Linux)
+        if: runner.os == 'Linux'
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_TOOLCHAIN_FILE="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
       - name: Build
         run: cmake --build build --config Release
       - name: Test
@@ -29,7 +43,7 @@ jobs:
           dotnet-version: 8.0.x
       - name: Build engine DLL
         run: |
-          cmake -S . -B build
+          cmake -S . -B build -DRCD_WITH_PROJECT=OFF
           cmake --build build --config Release --target rcd_capi
       - name: Build add-in
         run: dotnet build revit/RcDetailer.Revit/RcDetailer.Revit.csproj -c Release
@@ -49,6 +63,7 @@ jobs:
         run: pip install ifcopenshell
       - name: Build rcd
         run: |
+          sudo apt-get update && sudo apt-get install -y libsqlite3-dev
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --target rcd
       - name: Test importer end to end

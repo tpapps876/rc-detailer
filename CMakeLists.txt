@@ -87,9 +87,25 @@ target_include_directories(rcd_examples PUBLIC examples/include)
 target_link_libraries(rcd_examples PUBLIC rcd_core)
 rcd_set_warnings(rcd_examples)
 
+# --- rcd_project: SQLite project file (model document + run history). Optional: needs SQLite3
+#     (Linux: libsqlite3-dev; Windows: vcpkg install sqlite3). The engine and Revit DLL do not use it.
+option(RCD_WITH_PROJECT "Build the SQLite project file module and the 'rcd project' commands" ON)
+if(RCD_WITH_PROJECT)
+  find_package(SQLite3 REQUIRED)
+  add_library(rcd_project project/src/project_file.cpp)
+  target_include_directories(rcd_project PUBLIC project/include)
+  target_link_libraries(rcd_project PUBLIC rcd_exchange PRIVATE SQLite::SQLite3)
+  rcd_set_warnings(rcd_project)
+endif()
+
 # --- rcd: CLI front end.
-add_executable(rcd app/main.cpp)
+add_executable(rcd app/main.cpp app/cli_common.cpp)
 target_link_libraries(rcd PRIVATE rcd_exchange rcd_examples)
+if(RCD_WITH_PROJECT)
+  target_sources(rcd PRIVATE app/project_command.cpp)
+  target_link_libraries(rcd PRIVATE rcd_project)
+  target_compile_definitions(rcd PRIVATE RCD_WITH_PROJECT)
+endif()
 rcd_set_warnings(rcd)
 
 # --- tests
@@ -111,6 +127,10 @@ if(BUILD_TESTING)
   )
   target_include_directories(rcd_tests PRIVATE tests)
   target_link_libraries(rcd_tests PRIVATE rcd_exchange rcd_examples rcd_capi nlohmann_json::nlohmann_json)
+  if(RCD_WITH_PROJECT)
+    target_sources(rcd_tests PRIVATE tests/test_project.cpp)
+    target_link_libraries(rcd_tests PRIVATE rcd_project)
+  endif()
   rcd_set_warnings(rcd_tests)
   add_test(NAME rcd_tests COMMAND rcd_tests)
 endif()

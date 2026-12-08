@@ -5,9 +5,9 @@ Host-independent RC detailing engine. A bar's host is the **pour it is cast in**
 ## Principles
 
 - **Core has no I/O, UI or host-app code.** The engine is a library; CLI, desktop UI and the Revit add-in are thin front ends.
-- **Dependencies point one way:** `app → exchange → io → core`, `capi → exchange`, `examples → core`. Core never includes from any other module.
+- **Dependencies point one way:** `app → project → exchange → io → core`, `capi → exchange`, `examples → core`. Core never includes from any other module.
 - **Every host app (Revit, IFC, UI) talks to the engine through one contract:** versioned JSON over a tiny C ABI ([docs/exchange-format.md](docs/exchange-format.md)). No host-app types cross into the engine.
-- **Third-party libraries stay at the edges.** Core has no dependencies; `exchange` uses nlohmann/json.
+- **Third-party libraries stay at the edges.** Core has no dependencies; `exchange` uses nlohmann/json; `project` uses SQLite (optional, `RCD_WITH_PROJECT`).
 - **Rules are pure functions** (`codes/`): EC2 UK NA and BS 8666 values in, numbers out. Easy to test against hand calcs.
 - **Generation and hosting are separate steps.** Detailers create bars from members + pours; hosting then decides which pour owns each bar. Neither knows about the other's internals.
 - **Modern C++20, RAII, value types.** No raw `new`/`delete`, no globals, no singletons. Errors in user input throw `std::invalid_argument`; detailing problems are returned as `Issue`s, not thrown.
@@ -55,7 +55,11 @@ revit/RcDetailer.Revit/  C# Revit 2025+ add-in (.NET 8): thin host over rcd_capi
 tools/ifc2rcd/           IFC → rcd.model/1 importer (Python, IfcOpenShell), fixture builder and tests
 docs/exchange-format.md  the engine ↔ host contract
 examples/                rcd_examples: sample models (stand-ins for IFC import)
-app/                     rcd CLI
+project/                 rcd_project: SQLite project file (rcd.project/1): the model document plus the history of runs
+                         (open finding keys, bar id/mark/pour/signature per run); compareRuns lists bars added /
+                         changed / removed and the marks to revise. The engine stays stateless: the last run's keys
+                         go back in as ClashRules::previousKeys.
+app/                     rcd CLI (main: run a model; project_command: `rcd project ...`; cli_common: shared outputs)
 tests/                   unit tests (tiny built-in harness, no deps)
 ```
 
@@ -168,7 +172,6 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
   - Built: local cranks (standard `crankClashes`, on; `crankSlope` 6): a straight bar steps over/under with a crank, slopes 1 in 6 and a flat of 2 x the two diameters over the crossing, scheduled as shape 99 (developed length, sketch); bars where the crank does not fit move whole.
   - Built: project clash rules (`Model::clashRules`: `barTolerance`, `castInClearance`, `approved[]`). Each finding has a stable `key` (`bar:<mark>|<mark>`, `castin:<item>|<mark>`, `cover:<mark>`, `outside:<mark>`); approved keys are reported as INFO "Approved: ..." with the note (`checks::applyApprovals`), approvals that match nothing are reported. Kept with the pour recipe; Revit's Approve clashes command approves the selected rebar's findings.
   - Built: status between runs. The host writes the last run's open finding keys back as `clashRules.previousKeys` (Revit after each Detail rebar; CLI `--previous result.json`); `checks::trackFindings` marks open findings `new` or `active` and adds INFO "Resolved since the last run" for keys that have gone. Revit's clash view shows new in red, still-open in orange. The engine stays stateless: the history is model input.
-- `project/` SQLite project file (pours, overrides, history).
 
 ## Known prototype limitations
 - Column top bars only bob into a slab that has a slab design (the mat depth needs its bar sizes); otherwise they stop straight at cover.

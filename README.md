@@ -22,7 +22,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Build
 
-Needs CMake 3.20+ and a C++20 compiler (MSVC 2022, GCC 11+, Clang 14+). nlohmann/json is downloaded by CMake.
+Needs CMake 3.20+ and a C++20 compiler (MSVC 2022, GCC 11+, Clang 14+). nlohmann/json is downloaded by CMake. SQLite 3 is needed for project files (Linux: `libsqlite3-dev`; Windows: `vcpkg install sqlite3:x64-windows-static-md` and the vcpkg toolchain), or configure with `-DRCD_WITH_PROJECT=OFF`.
 
 ```bash
 cmake -S . -B build
@@ -44,6 +44,19 @@ ctest --test-dir build -C Release --output-on-failure
 
 Writes `result.json`, `schedule.csv`, `pour_cards.txt`, `<column>_elevation.svg`, `pour_views/<seq>_<pour>.svg` and `sheets/<sheet>.svg`. Sheets come from the model's `drawings` section (default: one per pour, column, beam and wall elevation sheets, SECTIONS and SLABS mat plans); drawing styles can be set per sheet, view or member in its `presentation` section.
 
+### Project files
+A project file (SQLite) keeps the model (pours, overrides, standard, drawings) and every run, so findings are tracked as new / active / resolved automatically and BBS changes are listed between runs.
+
+```
+./build/rcd project new job.rcdp --model model.json   # or --example wall
+./build/rcd project run job.rcdp --out out --note "issue A"
+./build/rcd project export job.rcdp model.json        # edit, then:
+./build/rcd project model job.rcdp model.json
+./build/rcd project run job.rcdp --out out2
+./build/rcd project history job.rcdp
+./build/rcd project changes job.rcdp                  # bars added / changed / removed, marks to revise
+```
+
 ## IFC import
 
 ```bash
@@ -60,7 +73,7 @@ python tools/ifc2rcd/ifc2rcd.py model.ifc -o model.json --recipe my-pours.json
 ## Revit add-in (Revit 2025+)
 
 ```bat
-cmake -S . -B build && cmake --build build --config Release --target rcd_capi
+cmake -S . -B build -DRCD_WITH_PROJECT=OFF && cmake --build build --config Release --target rcd_capi
 dotnet build revit\RcDetailer.Revit\RcDetailer.Revit.csproj -c Release
 ```
 
