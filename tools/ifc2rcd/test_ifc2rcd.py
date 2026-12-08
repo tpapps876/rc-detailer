@@ -34,7 +34,13 @@ class Ifc2RcdTest(unittest.TestCase):
 
     def test_elements_and_kinds(self):
         kinds = {e["id"]: e["kind"] for e in self.model["elements"]}
-        self.assertEqual(kinds, {"F1": "Pad", "C1": "Column", "S1": "Slab", "S2": "Slab", "GF": "Slab"})
+        self.assertEqual(kinds, {"F1": "Pad", "C1": "Column", "B1": "Beam", "S1": "Slab", "S2": "Slab", "GF": "Slab"})
+
+    def test_beam_and_design(self):
+        (b,) = self.model["beams"]
+        self.assertEqual(b["elementId"], "B1")
+        self.assertEqual(b["design"]["bottom"], {"count": 3, "dia": 20})
+        self.assertEqual(b["design"]["linkSpacing"], 200)
 
     def test_boxes_in_mm(self):
         self.assertEqual(self.element("C1")["box"], {"min": [-200, -200, 0], "max": [200, 200, 6250]})
@@ -62,8 +68,10 @@ class Ifc2RcdTest(unittest.TestCase):
         ifc2rcd.main([self.ifc, "-o", str(d / "model.json"), "--ids", "name", "--recipe", str(d / "example.json")])
         subprocess.run([rcd, "--model", str(d / "model.json"), "--out", str(d / "from_ifc")], check=True, capture_output=True)
         subprocess.run([rcd, "--out", str(d / "builtin")], check=True, capture_output=True)
-        # Same concrete + same pours => identical bar bending schedule.
-        self.assertEqual((d / "from_ifc" / "schedule.csv").read_text(), (d / "builtin" / "schedule.csv").read_text())
+        # Same column + same pours => identical column schedule (the IFC also has a beam).
+        column_rows = lambda p: [r for r in p.read_text().splitlines() if ",C1," in r]
+        self.assertEqual(column_rows(d / "from_ifc" / "schedule.csv"), column_rows(d / "builtin" / "schedule.csv"))
+        self.assertTrue(any(",B1," in r for r in (d / "from_ifc" / "schedule.csv").read_text().splitlines()))
         result = json.loads((d / "from_ifc" / "result.json").read_text())
         bolts = [c for c in result["castIns"] if c["type"] == "HoldingDownBolt"]
         self.assertTrue(bolts and all(c["pour"] == "F1" for c in bolts))

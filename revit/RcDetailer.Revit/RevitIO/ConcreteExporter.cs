@@ -27,6 +27,11 @@ namespace RcDetailer.Revit.RevitIO
         public const string ParamLinkDia = "RCD Link Dia";
         public const string ParamCover = "RCD Cover";
         public const string ParamFck = "RCD fck";
+        public const string ParamBottomCount = "RCD Bottom Count";
+        public const string ParamBottomDia = "RCD Bottom Dia";
+        public const string ParamTopCount = "RCD Top Count";
+        public const string ParamTopDia = "RCD Top Dia";
+        public const string ParamLinkSpacing = "RCD Link Spacing";
 
         // Generic models / specialty equipment with this text parameter are exported as cast-ins.
         // Value: BasePlate, HoldingDownBolt, Anchor, Sleeve, Duct or Other.
@@ -59,6 +64,7 @@ namespace RcDetailer.Revit.RevitIO
                     };
                     model.Elements.Add(dto);
                     if (kind == "Column") model.Columns.Add(ToColumn(e, dto, warnings));
+                    if (kind == "Beam") model.Beams.Add(ToBeam(e, dto, warnings));
                 }
             }
             ExportCastIns(doc, model);
@@ -115,6 +121,24 @@ namespace RcDetailer.Revit.RevitIO
             d.Fck = ReadInt(e, ParamFck, d.Fck, ref found);
             if (!found) warnings.Add($"Column {column.Id}: no RCD design parameters, using defaults (4H20, H8 links)");
             return column;
+        }
+
+        private static BeamDto ToBeam(Element e, ElementDto el, List<string> warnings)
+        {
+            var mark = e.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
+            var beam = new BeamDto { Id = string.IsNullOrWhiteSpace(mark) ? $"B{e.Id.Value}" : mark!, ElementId = el.Id };
+            var d = beam.Design;
+            var found = false;
+            d.Bottom.Count = ReadInt(e, ParamBottomCount, d.Bottom.Count, ref found);
+            d.Bottom.Dia = ReadInt(e, ParamBottomDia, d.Bottom.Dia, ref found);
+            d.Top.Count = ReadInt(e, ParamTopCount, d.Top.Count, ref found);
+            d.Top.Dia = ReadInt(e, ParamTopDia, d.Top.Dia, ref found);
+            d.LinkDia = ReadInt(e, ParamLinkDia, d.LinkDia, ref found);
+            d.LinkSpacing = ReadInt(e, ParamLinkSpacing, (int)d.LinkSpacing, ref found);
+            d.Cover = ReadInt(e, ParamCover, (int)d.Cover, ref found);
+            d.Fck = ReadInt(e, ParamFck, d.Fck, ref found);
+            if (!found) warnings.Add($"Beam {beam.Id}: no RCD design parameters, using defaults (3H20 B, 2H16 T, H8@200)");
+            return beam;
         }
 
         private static int ReadInt(Element e, string name, int fallback, ref bool found)

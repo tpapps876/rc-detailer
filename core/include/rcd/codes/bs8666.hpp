@@ -21,6 +21,7 @@ double roundUp(double mm, double increment);
 
 BarShape straight(double a);                       // 00
 BarShape lBar(double a, double b);                 // 11
+BarShape uBar(double a, double b, double c);       // 21: legs A and C, straight B
 BarShape closedLink(double a, double b, int dia);  // 51
 
 }  // namespace rcd::bs8666

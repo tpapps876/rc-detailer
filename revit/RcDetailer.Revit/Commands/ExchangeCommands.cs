@@ -50,6 +50,7 @@ namespace RcDetailer.Revit.Commands
                 if (model.Schema != "rcd.model/1") throw new InvalidDataException($"Unexpected schema {model.Schema}");
                 model.Elements.Clear();  // geometry always comes live from Revit
                 model.Columns.Clear();
+                model.Beams.Clear();
                 model.CastIns.Clear();
 
                 using var tx = new Transaction(doc, "RC Detailer: store pours");

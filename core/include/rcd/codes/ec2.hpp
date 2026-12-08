@@ -26,6 +26,23 @@ struct LapInput {
     double sigmaSd = -1;         // design stress; <0 means fyd (conservative)
 };
 
+// Fig. 8.2: bond conditions for a horizontal bar `distFromBottom` above the bottom of
+// a section of depth h (mm) cast in one lift. Good if h <= 250; for 250 < h <= 600 good
+// within 250 mm of the bottom; for h > 600 good unless within 300 mm of the top.
+bool goodBond(double distFromBottom, double sectionDepth);
+
+// Table 3.1: mean tensile strength.
+double fctm(int fck);
+
+// cl. 9.2.1.1(1): minimum tension reinforcement in beams (mm2).
+double beamAsMin(int fck, int fyk, double bt, double d);
+
+// cl. 9.2.2(5): minimum shear reinforcement ratio rho_w,min = 0.08 sqrt(fck) / fyk.
+double rhoWMin(int fck, int fyk);
+
+// cl. 9.2.2(6): max longitudinal spacing of links, 0.75 d (alpha = 90 deg).
+double beamLinkMaxSpacing(double d);
+
 // Table 8.3: alpha6.
 double alpha6(double percentLapped);
 

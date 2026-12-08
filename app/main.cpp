@@ -1,6 +1,6 @@
 // rcd: command-line front end.
-//   rcd [--model model.json] [--out dir]   run detailing (built-in example if no model)
-//   rcd --write-example model.json         write the example as rcd.model/1 JSON
+//   rcd [--model model.json | --example column|beam] [--out dir]   run detailing
+//   rcd [--example column|beam] --write-example model.json         write an example as rcd.model/1 JSON
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -9,6 +9,7 @@
 #include <string>
 
 #include "rcd/engine.hpp"
+#include "rcd/examples/beam_frame.hpp"
 #include "rcd/examples/two_storey_column.hpp"
 #include "rcd/exchange/json_io.hpp"
 #include "rcd/io/pour_view_svg.hpp"
@@ -34,9 +35,15 @@ void writeFile(const fs::path& p, const std::string& text) {
 }
 
 int usage() {
-    std::cerr << "usage: rcd [--model model.json] [--out dir]\n"
-                 "       rcd --write-example model.json\n";
+    std::cerr << "usage: rcd [--model model.json | --example column|beam] [--out dir]\n"
+                 "       rcd [--example column|beam] --write-example model.json\n";
     return 1;
+}
+
+rcd::Model example(const std::string& name) {
+    if (name == "column") return rcd::examples::twoStoreyColumn();
+    if (name == "beam") return rcd::examples::beamFrame();
+    throw std::runtime_error("Unknown example: " + name + " (column, beam)");
 }
 
 }  // namespace
@@ -44,22 +51,24 @@ int usage() {
 int main(int argc, char** argv) {
     try {
         fs::path modelPath, outDir = "out", examplePath;
+        std::string exampleName = "column";
         for (int i = 1; i < argc; ++i) {
             const std::string a = argv[i];
             if (i + 1 >= argc) return usage();
             if (a == "--model") modelPath = argv[++i];
             else if (a == "--out") outDir = argv[++i];
             else if (a == "--write-example") examplePath = argv[++i];
+            else if (a == "--example") exampleName = argv[++i];
             else return usage();
         }
 
         if (!examplePath.empty()) {
-            writeFile(examplePath, rcd::exchange::modelToJson(rcd::examples::twoStoreyColumn()));
+            writeFile(examplePath, rcd::exchange::modelToJson(example(exampleName)));
             std::cout << "Wrote " << examplePath << "\n";
             return 0;
         }
 
-        const rcd::Model model = modelPath.empty() ? rcd::examples::twoStoreyColumn()
+        const rcd::Model model = modelPath.empty() ? example(exampleName)
                                                    : rcd::exchange::modelFromJson(readFile(modelPath));
         const rcd::DetailingRun run = rcd::runDetailing(model);
         const auto rows = rcd::io::buildSchedule(run, model.standard.lengthRounding);

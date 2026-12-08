@@ -164,6 +164,28 @@ struct ColumnInput {
     ColumnDesign design;
 };
 
+struct BarLayer {
+    int count = 2;
+    int dia = 16;
+};
+
+// Beam design from the engineer's calcs. Geometry comes from the beam's element.
+struct BeamDesign {
+    BarLayer bottom{3, 20};
+    BarLayer top{2, 16};
+    int linkDia = 8;
+    double linkSpacing = 200;  // mm, capped at EC2 0.75 d
+    double cover = 30;         // nominal cover to links
+    int fck = 32;
+    int fyk = 500;
+};
+
+struct BeamInput {
+    std::string id;
+    std::string elementId;  // its concrete element (axis-aligned box: span along the longer plan side)
+    BeamDesign design;
+};
+
 // A detail group: members detailed as one (shared marks, "No. of mbrs" on the BBS),
 // e.g. 12 identical pads or columns. Independent of pours: members can be cast at
 // different times. A member is in at most one group.
@@ -179,6 +201,7 @@ struct Model {
     std::vector<ConcreteElement> elements;
     std::vector<PourOp> pourRecipe;
     std::vector<ColumnInput> columns;
+    std::vector<BeamInput> beams;
     std::vector<DetailGroup> detailGroups;
     std::vector<CastInItem> castIns;
     DetailingStandard standard;

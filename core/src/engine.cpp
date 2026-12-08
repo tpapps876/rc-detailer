@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <iterator>
+#include <map>
 
 #include "rcd/checks/clash.hpp"
+#include "rcd/detailing/beam_detailer.hpp"
 #include "rcd/detailing/column_detailer.hpp"
 #include "rcd/detailing/marking.hpp"
 #include "rcd/hosting/export_host.hpp"
@@ -30,6 +32,12 @@ DetailingRun runDetailing(const Model& model) {
         std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
         run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
     }
+    for (const auto& beam : model.beams) {
+        auto detail = detailing::detailBeam(beam, model.elements, run.pours, model.standard);
+        run.members[beam.id] = {detail.lapBottom, {}};
+        std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
+        run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
+    }
 
     // 2. Host every bar in the pour it is cast in, then check the sequence.
     hosting::assignHosts(run.bars, run.pours);
@@ -42,10 +50,11 @@ DetailingRun runDetailing(const Model& model) {
     run.issues.insert(run.issues.end(), castIssues.begin(), castIssues.end());
 
     // 4. Export host (one source element per bar, for Revit/IFC).
+    std::map<std::string, std::string> elementOf;  // member -> its element
+    for (const auto& c : model.columns) elementOf[c.column.id] = c.column.elementId;
+    for (const auto& b : model.beams) elementOf[b.id] = b.elementId;
     for (auto& bar : run.bars) {
-        std::string preferred;
-        for (const auto& c : model.columns)
-            if (c.column.id == bar.memberId) preferred = c.column.elementId;
+        const std::string preferred = elementOf.count(bar.memberId) ? elementOf[bar.memberId] : "";
         std::vector<std::string> candidates;
         for (const auto& p : run.pours)
             if (p.id == bar.hostPourId) candidates = p.sourceElements;

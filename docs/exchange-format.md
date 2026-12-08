@@ -14,6 +14,7 @@ Revit add-in ──rcd.model/1──► rcd_capi.dll (rcd_run) ──rcd.result/
 | `elements[]` | Concrete elements: `id`, `kind` (`Foundation`, `Pad`, `Column`, `Wall`, `Beam`, `Slab`), `box` {`min`,`max`}, `externalId` (Revit UniqueId / IFC GlobalId). From Revit, `id` = UniqueId. |
 | `pourRecipe[]` | The user's hosts, as replayable operations (below). Stored in the Revit project, replayed on every run so pours survive model edits. |
 | `columns[]` | Column members: `id`, `elementId`, `x`, `y`, `b`, `h`, `zBase`, `zTop`, `design` {`barDia`, `barsAlongB`, `barsAlongH`, `linkDia`, `cover`, `fck`, `fyk`}. |
+| `beams[]` | Beam members: `id`, `elementId` (geometry comes from that element; span along its longer plan side), `design` {`bottom` {`count`,`dia`}, `top` {`count`,`dia`}, `linkDia`, `linkSpacing`, `cover`, `fck`, `fyk`}. |
 | `detailGroups[]` | `id` (mark prefix), `name`, `members[]`. Members detailed as one: shared marks, "No. of mbrs" on the BBS. Independent of pours. A member is in at most one group. |
 | `castIns[]` | Cast-in items: `id`, `type` (`BasePlate`, `HoldingDownBolt`, `Anchor`, `Sleeve`, `Duct`, `Other`), `box`, `description`, `externalId`, optional `pour` (user override; otherwise the engine places it). |
 | `standard` | Optional company standard overrides (`lapRounding`, `lengthRounding`, `starterFootMin`, ...). Missing/null = defaults. |

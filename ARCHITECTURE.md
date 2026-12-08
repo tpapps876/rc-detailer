@@ -29,6 +29,8 @@ core/                    rcd_core: the engine (no I/O)
     hosting/pour_relations.hpp cast-in items placed in pours; how pours interact (joints, shared bars)
     checks/clash.hpp           bar vs cast-in clash checks
     detailing/column_detailer.hpp  column bars: starters, lifts, laps, links
+    detailing/beam_detailer.hpp    beam bars: top/bottom with end bobs, laps at joints, links stopping at columns
+    detailing/bar_runs.hpp         split a straight run of bars at joints by pour sequence (beams, slabs, walls)
     detailing/marking.hpp      bar marks, shared across detail groups
 io/                      rcd_io: outputs (BBS CSV, pour cards, column elevation, pour views with faded context)
 exchange/                rcd_exchange: rcd.model/1 and rcd.result/1 JSON (nlohmann/json)
@@ -98,8 +100,13 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - `hosting::interactions` finds the pours a pour meets (joints) or shares bars with.
 - Pour views draw the focus pour solid and those pours, their bars and cast-ins faded (e.g. pad with the column lift and ground slab above).
 
+### Junction hierarchy (so far)
+- Column > beam: column bars and links run through the beam-column node; beam links stop at column faces; beam longitudinal bars run through.
+
 ### Laps follow pours, not elements
 - Column splice levels = the column base + the top of every Foundation/Horizontal pour the column passes through, where that pour actually casts the concrete at the column (a ground slab poured later round the column is not a splice).
+- Horizontal runs (beams; slabs and walls next) are split where ownership changes along the run: the earlier pour's bars project by the lap, the later pour's bars start at the joint (`bar_runs`).
+- Lap bond conditions follow EC2 Fig. 8.2 (top bars in deep sections use poor bond).
 - Edit the pours and the laps, starters and BBS batches move with them.
 
 ## Geometry kernel

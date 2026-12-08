@@ -52,6 +52,9 @@ def make(path):
     box("IfcColumn", "C1", (-200, -200, 0), (200, 200, 6250), predefined="COLUMN",
         props={"RCD_ColumnDesign": {"BarDia": 20, "BarsAlongB": 3, "BarsAlongH": 3, "LinkDia": 8,
                                     "Cover": 40.0, "Fck": 32}})
+    box("IfcBeam", "B1", (200, -150, 2400), (3800, 150, 3000), predefined="BEAM",
+        props={"RCD_BeamDesign": {"BottomCount": 3, "BottomDia": 20, "TopCount": 2, "TopDia": 16,
+                                  "LinkDia": 8, "LinkSpacing": 200.0}})
     box("IfcSlab", "S1", (-4000, -4000, 2750), (6000, 4000, 3000), predefined="FLOOR")
     box("IfcSlab", "S2", (-4000, -4000, 6000), (6000, 4000, 6250), predefined="ROOF")
     box("IfcSlab", "GF", (-4000, -4000, 0), (6000, 4000, 200), predefined="BASESLAB")

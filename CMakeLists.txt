@@ -29,6 +29,8 @@ add_library(rcd_core
   core/src/hosting/pour_relations.cpp
   core/src/hosting/pour_builder.cpp
   core/src/hosting/pour_hosting.cpp
+  core/src/detailing/bar_runs.cpp
+  core/src/detailing/beam_detailer.cpp
   core/src/detailing/column_detailer.cpp
   core/src/detailing/marking.cpp
 )
@@ -68,7 +70,7 @@ set_target_properties(rcd_capi PROPERTIES POSITION_INDEPENDENT_CODE ON)
 rcd_set_warnings(rcd_capi)
 
 # --- rcd_examples: sample models used by the CLI and tests.
-add_library(rcd_examples examples/src/two_storey_column.cpp)
+add_library(rcd_examples examples/src/two_storey_column.cpp examples/src/beam_frame.cpp)
 target_include_directories(rcd_examples PUBLIC examples/include)
 target_link_libraries(rcd_examples PUBLIC rcd_core)
 rcd_set_warnings(rcd_examples)
@@ -90,6 +92,7 @@ if(BUILD_TESTING)
     tests/test_exchange.cpp
     tests/test_grouping.cpp
     tests/test_castin_views.cpp
+    tests/test_beam.cpp
   )
   target_include_directories(rcd_tests PRIVATE tests)
   target_link_libraries(rcd_tests PRIVATE rcd_exchange rcd_examples rcd_capi nlohmann_json::nlohmann_json)

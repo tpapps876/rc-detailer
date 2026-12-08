@@ -128,6 +128,35 @@ ColumnInput columnFromJson(const json& j) {
     return c;
 }
 
+json layerToJson(const BarLayer& l) { return {{"count", l.count}, {"dia", l.dia}}; }
+BarLayer layerFrom(const json& j, BarLayer l) {
+    if (j.is_null()) return l;
+    return {j.value("count", l.count), j.value("dia", l.dia)};
+}
+
+json beamToJson(const BeamInput& b) {
+    const auto& d = b.design;
+    return {{"id", b.id}, {"elementId", b.elementId},
+            {"design", {{"bottom", layerToJson(d.bottom)}, {"top", layerToJson(d.top)}, {"linkDia", d.linkDia},
+                        {"linkSpacing", d.linkSpacing}, {"cover", d.cover}, {"fck", d.fck}, {"fyk", d.fyk}}}};
+}
+
+BeamInput beamFromJson(const json& j) {
+    BeamInput b;
+    b.id = j.at("id");
+    b.elementId = j.value("elementId", b.id);
+    const json d = optional(j, "design", json::object());
+    auto& bd = b.design;
+    bd.bottom = layerFrom(optional(d, "bottom", nullptr), bd.bottom);
+    bd.top = layerFrom(optional(d, "top", nullptr), bd.top);
+    bd.linkDia = d.value("linkDia", bd.linkDia);
+    bd.linkSpacing = d.value("linkSpacing", bd.linkSpacing);
+    bd.cover = d.value("cover", bd.cover);
+    bd.fck = d.value("fck", bd.fck);
+    bd.fyk = d.value("fyk", bd.fyk);
+    return b;
+}
+
 json standardToJson(const DetailingStandard& s) {
     return {{"lapRounding", s.lapRounding},
             {"lengthRounding", s.lengthRounding},
@@ -165,6 +194,7 @@ Model modelFromJson(const std::string& text) {
                                   boxFrom(e.at("box")), e.value("externalId", "")});
         for (const auto& op : optional(j, "pourRecipe", json::array())) m.pourRecipe.push_back(opFromJson(op));
         for (const auto& c : optional(j, "columns", json::array())) m.columns.push_back(columnFromJson(c));
+        for (const auto& b : optional(j, "beams", json::array())) m.beams.push_back(beamFromJson(b));
         for (const auto& g : optional(j, "detailGroups", json::array()))
             m.detailGroups.push_back({g.at("id"), g.value("name", g.at("id").get<std::string>()),
                                       g.at("members").get<std::vector<std::string>>()});
@@ -194,6 +224,8 @@ std::string modelToJson(const Model& m) {
     for (const auto& op : m.pourRecipe) j["pourRecipe"].push_back(opToJson(op));
     j["columns"] = json::array();
     for (const auto& c : m.columns) j["columns"].push_back(columnToJson(c));
+    j["beams"] = json::array();
+    for (const auto& b : m.beams) j["beams"].push_back(beamToJson(b));
     j["detailGroups"] = json::array();
     for (const auto& g : m.detailGroups)
         j["detailGroups"].push_back({{"id", g.id}, {"name", g.name}, {"members", g.memberIds}});

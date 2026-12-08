@@ -91,7 +91,7 @@ def rounded(p):
 
 def convert(f, ids: str = "guid", warnings: list[str] | None = None) -> dict:
     warnings = warnings if warnings is not None else []
-    model = {"schema": SCHEMA, "units": "mm", "elements": [], "pourRecipe": [], "columns": [],
+    model = {"schema": SCHEMA, "units": "mm", "elements": [], "pourRecipe": [], "columns": [], "beams": [],
              "detailGroups": [], "castIns": []}
 
     candidates = []
@@ -133,6 +133,8 @@ def convert(f, ids: str = "guid", warnings: list[str] | None = None) -> dict:
         model["elements"].append({"id": eid, "kind": kind, "box": box, "externalId": e.GlobalId})
         if kind == "Column":
             model["columns"].append(column(eid, mn, mx, psets, warnings))
+        elif kind == "Beam":
+            model["beams"].append(beam(eid, psets, warnings))
     return model
 
 
@@ -151,17 +153,36 @@ def column(eid, mn, mx, psets, warnings) -> dict:
             "zTop": round(mx[2], 1), "design": design}
 
 
+def beam(eid, psets, warnings) -> dict:
+    """Beam member; geometry comes from its element. Design from RCD_BeamDesign."""
+    d = psets.get("RCD_BeamDesign")
+    design = {}
+    if d:
+        if "BottomCount" in d or "BottomDia" in d:
+            design["bottom"] = {k: d[s] for k, s in (("count", "BottomCount"), ("dia", "BottomDia")) if s in d}
+        if "TopCount" in d or "TopDia" in d:
+            design["top"] = {k: d[s] for k, s in (("count", "TopCount"), ("dia", "TopDia")) if s in d}
+        for src, dst in [("LinkDia", "linkDia"), ("LinkSpacing", "linkSpacing"), ("Cover", "cover"),
+                         ("Fck", "fck"), ("Fyk", "fyk")]:
+            if src in d:
+                design[dst] = d[src]
+    else:
+        warnings.append(f"Beam {eid}: no RCD_BeamDesign property set, using defaults")
+    return {"id": eid, "elementId": eid, "design": design}
+
+
 def merge_recipe(model: dict, saved: dict) -> None:
     if saved.get("schema") != SCHEMA:
         raise ValueError(f"--recipe file is not {SCHEMA}")
     for key in ("pourRecipe", "detailGroups", "standard"):
         if saved.get(key) is not None:
             model[key] = saved[key]
-    # Column designs saved by the user win over IFC property sets.
-    saved_cols = {c["id"]: c for c in saved.get("columns", [])}
-    for c in model["columns"]:
-        if c["id"] in saved_cols and saved_cols[c["id"]].get("design"):
-            c["design"] = saved_cols[c["id"]]["design"]
+    # Member designs saved by the user win over IFC property sets.
+    for key in ("columns", "beams"):
+        saved_members = {c["id"]: c for c in saved.get(key, [])}
+        for c in model[key]:
+            if c["id"] in saved_members and saved_members[c["id"]].get("design"):
+                c["design"] = saved_members[c["id"]]["design"]
 
 
 def main(argv=None) -> int:

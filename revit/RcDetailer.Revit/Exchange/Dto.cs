@@ -45,6 +45,30 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("design")] public ColumnDesignDto Design { get; set; } = new();
     }
 
+    public sealed class BarLayerDto
+    {
+        [JsonPropertyName("count")] public int Count { get; set; }
+        [JsonPropertyName("dia")] public int Dia { get; set; }
+    }
+
+    public sealed class BeamDesignDto
+    {
+        [JsonPropertyName("bottom")] public BarLayerDto Bottom { get; set; } = new() { Count = 3, Dia = 20 };
+        [JsonPropertyName("top")] public BarLayerDto Top { get; set; } = new() { Count = 2, Dia = 16 };
+        [JsonPropertyName("linkDia")] public int LinkDia { get; set; } = 8;
+        [JsonPropertyName("linkSpacing")] public double LinkSpacing { get; set; } = 200;
+        [JsonPropertyName("cover")] public double Cover { get; set; } = 30;
+        [JsonPropertyName("fck")] public int Fck { get; set; } = 32;
+        [JsonPropertyName("fyk")] public int Fyk { get; set; } = 500;
+    }
+
+    public sealed class BeamDto
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("elementId")] public string ElementId { get; set; } = "";
+        [JsonPropertyName("design")] public BeamDesignDto Design { get; set; } = new();
+    }
+
     public sealed class DetailGroupDto
     {
         [JsonPropertyName("id")] public string Id { get; set; } = "";
@@ -71,6 +95,7 @@ namespace RcDetailer.Revit.Exchange
         // Kept as raw JSON: the add-in stores and replays the user's recipe without interpreting it.
         [JsonPropertyName("pourRecipe")] public JsonArray PourRecipe { get; set; } = new();
         [JsonPropertyName("columns")] public List<ColumnDto> Columns { get; set; } = new();
+        [JsonPropertyName("beams")] public List<BeamDto> Beams { get; set; } = new();
         [JsonPropertyName("detailGroups")] public List<DetailGroupDto> DetailGroups { get; set; } = new();
         [JsonPropertyName("castIns")] public List<CastInDto> CastIns { get; set; } = new();
         [JsonPropertyName("standard")] public JsonObject? Standard { get; set; }

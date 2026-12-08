@@ -5,11 +5,25 @@
 
 namespace rcd::ec2 {
 
-double fctk005(int fck) {
-    const double fctm = fck <= 50 ? 0.30 * std::pow(fck, 2.0 / 3.0)
-                                  : 2.12 * std::log(1.0 + (fck + 8.0) / 10.0);
-    return 0.7 * fctm;
+double fctm(int fck) {
+    return fck <= 50 ? 0.30 * std::pow(fck, 2.0 / 3.0) : 2.12 * std::log(1.0 + (fck + 8.0) / 10.0);
 }
+
+double fctk005(int fck) { return 0.7 * fctm(fck); }
+
+bool goodBond(double distFromBottom, double h) {
+    if (h <= 250) return true;
+    if (h <= 600) return distFromBottom <= 250;
+    return distFromBottom <= h - 300;
+}
+
+double beamAsMin(int fck, int fyk, double bt, double d) {
+    return std::max(0.26 * fctm(fck) / fyk * bt * d, 0.0013 * bt * d);
+}
+
+double rhoWMin(int fck, int fyk) { return 0.08 * std::sqrt(static_cast<double>(fck)) / fyk; }
+
+double beamLinkMaxSpacing(double d) { return 0.75 * d; }
 
 double fbd(int fck, int dia, bool goodBond) {
     // fck capped at C60/75 for bond (cl. 3.1.6 note / 8.4.2)
