@@ -408,14 +408,14 @@ TEST_CASE("EC2 4.4.1: least cover of a fixed bar") {
 
 TEST_CASE("Checks: bar vs concrete cover") {
     // 1000 x 400 x 400 block; a 600 x 400 x 200 block on top at one end (an L in elevation).
-    checks::Concrete c{{{{0, 0, 0}, {1000, 400, 400}}, {{0, 0, 400}, {600, 400, 600}}}, {}};
+    checks::Concrete c{{Box3{{0, 0, 0}, {1000, 400, 400}}, Box3{{0, 0, 400}, {600, 400, 600}}}, {}};
     CHECK_NEAR(c.depth({500, 200, 100}), 100, 1e-9);  // nearest face is the soffit
     CHECK_NEAR(c.depth({300, 200, 400}), 200, 1e-9);  // across the joint between boxes: y faces 200 away
     CHECK_NEAR(c.depth({550, 50, 500}), 50, 1e-9);    // upper block: 50 to the end face and side
     CHECK(c.depth({800, 200, 500}) == 0);              // outside (above the lower block's end)
 
     // A 600 x 400 hole through the lower block: the void's faces count as surface.
-    checks::Concrete holed{c.solid, {{{700, 0, 100}, {900, 400, 300}}}};
+    checks::Concrete holed{c.solid, {Box3{{700, 0, 100}, {900, 400, 300}}}};
     CHECK(!holed.contains({800, 200, 200}));
     CHECK_NEAR(holed.depth({650, 200, 200}), 50, 1e-9);
 
@@ -462,7 +462,7 @@ TEST_CASE("Checks: clash and cover issues carry their bars and location") {
     CHECK(clash[0].at && clash[0].at->x == 500 && clash[0].at->y == 0 && clash[0].at->z == 5);
 
     // Cover: the bar's worst point is at its end, 100 mm past the block.
-    checks::Concrete c{{{{0, 0, 0}, {1000, 400, 400}}}, {}};
+    checks::Concrete c{{Box3{{0, 0, 0}, {1000, 400, 400}}}, {}};
     const auto out = checks::concreteCover({straightBar("A", "M", 20, {100, 200, 200}, {1100, 200, 200})}, c, {});
     CHECK(out.size() == 1 && out[0].barIds == std::vector<std::string>({"A"}) && out[0].at->x == 1100);
 }
@@ -482,7 +482,7 @@ Bar linkAt(double x) {
 TEST_CASE("Clash resolver: nudges a link along its member") {
     // 1000 x 300 x 500 block. H8 link in the plane x = 500; an H20 slab bar along y at (505, z 45)
     // is sqrt(5^2 + 11^2) = 12.1 < (8 + 20) / 2 = 14 from the link's bottom leg.
-    const checks::Concrete c{{{{0, 0, 0}, {1000, 300, 500}}}, {}};
+    const checks::Concrete c{{Box3{{0, 0, 0}, {1000, 300, 500}}}, {}};
     std::vector<Bar> bars{linkAt(500), straightBar("S", "S1", 20, {505, 60, 45}, {505, 240, 45})};
     const std::map<std::string, double> covers{{"B", 30}, {"S1", 25}};
     const std::map<std::string, int> rank{{"B", 2}, {"S1", 1}};
@@ -499,7 +499,7 @@ TEST_CASE("Clash resolver: steps the lower-priority bar, keeping cover") {
     const std::map<std::string, double> covers{{"B1", 30}, {"S1", 25}};
     const std::map<std::string, int> rank{{"B1", 2}, {"S1", 1}};
     auto run = [&](double top) {
-        const checks::Concrete c{{{{0, 0, 0}, {1000, 300, top}}}, {}};
+        const checks::Concrete c{{Box3{{0, 0, 0}, {1000, 300, top}}}, {}};
         std::vector<Bar> bars{straightBar("B", "B1", 20, {40, 150, 60}, {960, 150, 60}),
                               straightBar("S", "S1", 12, {500, 40, 70}, {500, 260, 70})};
         const auto notes = detailing::resolveClashes(bars, {}, c, covers, rank);
@@ -526,7 +526,7 @@ TEST_CASE("Clash resolver: standard switch round-trips through the model JSON") 
 TEST_CASE("Clash resolver: moves a bar across its mat clear of a cast-in") {
     // 1000 x 1000 x 300 slab; H12 along x at y 500, z 40 runs through a sleeve
     // x 400..600, y 480..560. Clear zone (sleeve + 6 radius): y 474..566.
-    const checks::Concrete c{{{{0, 0, 0}, {1000, 1000, 300}}}, {}};
+    const checks::Concrete c{{Box3{{0, 0, 0}, {1000, 1000, 300}}}, {}};
     CastInItem sleeve;
     sleeve.id = "SL1";
     sleeve.type = CastInType::Sleeve;
@@ -664,7 +664,7 @@ TEST_CASE("Walls: corner U-bars and opening U-bars need no clash fixes") {
 
 TEST_CASE("Clash resolver: cranks a straight bar locally over the other") {
     // Beam H20 along x at (y 500, z 60); slab H12 along y at (x 500, z 70), 40..960: 10 c/c, needs 16.
-    const checks::Concrete c{{{{0, 0, 0}, {1000, 1000, 500}}}, {}};
+    const checks::Concrete c{{Box3{{0, 0, 0}, {1000, 1000, 500}}}, {}};
     std::vector<Bar> bars{straightBar("B", "B1", 20, {40, 500, 60}, {960, 500, 60}),
                           straightBar("S", "S1", 12, {500, 40, 70}, {500, 960, 70})};
     const auto notes = detailing::resolveClashes(bars, {}, c, {{"B1", 30}, {"S1", 25}}, {{"B1", 2}, {"S1", 1}});

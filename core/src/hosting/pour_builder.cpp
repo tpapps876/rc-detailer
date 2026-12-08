@@ -18,18 +18,13 @@ int horizontalness(PourKind k) {
     return 0;
 }
 
-bool boxesOverlap(const Box3& a, const Box3& b) {
-    return a.min.x < b.max.x && a.max.x > b.min.x && a.min.y < b.max.y && a.max.y > b.min.y &&
-           a.min.z < b.max.z && a.max.z > b.min.z;
-}
-
 }  // namespace
 
 PourBuilder::PourBuilder(const std::vector<ConcreteElement>& elements) {
     for (const auto& e : elements) {
         if (!e.box.valid()) throw std::invalid_argument("Element " + e.id + " has an invalid box");
         requireNew(e.id);
-        pours_.push_back({e.id, e.id, 0, defaultPourKind(e.kind), Solid({e.box}), {e.id}});
+        pours_.push_back({e.id, e.id, 0, defaultPourKind(e.kind), e.solid(), {e.id}});
     }
 }
 
@@ -126,11 +121,12 @@ std::vector<Issue> PourBuilder::overlaps() const {
     std::vector<Issue> issues;
     for (size_t i = 0; i < pours.size(); ++i)
         for (size_t j = i + 1; j < pours.size(); ++j) {
-            const bool hit = std::any_of(pours[i].solid.boxes().begin(), pours[i].solid.boxes().end(),
-                                         [&](const Box3& a) {
-                                             return std::any_of(pours[j].solid.boxes().begin(),
-                                                                pours[j].solid.boxes().end(),
-                                                                [&](const Box3& b) { return boxesOverlap(a, b); });
+            const auto& pj = pours[j].solid.pieces();
+            const bool hit = std::any_of(pours[i].solid.pieces().begin(), pours[i].solid.pieces().end(),
+                                         [&](const Piece& a) {
+                                             return std::any_of(pj.begin(), pj.end(), [&](const Piece& b) {
+                                                 return intersect(a, b).has_value();
+                                             });
                                          });
             if (hit)
                 issues.push_back({Severity::Info, "",

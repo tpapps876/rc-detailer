@@ -26,8 +26,8 @@ namespace {
 checks::Concrete concreteOf(const DetailingRun& run, const Model& model) {
     checks::Concrete c;
     for (const auto& p : run.pours) {
-        const auto& boxes = p.solid.boxes();
-        c.solid.insert(c.solid.end(), boxes.begin(), boxes.end());
+        const auto& pieces = p.solid.pieces();
+        c.solid.insert(c.solid.end(), pieces.begin(), pieces.end());
     }
     for (const auto& o : model.openings) c.voids.push_back(o.box);
     return c;

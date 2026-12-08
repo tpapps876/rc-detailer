@@ -67,12 +67,19 @@ bool isInside(const TopoDS_Shape& shape, const gp_Pnt& p, double tol) {
     return false;
 }
 
-bool strictlyInside(const TopoDS_Shape& shape, const gp_Pnt& p, double tol) {
-    for (TopExp_Explorer e(shape, TopAbs_SOLID); e.More(); e.Next()) {
-        BRepClass3d_SolidClassifier c(e.Current(), p, tol);
-        if (c.State() == TopAbs_IN) return true;
-    }
-    return false;
+// The half-space below an engine plane (dot(n, p) <= d) as an OCCT solid.
+TopoDS_Shape halfSpace(const Plane& p) {
+    const Vec3 o = p.normal * p.offset;
+    const gp_Pln pln(pnt(o), gp_Dir(p.normal.x, p.normal.y, p.normal.z));
+    const TopoDS_Face f = BRepBuilderAPI_MakeFace(pln).Face();
+    return BRepPrimAPI_MakeHalfSpace(f, pnt(o - p.normal)).Solid();
+}
+
+// Keeps the part of `s` below the plane.
+TopoDS_Shape halfSpaceCut(const TopoDS_Shape& s, const Plane& p) {
+    BRepAlgoAPI_Common op(s, halfSpace(p));
+    if (!op.IsDone()) throw std::runtime_error("Open CASCADE half-space cut failed");
+    return op.Shape();
 }
 
 TopoDS_Shape face(const std::vector<Vec3>& pts) {
@@ -87,15 +94,6 @@ TopoDS_Shape face(const std::vector<Vec3>& pts) {
 
 }  // namespace
 
-Plane toPlane(BreakPlane p) {
-    switch (p.axis) {
-        case Axis::X: return {{p.value, 0, 0}, {1, 0, 0}};
-        case Axis::Y: return {{0, p.value, 0}, {0, 1, 0}};
-        case Axis::Z: break;
-    }
-    return {{0, 0, p.value}, {0, 0, 1}};
-}
-
 Shape::Shape() : impl_(std::make_shared<const Impl>()) {}
 Shape::Shape(std::shared_ptr<const Impl> impl) : impl_(std::move(impl)) {}
 
@@ -108,11 +106,14 @@ Shape Shape::fromSolid(const Solid& solid) {
     if (solid.empty()) return {};
     TopTools_ListOfShape args, tools;
     bool first = true;
-    for (const auto& b : solid.boxes()) {
-        (first ? args : tools).Append(BRepPrimAPI_MakeBox(pnt(b.min), pnt(b.max)).Shape());
+    for (const auto& piece : solid.pieces()) {
+        const Box3& b = piece.bounds();
+        TopoDS_Shape s = BRepPrimAPI_MakeBox(pnt(b.min), pnt(b.max)).Shape();
+        for (const auto& c : piece.cuts()) s = halfSpaceCut(s, c);
+        (first ? args : tools).Append(s);
         first = false;
     }
-    if (tools.IsEmpty()) return Shape(std::make_shared<const Impl>(Impl{args.First()}));
+    if (tools.IsEmpty()) return Shape(std::make_shared<const Impl>(Impl{unify(args.First())}));
     BRepAlgoAPI_Fuse fuse;
     fuse.SetArguments(args);
     fuse.SetTools(tools);
@@ -219,10 +220,7 @@ std::optional<double> Shape::bottomAt(double x, double y) const {
 
 std::pair<Shape, Shape> Shape::split(const Plane& plane) const {
     if (empty()) return {};
-    const gp_Pln pln(pnt(plane.origin), gp_Dir(plane.normal.x, plane.normal.y, plane.normal.z));
-    const TopoDS_Face f = BRepBuilderAPI_MakeFace(pln).Face();
-    const gp_Pnt below = pnt(plane.origin - plane.normal * (1.0 / length(plane.normal)));
-    const TopoDS_Shape half = BRepPrimAPI_MakeHalfSpace(f, below).Solid();
+    const TopoDS_Shape half = halfSpace(plane);
     return {Shape(std::make_shared<const Impl>(Impl{boolean<BRepAlgoAPI_Common>(impl_->shape, half, "split")})),
             Shape(std::make_shared<const Impl>(Impl{boolean<BRepAlgoAPI_Cut>(impl_->shape, half, "split")}))};
 }
@@ -238,75 +236,73 @@ Shape Shape::cut(const Shape& other) const {
     return Shape(std::make_shared<const Impl>(Impl{boolean<BRepAlgoAPI_Cut>(impl_->shape, other.impl_->shape, "cut")}));
 }
 
-std::optional<Solid> Shape::asBoxes() const {
-    if (empty()) return Solid{};
-    // Every face must be a plane normal to X, Y or Z.
-    for (TopExp_Explorer e(impl_->shape, TopAbs_FACE); e.More(); e.Next()) {
-        const BRepAdaptor_Surface surf(TopoDS::Face(e.Current()));
-        if (surf.GetType() != GeomAbs_Plane) return std::nullopt;
-        const gp_Dir n = surf.Plane().Axis().Direction();
-        const double big = std::max({std::abs(n.X()), std::abs(n.Y()), std::abs(n.Z())});
-        if (big < 1 - 1e-9) return std::nullopt;
-    }
-    // The grid of vertex coordinates; each cell is wholly inside or outside.
-    std::set<double> xs, ys, zs;
-    auto key = [](double v) { return std::round(v * 1e6) / 1e6; };
-    for (TopExp_Explorer e(impl_->shape, TopAbs_VERTEX); e.More(); e.Next()) {
+namespace {
+
+// Outward plane of a planar face (engine convention: material on the -ve side), or none.
+std::optional<Plane> outwardPlane(const TopoDS_Face& f) {
+    const BRepAdaptor_Surface surf(f);
+    if (surf.GetType() != GeomAbs_Plane) return std::nullopt;
+    const gp_Pln pl = surf.Plane();
+    gp_Dir n = pl.Axis().Direction();
+    if (f.Orientation() == TopAbs_REVERSED) n.Reverse();
+    const gp_Pnt o = pl.Location();
+    return Plane::through({o.X(), o.Y(), o.Z()}, {n.X(), n.Y(), n.Z()});
+}
+
+std::vector<Vec3> verticesOf(const TopoDS_Shape& s) {
+    std::vector<Vec3> out;
+    for (TopExp_Explorer e(s, TopAbs_VERTEX); e.More(); e.Next()) {
         const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(e.Current()));
-        xs.insert(key(p.X()));
-        ys.insert(key(p.Y()));
-        zs.insert(key(p.Z()));
+        out.push_back({p.X(), p.Y(), p.Z()});
     }
-    const std::vector<double> X(xs.begin(), xs.end()), Y(ys.begin(), ys.end()), Z(zs.begin(), zs.end());
+    return out;
+}
 
-    // Runs along X per (y, z) cell row, then identical runs merged along Y, then along Z.
-    struct Run {
-        std::size_t x0, x1, y0, y1, z0, z1;
-    };
-    std::vector<Run> open;   // runs that may still grow in Z
-    std::vector<Box3> boxes;
-    auto emit = [&](const Run& r) { boxes.push_back({{X[r.x0], Y[r.y0], Z[r.z0]}, {X[r.x1], Y[r.y1], Z[r.z1]}}); };
-    for (std::size_t k = 0; k + 1 < Z.size(); ++k) {
-        std::vector<Run> layer;  // this z layer, merged along Y
-        for (std::size_t j = 0; j + 1 < Y.size(); ++j) {
-            std::vector<Run> row;
-            for (std::size_t i = 0; i + 1 < X.size(); ++i) {
-                const gp_Pnt c((X[i] + X[i + 1]) / 2, (Y[j] + Y[j + 1]) / 2, (Z[k] + Z[k + 1]) / 2);
-                if (!strictlyInside(impl_->shape, c, kLinear)) continue;
-                if (!row.empty() && row.back().x1 == i) row.back().x1 = i + 1;
-                else row.push_back({i, i + 1, j, j + 1, k, k + 1});
-            }
-            for (auto& r : row) {
-                const auto same = std::find_if(layer.begin(), layer.end(), [&](const Run& l) {
-                    return l.x0 == r.x0 && l.x1 == r.x1 && l.y1 == j;
-                });
-                if (same != layer.end()) same->y1 = j + 1;
-                else layer.push_back(r);
-            }
+// Convex decomposition of a planar solid: a solid is convex when no face plane has vertices
+// outside it; otherwise split it by such a (re-entrant) face plane and recurse.
+bool decompose(const TopoDS_Shape& shape, std::vector<Piece>& out, int depth) {
+    if (depth > 64) return false;
+    for (TopExp_Explorer se(shape, TopAbs_SOLID); se.More(); se.Next()) {
+        const TopoDS_Shape solid = se.Current();
+        std::vector<Plane> planes;
+        for (TopExp_Explorer fe(solid, TopAbs_FACE); fe.More(); fe.Next()) {
+            const auto p = outwardPlane(TopoDS::Face(fe.Current()));
+            if (!p) return false;  // curved
+            planes.push_back(*p);
         }
-        std::vector<Run> next;
-        for (auto& r : layer) {
-            const auto below = std::find_if(open.begin(), open.end(), [&](const Run& o) {
-                return o.x0 == r.x0 && o.x1 == r.x1 && o.y0 == r.y0 && o.y1 == r.y1 && o.z1 == k;
-            });
-            if (below != open.end()) {
-                Run grown = *below;
-                grown.z1 = k + 1;
-                open.erase(below);
-                next.push_back(grown);
-            } else {
-                next.push_back(r);
-            }
+        const auto verts = verticesOf(solid);
+        if (verts.empty()) continue;
+        Box3 bounds{verts.front(), verts.front()};
+        for (const auto& v : verts) {
+            bounds.min = {std::min(bounds.min.x, v.x), std::min(bounds.min.y, v.y), std::min(bounds.min.z, v.z)};
+            bounds.max = {std::max(bounds.max.x, v.x), std::max(bounds.max.y, v.y), std::max(bounds.max.z, v.z)};
         }
-        for (const auto& o : open) emit(o);  // did not continue into this layer
-        open = std::move(next);
+        const double tol = 1e-6 * std::max(1.0, length(bounds.max - bounds.min));
+        const auto reentrant = std::find_if(planes.begin(), planes.end(), [&](const Plane& p) {
+            return std::any_of(verts.begin(), verts.end(), [&](Vec3 v) { return p.side(v) > tol; });
+        });
+        if (reentrant == planes.end()) {
+            if (auto piece = Piece::clipped(bounds, planes)) out.push_back(*piece);
+            continue;
+        }
+        const TopoDS_Shape half = halfSpace(*reentrant);
+        if (!decompose(boolean<BRepAlgoAPI_Common>(solid, half, "decompose"), out, depth + 1) ||
+            !decompose(boolean<BRepAlgoAPI_Cut>(solid, half, "decompose"), out, depth + 1))
+            return false;
     }
-    for (const auto& o : open) emit(o);
+    return true;
+}
 
-    Solid result(std::move(boxes));
-    // Guard: the boxes must hold the same concrete.
+}  // namespace
+
+std::optional<Solid> Shape::asPieces() const {
+    if (empty()) return Solid{};
+    std::vector<Piece> pieces;
+    if (!decompose(impl_->shape, pieces, 0)) return std::nullopt;
+    Solid result(std::move(pieces));
+    // Guard: the pieces must hold the same concrete.
     double v = 0;
-    for (const auto& b : result.boxes()) v += (b.max.x - b.min.x) * (b.max.y - b.min.y) * (b.max.z - b.min.z);
+    for (const auto& p : result.pieces()) v += p.volume();
     if (std::abs(v - volume()) > 1e-6 * std::max(1.0, volume())) return std::nullopt;
     return result;
 }

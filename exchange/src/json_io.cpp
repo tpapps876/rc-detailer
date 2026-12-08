@@ -61,6 +61,45 @@ Vec3 vecFrom(const json& j) {
 json box(const Box3& b) { return {{"min", vec(b.min)}, {"max", vec(b.max)}}; }
 Box3 boxFrom(const json& j) { return {vecFrom(j.at("min")), vecFrom(j.at("max"))}; }
 
+// A plane: {"normal": [x,y,z], "offset": d} or {"normal": [...], "point": [...]}.
+json planeJson(const Plane& p) { return {{"normal", vec(p.normal)}, {"offset", p.offset}}; }
+Plane planeFrom(const json& j) {
+    const Vec3 n = vecFrom(j.at("normal"));
+    if (j.contains("point")) return Plane::through(vecFrom(j["point"]), n);
+    const double len = length(n);
+    if (len < 1e-12) throw FormatError("Plane normal is zero");
+    return {n * (1.0 / len), j.at("offset").get<double>() / len};
+}
+
+// A break plane: {"axis": "Z", "value": 3000} or a tilted plane (see planeFrom).
+json breakPlaneJson(const BreakPlane& b) {
+    if (b.tilted) return planeJson(*b.tilted);
+    return {{"axis", axisName(b.axis)}, {"value", b.value}};
+}
+BreakPlane breakPlaneFrom(const json& j) {
+    if (j.contains("normal")) return BreakPlane::of(planeFrom(j));
+    return {parseEnum(j.at("axis"), "axis", kAxes), j.at("value").get<double>()};
+}
+
+// A convex piece: {"box": {...}, "cuts": [plane, ...]} (cuts optional).
+json pieceJson(const Piece& p) {
+    json j{{"box", box(p.bounds())}};
+    if (!p.isBox()) {
+        json cuts = json::array();
+        for (const auto& c : p.cuts()) cuts.push_back(planeJson(c));
+        j["cuts"] = cuts;
+    }
+    return j;
+}
+Piece pieceFrom(const json& j) {
+    std::vector<Plane> cuts;
+    if (j.contains("cuts"))
+        for (const auto& c : j["cuts"]) cuts.push_back(planeFrom(c));
+    auto p = Piece::clipped(boxFrom(j.at("box")), std::move(cuts));
+    if (!p) throw FormatError("Empty piece");
+    return *p;
+}
+
 // ---------- pour recipe ----------
 
 json opToJson(const PourOp& op) {
@@ -69,7 +108,7 @@ json opToJson(const PourOp& op) {
             using T = std::decay_t<decltype(o)>;
             if constexpr (std::is_same_v<T, SplitOp>)
                 return {{"op", "split"}, {"pour", o.pour},
-                        {"plane", {{"axis", axisName(o.plane.axis)}, {"value", o.plane.value}}},
+                        {"plane", breakPlaneJson(o.plane)},
                         {"low", o.low}, {"high", o.high}};
             else if constexpr (std::is_same_v<T, CombineOp>) {
                 json j{{"op", "combine"}, {"pours", o.pours}, {"id", o.id}};
@@ -88,9 +127,7 @@ json opToJson(const PourOp& op) {
 PourOp opFromJson(const json& j) {
     const auto op = j.at("op").get<std::string>();
     if (op == "split") {
-        const auto& pl = j.at("plane");
-        return SplitOp{j.at("pour"), {parseEnum(pl.at("axis"), "axis", kAxes), pl.at("value").get<double>()},
-                       j.at("low"), j.at("high")};
+        return SplitOp{j.at("pour"), breakPlaneFrom(j.at("plane")), j.at("low"), j.at("high")};
     }
     if (op == "combine") {
         CombineOp c{j.at("pours").get<std::vector<std::string>>(), j.at("id"), std::nullopt};
@@ -268,9 +305,16 @@ Model modelFromJson(const std::string& text) {
         if (j.value("schema", "") != kModelSchema)
             throw FormatError(std::string("Expected schema ") + kModelSchema);
         Model m;
-        for (const auto& e : j.at("elements"))
-            m.elements.push_back({e.at("id"), parseEnum(e.at("kind"), "element kind", kElementKinds),
-                                  boxFrom(e.at("box")), e.value("externalId", "")});
+        for (const auto& e : j.at("elements")) {
+            ConcreteElement el{e.at("id"), parseEnum(e.at("kind"), "element kind", kElementKinds),
+                               boxFrom(e.at("box")), e.value("externalId", "")};
+            if (e.contains("pieces")) {
+                std::vector<Piece> pieces;
+                for (const auto& p : e["pieces"]) pieces.push_back(pieceFrom(p));
+                el.shape = Solid(std::move(pieces));
+            }
+            m.elements.push_back(std::move(el));
+        }
         for (const auto& op : optional(j, "pourRecipe", json::array())) m.pourRecipe.push_back(opFromJson(op));
         for (const auto& c : optional(j, "columns", json::array())) m.columns.push_back(columnFromJson(c));
         for (const auto& b : optional(j, "beams", json::array())) m.beams.push_back(beamFromJson(b));
@@ -312,9 +356,15 @@ Model modelFromJson(const std::string& text) {
 std::string modelToJson(const Model& m) {
     json j{{"schema", kModelSchema}, {"units", "mm"}};
     j["elements"] = json::array();
-    for (const auto& e : m.elements)
-        j["elements"].push_back(
-            {{"id", e.id}, {"kind", toString(e.kind)}, {"box", box(e.box)}, {"externalId", e.externalId}});
+    for (const auto& e : m.elements) {
+        json ej{{"id", e.id}, {"kind", toString(e.kind)}, {"box", box(e.box)}, {"externalId", e.externalId}};
+        if (!e.shape.empty()) {
+            json pieces = json::array();
+            for (const auto& p : e.shape.pieces()) pieces.push_back(pieceJson(p));
+            ej["pieces"] = pieces;
+        }
+        j["elements"].push_back(ej);
+    }
     j["pourRecipe"] = json::array();
     for (const auto& op : m.pourRecipe) j["pourRecipe"].push_back(opToJson(op));
     j["columns"] = json::array();
@@ -414,7 +464,12 @@ std::string cutsSignature(const std::vector<hosting::ElementCut>& cuts) {
     std::ostringstream text;
     auto mm = [&](const Vec3& v) { text << std::llround(v.x) << ',' << std::llround(v.y) << ',' << std::llround(v.z); };
     for (const auto& c : cuts) {
-        text << static_cast<int>(c.plane.axis) << '@' << std::llround(c.plane.value * 10) << ':';
+        if (c.plane.tilted)
+            text << 'T' << std::llround(c.plane.tilted->normal.x * 1e6) << ',' << std::llround(c.plane.tilted->normal.y * 1e6)
+                 << ',' << std::llround(c.plane.tilted->normal.z * 1e6) << '@' << std::llround(c.plane.tilted->offset * 10)
+                 << ':';
+        else
+            text << static_cast<int>(c.plane.axis) << '@' << std::llround(c.plane.value * 10) << ':';
         mm(c.extent.min);
         text << '/';
         mm(c.extent.max);
@@ -506,8 +561,11 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
     json j{{"schema", kResultSchema}, {"units", "mm"}};
     j["pours"] = json::array();
     for (const auto& p : run.pours) {
-        json boxes = json::array();
-        for (const auto& b : p.solid.boxes()) boxes.push_back(box(b));
+        json boxes = json::array(), pieces = json::array();
+        for (const auto& piece : p.solid.pieces()) {
+            boxes.push_back(box(piece.bounds()));
+            pieces.push_back(pieceJson(piece));
+        }
         json inter = json::array();
         for (const auto& pi : hosting::interactions(p.id, run.pours, run.bars))
             inter.push_back({{"pour", pi.pourId}, {"touches", pi.touches}, {"barsOut", pi.barsOut},
@@ -515,6 +573,7 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
         j["pours"].push_back({{"id", p.id}, {"name", p.name}, {"sequence", p.sequence},
                               {"kind", toString(p.kind)}, {"sourceElements", p.sourceElements},
                               {"boxes", boxes}, {"interactions", inter}});
+        if (!p.solid.isBoxes()) j["pours"].back()["pieces"] = pieces;
     }
     j["bars"] = json::array();
     for (const auto& b : run.bars) {
@@ -546,10 +605,12 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
         const auto cuts = hosting::elementCuts(e, run.pours);
         if (cuts.empty()) continue;
         json cj = json::array();
-        for (const auto& c : cuts)
-            cj.push_back({{"axis", c.plane.axis == Axis::X ? "X" : c.plane.axis == Axis::Y ? "Y" : "Z"},
-                          {"at", c.plane.value},
-                          {"extent", box(c.extent)}});
+        for (const auto& c : cuts) {
+            if (c.plane.tilted)
+                cj.push_back({{"axis", "tilted"}, {"plane", planeJson(*c.plane.tilted)}, {"extent", box(c.extent)}});
+            else
+                cj.push_back({{"axis", axisName(c.plane.axis)}, {"at", c.plane.value}, {"extent", box(c.extent)}});
+        }
         j["partCuts"].push_back({{"element", e.id},
                                  {"externalId", e.externalId},
                                  {"box", box(e.box)},

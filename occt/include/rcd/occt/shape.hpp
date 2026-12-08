@@ -6,7 +6,7 @@
 // Phase 0 spike. The engine (core) stays box-based and dependency-free; this module sits at the
 // edge (`occt → core`) and no OCCT type appears in this header (pimpl). It answers:
 //   - do the OCCT queries agree with Solid on the engine's own geometry (tests: parity), and
-//   - can a real solid be handed to the engine (asBoxes: exact when it is box-shaped, else none).
+//   - can a real solid be handed to the engine (asPieces: exact convex pieces for planar solids).
 #include <memory>
 #include <optional>
 #include <string>
@@ -17,12 +17,6 @@
 
 namespace rcd::occt {
 
-// A plane at any angle: a sloped or skewed construction joint. Normal need not be unit length.
-struct Plane {
-    Vec3 origin;
-    Vec3 normal{0, 0, 1};
-};
-Plane toPlane(BreakPlane p);  // the engine's axis-aligned break plane
 
 // An immutable solid (cheap to copy). Throws std::runtime_error when OCCT fails.
 class Shape {
@@ -52,11 +46,11 @@ public:
     Shape fused(const Shape& other) const;
     Shape cut(const Shape& other) const;  // openings, voids
 
-    // The engine's representation when the shape is exactly a union of axis-aligned boxes
-    // (every face planar and normal to X, Y or Z): the cells of the vertex grid that are inside,
-    // merged along X then Y then Z. nullopt for sloped / curved shapes, which the engine cannot
-    // detail yet.
-    std::optional<Solid> asBoxes() const;
+    // The engine's representation: convex pieces (boxes where the faces are axis-aligned), by
+    // splitting along re-entrant face planes. Exact for any solid with planar faces (L walls,
+    // openings, sloped slabs, raking joints). nullopt when a face is curved: importers then
+    // recognise the member (round column) or fall back to the bounding box with a warning.
+    std::optional<Solid> asPieces() const;
 
 private:
     struct Impl;

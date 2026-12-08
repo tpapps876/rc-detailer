@@ -44,15 +44,18 @@ double voidEntry(const std::vector<Box3>& voids, Vec3 p, int axis, double sign) 
     return best;
 }
 
-// Distance along the ray until it leaves the union of solid boxes.
-double solidExit(const std::vector<Box3>& solid, Vec3 p, int axis, double sign) {
+// Distance along the unit direction d until the ray leaves the union of pieces.
+double solidExit(const std::vector<Piece>& solid, Vec3 p, Vec3 d) {
+    constexpr double kFar = 1e7;  // mm: longer than any member
     double t = 0;
     for (bool advanced = true; advanced;) {
         advanced = false;
-        const Vec3 q = along(p, axis, sign, t);
-        for (const auto& b : solid) {
-            if (!inside(b, q, kEps)) continue;
-            const double exit = sign * ((sign > 0 ? get(b.max, axis) : get(b.min, axis)) - get(p, axis));
+        const Vec3 q = p + d * t;
+        for (const auto& piece : solid) {
+            if (!piece.contains(q, kEps)) continue;
+            const auto s = piece.clip(q, q + d * kFar);
+            if (!s) continue;
+            const double exit = t + s->t1 * kFar;
             if (exit > t + kEps) {
                 t = exit;
                 advanced = true;
@@ -73,14 +76,18 @@ std::string fmt(double v) {
 double distanceOutside(const Concrete& c, Vec3 p) {
     double d = std::numeric_limits<double>::infinity();
     bool inSolid = false;
-    for (const auto& b : c.solid) {
+    for (const auto& piece : c.solid) {
+        const Box3& b = piece.bounds();
         double sq = 0;
         for (int a = 0; a < 3; ++a) {
             const double out = std::max({get(b.min, a) - get(p, a), 0.0, get(p, a) - get(b.max, a)});
             sq += out * out;
         }
-        d = std::min(d, std::sqrt(sq));
-        inSolid = inSolid || sq == 0;
+        // Outside a sloped face: at least the distance to its plane (exact off a face).
+        double dist = std::sqrt(sq);
+        for (const auto& cut : piece.cuts()) dist = std::max(dist, cut.side(p));
+        d = std::min(d, dist);
+        inSolid = inSolid || dist <= 0;
     }
     if (!inSolid) return d;
     d = 0;
@@ -104,7 +111,7 @@ struct Worst {
 }  // namespace
 
 bool Concrete::contains(Vec3 p) const {
-    const bool inSolid = std::any_of(solid.begin(), solid.end(), [&](const Box3& b) { return inside(b, p, kEps); });
+    const bool inSolid = std::any_of(solid.begin(), solid.end(), [&](const Piece& b) { return b.contains(p, kEps); });
     return inSolid && std::none_of(voids.begin(), voids.end(), [&](const Box3& v) { return strictlyInside(v, p); });
 }
 
@@ -113,7 +120,10 @@ double Concrete::depth(Vec3 p) const {
     double best = std::numeric_limits<double>::infinity();
     for (int axis = 0; axis < 3; ++axis)
         for (double sign : {-1.0, 1.0})
-            best = std::min({best, solidExit(solid, p, axis, sign), voidEntry(voids, p, axis, sign)});
+            best = std::min({best, solidExit(solid, p, along({}, axis, sign, 1)), voidEntry(voids, p, axis, sign)});
+    for (const auto& piece : solid)
+        if (piece.contains(p, kEps))
+            for (const auto& cut : piece.cuts()) best = std::min(best, solidExit(solid, p, cut.normal));
     return best;
 }
 

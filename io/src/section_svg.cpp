@@ -108,8 +108,19 @@ void writeSectionSvg(std::ostream& os, const DetailingRun& run, const SectionCut
     // above the concrete).
     const double outlineAt = cut.lookDown ? (cut.sliceMin() + cut.sliceMax()) / 2 : cut.at;
     for (const auto& p : run.pours)
-        for (const auto& b : p.solid.boxes()) {
+        for (const auto& piece : p.solid.pieces()) {
+            const Box3& b = piece.bounds();
             if (outlineAt < lo(b, cut.normal) || outlineAt > hi(b, cut.normal)) continue;
+            if (!piece.isBox()) {
+                const char* colour = detail::pourColour(p.sequence);
+                os << "<polygon points='";
+                for (const auto& q : piece.section(BreakPlane{cut.normal, outlineAt}.plane())) {
+                    const auto [qh, qv] = f.map(q);
+                    os << px(qh) << "," << py(qv) << " ";
+                }
+                os << "' fill='" << colour << "' fill-opacity='0.18' stroke='" << colour << "' stroke-dasharray='5,3'/>\n";
+                continue;
+            }
             const double ba = f.hSign * lo(b, f.h), bb = f.hSign * hi(b, f.h);
             const double a = std::max(std::min(ba, bb), h0), c = std::min(std::max(ba, bb), h1);
             const double l = std::max(lo(b, f.v), v0), u = std::min(hi(b, f.v), v1);

@@ -1,7 +1,9 @@
 #pragma once
-// Minimal geometry for the prototype. A Solid is a union of axis-aligned boxes;
-// the Phase 0 spike swaps this for Open CASCADE solids behind the same queries.
+// Geometry for the engine, dependency-free. A Solid is a union of convex pieces: boxes,
+// optionally clipped by planes at any angle (sloped soffits, raking joints, polygonal
+// sections). Real solids from IFC / Revit are converted to pieces at the edge (occt/).
 #include <cstddef>
+#include <initializer_list>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -47,21 +49,69 @@ std::optional<Span> clip(Vec3 a, Vec3 b, const Box3& box);
 
 enum class Axis { X, Y, Z };
 
-// A break line / plane drawn by the user. Axis-aligned for now:
-// Z = a level (horizontal construction joint), X/Y = a vertical break line in plan.
+// A plane dot(normal, p) = offset, normal unit length. "Below" (the -ve side) is
+// dot(normal, p) <= offset.
+struct Plane {
+    Vec3 normal{0, 0, 1};
+    double offset = 0;
+    static Plane through(Vec3 point, Vec3 normal);  // normal need not be unit length
+    double side(Vec3 p) const { return dot(normal, p) - offset; }  // signed distance
+    Plane flipped() const { return {normal * -1.0, -offset}; }
+};
+
+// A break line / plane drawn by the user. Usually axis-aligned: Z = a level (horizontal
+// construction joint), X/Y = a vertical break line in plan. `tilted` (any angle: a raking or
+// skewed joint) overrides axis / value.
 struct BreakPlane {
     Axis axis = Axis::Z;
     double value = 0;
+    std::optional<Plane> tilted{};
+    Plane plane() const;
+    // The break plane for a plane: axis-aligned when it is, else tilted.
+    static BreakPlane of(const Plane& p);
 };
 
-// A volume of concrete: union of boxes (boxes may overlap).
+// A convex piece of concrete: a box clipped by planes (keeping each plane's -ve side). The box
+// is always the piece's tight bounds; a piece with no cuts is just its box.
+class Piece {
+public:
+    Piece() = default;
+    Piece(const Box3& box) : box_(box) {}  // a box is a piece (implicit on purpose)
+    // nullopt when nothing is left.
+    static std::optional<Piece> clipped(const Box3& box, std::vector<Plane> cuts);
+
+    const Box3& bounds() const { return box_; }
+    const std::vector<Plane>& cuts() const { return cuts_; }
+    bool isBox() const { return cuts_.empty(); }
+    // Planes that may carry a face: the bounds' six (outward) and the cuts.
+    std::vector<Plane> faces() const;
+    std::vector<Vec3> vertices() const;
+    double volume() const;
+    // The piece cut by a plane: a convex polygon in order round its centre (empty if missed).
+    std::vector<Vec3> section(const Plane& plane) const;
+
+    std::optional<Span> clip(Vec3 a, Vec3 b) const;  // part of segment a-b inside
+    bool contains(Vec3 p, double tol = 1e-9) const;
+    std::optional<double> topAt(double x, double y) const;
+    std::optional<double> bottomAt(double x, double y) const;
+    // first = -ve side, second = +ve side; either may be empty.
+    std::pair<std::optional<Piece>, std::optional<Piece>> split(const Plane& plane) const;
+
+private:
+    Box3 box_;
+    std::vector<Plane> cuts_;
+};
+
+// A volume of concrete: union of convex pieces (pieces may overlap).
 class Solid {
 public:
     Solid() = default;
-    explicit Solid(std::vector<Box3> boxes) : boxes_(std::move(boxes)) {}
+    explicit Solid(std::vector<Piece> pieces) : pieces_(std::move(pieces)) {}
+    explicit Solid(std::initializer_list<Box3> boxes) : pieces_(boxes.begin(), boxes.end()) {}
 
-    const std::vector<Box3>& boxes() const { return boxes_; }
-    bool empty() const { return boxes_.empty(); }
+    const std::vector<Piece>& pieces() const { return pieces_; }
+    bool empty() const { return pieces_.empty(); }
+    bool isBoxes() const;  // every piece is a plain box
     void add(const Solid& other);
 
     SpanSet spans(Vec3 a, Vec3 b) const;  // parts of segment a-b inside
@@ -72,11 +122,24 @@ public:
     Box3 bounds() const;
 
     // Cuts the solid; first = below / -ve side, second = above / +ve side.
-    std::pair<Solid, Solid> split(BreakPlane plane) const;
+    std::pair<Solid, Solid> split(const BreakPlane& plane) const;
+    std::pair<Solid, Solid> split(const Plane& plane) const;
 
 private:
-    std::vector<Box3> boxes_;
+    std::vector<Piece> pieces_;
 };
+
+// The concrete two pieces share, if it has volume (more than `minVolume` mm3): touching
+// pieces (a shared face, edge or corner) do not overlap.
+std::optional<Piece> intersect(const Piece& a, const Piece& b, double minVolume = 1.0);
+
+// Plan polygon (z ignored, either winding, convex) extruded from zBottom to zTop: a convex
+// column or pier section. Throws std::invalid_argument for fewer than 3 points or a
+// non-convex outline.
+Piece prismPiece(const std::vector<Vec3>& outline, double zBottom, double zTop);
+// A vertical round column as a regular polygon of `sides` sides with its vertices on the
+// circle (inscribed, so the concrete is never overstated: cover checks stay safe).
+Piece roundPiece(double x, double y, double radius, double zBottom, double zTop, int sides = 32);
 
 // Length of a polyline inside `solid`, excluding any part inside `exclude`.
 double lengthInside(const std::vector<Vec3>& path, const Solid& solid,

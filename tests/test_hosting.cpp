@@ -38,7 +38,7 @@ TEST_CASE("PourBuilder: one pour per element by default") {
 TEST_CASE("PourBuilder: combine merges solids, kind and provenance") {
     PourBuilder pb(wallAndSlab());
     const auto& p = pb.combine({"W1", "S1"}, "P1");
-    CHECK(p.solid.boxes().size() == 2);
+    CHECK(p.solid.pieces().size() == 2);
     CHECK(p.kind == PourKind::Horizontal);
     CHECK(p.sourceElements.size() == 2);
     CHECK(!pb.contains("W1"));

@@ -29,8 +29,10 @@ PourKind defaultPourKind(ElementKind k);
 struct ConcreteElement {
     std::string id;
     ElementKind kind = ElementKind::Column;
-    Box3 box;
+    Box3 box;                // bounds (the whole element when `shape` is empty)
     std::string externalId;  // Revit UniqueId / IFC GlobalId, for round-tripping
+    Solid shape{};           // real shape as convex pieces (sloped, round, polygonal); empty = box
+    Solid solid() const { return shape.empty() ? Solid({Piece(box)}) : shape; }
 };
 
 // A pour is a volume of concrete cast in one go: the HOST for bars.

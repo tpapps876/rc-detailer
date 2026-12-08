@@ -103,9 +103,20 @@ namespace RcDetailer.Revit.UI
         private void SplitSelected()
         {
             if (One() is not { } p) return;
-            var v = Prompt.Show($"Split {p.Name}", ("Axis (X, Y or Z)", "Z"), ("At (mm)", ""),
+            var v = Prompt.Show($"Split {p.Name}", ("Axis (X, Y, Z) or a raking plane's normal \"nx ny nz\"", "Z"),
+                                ("At (mm), or for a raking plane a point on it \"x y z\"", ""),
                                 ("Low side id", p.Name + "-A"), ("High side id", p.Name + "-B"));
             if (v == null) return;
+            if (Numbers(v[0]) is { } normal)
+            {
+                if (Numbers(v[1]) is not { } point)
+                {
+                    _status.Text = "A raking plane needs its normal and a point, each as three numbers (mm).";
+                    return;
+                }
+                AddStep(PourRecipe.SplitTilted(p.Id, normal, point, v[2], v[3]));
+                return;
+            }
             var axis = v[0].ToUpperInvariant();
             if (axis is not ("X" or "Y" or "Z") ||
                 !double.TryParse(v[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var at))
@@ -114,6 +125,17 @@ namespace RcDetailer.Revit.UI
                 return;
             }
             AddStep(PourRecipe.Split(p.Id, axis, at, v[2], v[3]));
+        }
+
+        /// <summary>Three numbers separated by spaces or commas, or null.</summary>
+        private static double[]? Numbers(string text)
+        {
+            var parts = text.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 3) return null;
+            var values = new double[3];
+            for (var i = 0; i < 3; i++)
+                if (!double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out values[i])) return null;
+            return values;
         }
 
         private void SequenceSelected()

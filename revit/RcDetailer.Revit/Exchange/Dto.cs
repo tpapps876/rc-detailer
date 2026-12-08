@@ -13,12 +13,32 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("max")] public double[] Max { get; set; } = new double[3];
     }
 
+    /// <summary>A plane dot(normal, p) = offset; material on the -ve side.</summary>
+    public sealed class PlaneDto
+    {
+        [JsonPropertyName("normal")] public double[] Normal { get; set; } = { 0, 0, 1 };
+        [JsonPropertyName("offset")] public double Offset { get; set; }
+    }
+
+    /// <summary>A convex piece of concrete: a box clipped by planes (sloped faces, raking joints).</summary>
+    public sealed class PieceDto
+    {
+        [JsonPropertyName("box")] public BoxDto Box { get; set; } = new();
+        [JsonPropertyName("cuts")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<PlaneDto>? Cuts { get; set; }
+    }
+
     public sealed class ElementDto
     {
         [JsonPropertyName("id")] public string Id { get; set; } = "";
         [JsonPropertyName("kind")] public string Kind { get; set; } = "";
         [JsonPropertyName("box")] public BoxDto Box { get; set; } = new();
         [JsonPropertyName("externalId")] public string ExternalId { get; set; } = "";
+        /// <summary>Real shape as convex pieces; null = the box.</summary>
+        [JsonPropertyName("pieces")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<PieceDto>? Pieces { get; set; }
     }
 
     public sealed class ColumnDesignDto
@@ -225,8 +245,10 @@ namespace RcDetailer.Revit.Exchange
     /// <summary>A plane where pours meet inside an element, over `extent` (flat on the plane).</summary>
     public sealed class CutDto
     {
+        /// <summary>X, Y, Z, or "tilted" (a raking joint: see Plane).</summary>
         [JsonPropertyName("axis")] public string Axis { get; set; } = "Z";
         [JsonPropertyName("at")] public double At { get; set; }
+        [JsonPropertyName("plane")] public PlaneDto? Plane { get; set; }
         [JsonPropertyName("extent")] public BoxDto Extent { get; set; } = new();
     }
 
@@ -275,7 +297,10 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("sequence")] public int Sequence { get; set; }
         [JsonPropertyName("kind")] public string Kind { get; set; } = "";
         [JsonPropertyName("sourceElements")] public List<string> SourceElements { get; set; } = new();
+        /// <summary>Bounds of each piece.</summary>
         [JsonPropertyName("boxes")] public List<BoxDto> Boxes { get; set; } = new();
+        /// <summary>The pieces, when any has a sloped face; null when every piece is its box.</summary>
+        [JsonPropertyName("pieces")] public List<PieceDto>? Pieces { get; set; }
         [JsonPropertyName("interactions")] public List<PourInteractionDto> Interactions { get; set; } = new();
     }
 

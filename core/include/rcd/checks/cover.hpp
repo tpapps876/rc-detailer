@@ -10,15 +10,15 @@
 
 namespace rcd::checks {
 
-// The concrete as the union of `solid` boxes less `voids` (openings).
+// The concrete as the union of `solid` pieces less `voids` (openings).
 struct Concrete {
-    std::vector<Box3> solid;
+    std::vector<Piece> solid;
     std::vector<Box3> voids;
 
     bool contains(Vec3 p) const;
-    // Distance from p to the concrete surface along the six axis directions (the least).
-    // Exact at faces and outside corners; at re-entrant corners it overestimates (the true
-    // distance is diagonal). 0 if p is not inside.
+    // Distance from p to the concrete surface along the six axis directions and the normals of
+    // any sloped faces of the pieces holding p (the least). Exact at faces and outside corners;
+    // at re-entrant corners it overestimates (the true distance is diagonal). 0 if p is not inside.
     double depth(Vec3 p) const;
 };
 

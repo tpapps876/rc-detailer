@@ -11,7 +11,7 @@ Revit add-in ──rcd.model/1──► rcd_capi.dll (rcd_run) ──rcd.result/
 
 | Field | Meaning |
 |---|---|
-| `elements[]` | Concrete elements: `id`, `kind` (`Foundation`, `Pad`, `Column`, `Wall`, `Beam`, `Slab`), `box` {`min`,`max`}, `externalId` (Revit UniqueId / IFC GlobalId). From Revit, `id` = UniqueId. |
+| `elements[]` | Concrete elements: `id`, `kind` (`Foundation`, `Pad`, `Column`, `Wall`, `Beam`, `Slab`), `box` {`min`,`max`} (bounds), `externalId` (Revit UniqueId / IFC GlobalId), optional `pieces[]` (real shape as convex pieces, see Geometry; absent = the box). From Revit, `id` = UniqueId. |
 | `pourRecipe[]` | The user's hosts, as replayable operations (below). Stored in the Revit project, replayed on every run so pours survive model edits. |
 | `columns[]` | Column members: `id`, `elementId`, `x`, `y`, `b`, `h`, `zBase`, `zTop`, `design` {`barDia`, `barsAlongB`, `barsAlongH`, `linkDia`, `cover`, `fck`, `fyk`}. |
 | `beams[]` | Beam members: `id`, `elementId` (geometry comes from that element; span along its longer plan side), `design` {`bottom` {`count`,`dia`}, `top` {`count`,`dia`}, `linkDia`, `linkSpacing`, `cover`, `fck`, `fyk`}. |
@@ -31,20 +31,24 @@ Every element starts as its own pour (pour id = element id). Then, in order:
 
 | `op` | Fields | Example use |
 |---|---|---|
-| `split` | `pour`, `plane` {`axis`: `X`/`Y`/`Z`, `value`}, `low`, `high` | Construction joint at slab soffit (`Z`), slab bay break line (`X`/`Y`) |
+| `split` | `pour`, `plane` {`axis`: `X`/`Y`/`Z`, `value`} or a tilted plane {`normal`, `offset`} / {`normal`, `point`}, `low` (-ve side), `high` | Construction joint at slab soffit (`Z`), slab bay break line (`X`/`Y`), raking joint (tilted) |
 | `combine` | `pours[]`, `id`, optional `kind` | Slab + the column heads cast with it |
 | `rename` | `pour`, `name` | |
 | `sequence` | `pour`, `value` | Casting order (lower = earlier) |
 | `kind` | `pour`, `value` (`Foundation`/`Vertical`/`Horizontal`) | |
 
+### Geometry
+- A **plane** is {`normal` [x, y, z], `offset`}: the points with normal · p = offset (normal unit length; any length is normalised on input). Its -ve side is "below". On input {`normal`, `point`} is also accepted.
+- A **piece** is a convex volume: {`box` {`min`, `max`}, `cuts[]` (planes; optional)}: the box less everything above any cut. A piece with no cuts is its box. Sloped soffits, raking joints and polygonal or round sections (as polygons) are pieces; a non-convex shape is several pieces.
+
 ## `rcd.result/1` (engine → host)
 
 | Field | Meaning |
 |---|---|
-| `pours[]` | `id`, `name`, `sequence`, `kind`, `sourceElements[]`, `boxes[]`, `interactions[]` {`pour`, `touches`, `barsOut`, `barsIn`}: the pours to show faded in this pour's views |
+| `pours[]` | `id`, `name`, `sequence`, `kind`, `sourceElements[]`, `boxes[]` (bounds of each piece), `pieces[]` (only when a piece has a sloped face), `interactions[]` {`pour`, `touches`, `barsOut`, `barsIn`}: the pours to show faded in this pour's views |
 | `castIns[]` | As in the model, with `pour` = the pour it is cast in (earliest pour it sits in or touches) |
 | `bars[]` | `id` (stable), `mark`, `member`, `role` (`main`/`starter`/`link`), `dia`, `count`, `shape` {`code`, `A`..`E`}, `length`, `path[]` (centreline points), `hostPour`, `pours[]`, `projections[]` {`pour`, `length`}, `exportHost` {`elementId`, `externalId`}, `typical` (the representative bar of its member/mark/pour set, drawn in Typical views), `signature` (16 hex digits; changes only when dia, role, host pour, export host or path (0.1 mm) change: hosts keep rebar whose signature is unchanged) |
-| `partCuts[]` | Elements the pours cut: `element`, `externalId`, `box`, `cuts[]` {`axis`, `at`, `extent` (box, flat on the plane)}, `signature` (hash of the cuts; changes when they do): where to divide the element into per-pour pieces (Revit parts) |
+| `partCuts[]` | Elements the pours cut: `element`, `externalId`, `box`, `cuts[]` {`axis`, `at`, `extent` (bounds of the cut face; flat on an axis plane)} or, for a raking joint, {`axis`: `tilted`, `plane`, `extent`}, `signature` (hash of the cuts; changes when they do): where to divide the element into per-pour pieces (Revit parts) |
 | `issues[]` | `severity` (`INFO`/`WARNING`/`ERROR`), `member`, `message`; clash and cover findings add `bars[]` (bar ids involved; a clash: both), `at` (worst location, mm) and `key` (stable id to approve it: `bar:<mark>\|<mark>`, `castin:<item>\|<mark>`, `cover:<mark>`, `outside:<mark>`), `status` (`new` / `active` against `clashRules.previousKeys`; `resolved` on the INFO entry for a finding that has gone) |
 | `openFindingKeys[]` | Keys of the open (unapproved) clash / cover findings: store as `clashRules.previousKeys` for the next run |
 | `schedule[]` | BS 8666 rows grouped by pour |

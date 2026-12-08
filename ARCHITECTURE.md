@@ -18,7 +18,7 @@ Host-independent RC detailing engine. A bar's host is the **pour it is cast in**
 ```
 core/                    rcd_core: the engine (no I/O)
   include/rcd/
-    geometry.hpp         Vec3, Box3, Solid (union of boxes), BreakPlane, span maths
+    geometry.hpp         Vec3, Box3, Plane, Piece (convex: box clipped by planes), Solid (union of pieces), BreakPlane, span maths
     model.hpp            ConcreteElement, Pour, Column, Bar, Issue, Model
     engine.hpp           runDetailing(): the single entry point for front ends
     codes/ec2.hpp        EC2 + UK NA: bond, laps, column link rules
@@ -156,10 +156,13 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Edit the pours and the laps, starters and BBS batches move with them.
 
 ## Geometry kernel
-- Prototype uses axis-aligned boxes (`Solid` = union of boxes) so the logic can be built and tested with no dependencies.
-- Open CASCADE spike built: `occt/` (`rcd_occt`, optional `RCD_WITH_OCCT`, depends on core only; no OCCT type in its header). `occt::Shape` answers the same queries as `Solid` (`spans`, `contains`, `topAt`, `bottomAt`, `bounds`) plus `split` by a plane at any angle, `fused`, `cut`, `.brep` text in/out, and makers for boxes, round columns, plan prisms and sloped slabs. Tests show it agrees with `Solid` on box geometry (spans, top/bottom, splits) and check sloped joints, round columns and sloped slabs against hand values.
-- `Shape::asBoxes` hands a real solid to the engine when it is exactly box-shaped (axis-aligned planar faces: vertex-grid cells merged along X, Y, Z, volume-checked), e.g. L-shaped walls or walls with openings from IFC / Revit; sloped or curved shapes return none.
-- Next (decision): make the engine's geometry queries an interface so detailers can run on `occt::Shape` (sloped slabs, round columns, skewed joints), or keep core box-based and convert at the edge.
+- Core stays dependency-free and exact for what concrete is: `Solid` = union of convex `Piece`s, each a box clipped by planes (`Piece::clipped`; the box is always the tight bounds). Plain boxes stay boxes, so box models run exactly as before (same results byte for byte).
+- Pieces cover sloped soffits and tops, raking / skewed construction joints (`BreakPlane::tilted`, `Solid::split(Plane)`), and polygonal or round sections (`prismPiece`, `roundPiece`: a 32-gon inscribed in the circle, so cover checks are never optimistic).
+- Queries: `clip`/`spans` (Cyrus-Beck against the cuts), `contains`, `topAt`/`bottomAt`, `section` (a convex polygon, drawn by the views), `volume` (Simpson per band between vertex levels: exact), `intersect` (overlap with volume; touching is not overlapping).
+- Cover (`checks::Concrete::depth`) also measures along the normals of sloped faces, so cover under a sloped soffit is the true perpendicular cover.
+- `elementCuts` works on pieces: a raking joint gives a tilted cut (`partCuts[].cuts[]` with `axis: tilted`); Revit divides parts along its trace when the plane is square to the element's thickness.
+- Elements carry an optional real shape (`ConcreteElement::shape`, JSON `pieces[]`); empty = the box. Pours built from an element take its shape.
+- Edge conversion (`occt/`, `rcd_occt`, optional `RCD_WITH_OCCT`, depends on core only; no OCCT type in its header): `occt::Shape` answers the same queries on Open CASCADE solids (tests prove parity with `Solid`) and `Shape::asPieces` turns any planar solid into engine pieces by splitting along re-entrant face planes until each part is convex (volume-checked). Curved solids return none: importers recognise those members (round columns) instead.
 
 ## Planned modules (not built yet)
 - C++ IFC import (IfcOpenShell + Open CASCADE) replacing the Python importer once real solids are needed.

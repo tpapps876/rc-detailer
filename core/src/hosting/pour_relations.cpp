@@ -18,11 +18,12 @@ bool boxesMeet(const Box3& a, const Box3& b) {
 }
 
 bool solidMeets(const Solid& s, const Box3& box) {
-    return std::any_of(s.boxes().begin(), s.boxes().end(), [&](const Box3& b) { return boxesMeet(b, box); });
+    // Bounds of each piece: exact for boxes, a little generous for sloped pieces.
+    return std::any_of(s.pieces().begin(), s.pieces().end(), [&](const Piece& p) { return boxesMeet(p.bounds(), box); });
 }
 
 bool solidsMeet(const Solid& a, const Solid& b) {
-    return std::any_of(a.boxes().begin(), a.boxes().end(), [&](const Box3& x) { return solidMeets(b, x); });
+    return std::any_of(a.pieces().begin(), a.pieces().end(), [&](const Piece& x) { return solidMeets(b, x.bounds()); });
 }
 
 bool contains(const std::vector<std::string>& v, const std::string& s) {

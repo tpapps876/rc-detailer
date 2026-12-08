@@ -48,8 +48,16 @@ void writeColumnElevationSvg(std::ostream& os, const DetailingRun& run, const Co
 
     // Pours (section at the column's y).
     for (const auto& p : run.pours)
-        for (const auto& b : p.solid.boxes()) {
+        for (const auto& piece : p.solid.pieces()) {
+            const Box3& b = piece.bounds();
             if (col.y < b.min.y || col.y > b.max.y) continue;
+            if (!piece.isBox()) {
+                os << "<polygon points='";
+                for (const auto& q : piece.section({{0, 1, 0}, col.y})) os << v.px(q.x) << "," << v.pz(q.z) << " ";
+                os << "' fill='" << colourFor(p.sequence) << "' fill-opacity='0.18' stroke='" << colourFor(p.sequence)
+                   << "' stroke-dasharray='5,3'/>\n";
+                continue;
+            }
             const double x0 = std::max(b.min.x, v.x0), x1 = std::min(b.max.x, v.x1);
             if (x1 <= x0) continue;
             os << "<rect x='" << v.px(x0) << "' y='" << v.pz(b.max.z) << "' width='" << (x1 - x0) * v.scale
@@ -155,9 +163,18 @@ void writeMemberElevationSvg(std::ostream& os, const DetailingRun& run, const Mo
 
     // Pours cut at the member's centreline.
     for (const auto& p : run.pours)
-        for (const auto& b : p.solid.boxes()) {
+        for (const auto& piece : p.solid.pieces()) {
+            const Box3& b = piece.bounds();
             const double bv0 = alongX ? b.min.y : b.min.x, bv1 = alongX ? b.max.y : b.max.x;
             if (vMid < bv0 || vMid > bv1) continue;
+            if (!piece.isBox()) {
+                const Plane at = alongX ? Plane{{0, 1, 0}, vMid} : Plane{{1, 0, 0}, vMid};
+                os << "<polygon points='";
+                for (const auto& q : piece.section(at)) os << v.px(u(q)) << "," << v.pz(q.z) << " ";
+                os << "' fill='" << colourFor(p.sequence) << "' fill-opacity='0.18' stroke='" << colourFor(p.sequence)
+                   << "' stroke-dasharray='5,3'/>\n";
+                continue;
+            }
             const auto [bu0, bu1] = uRange(b);
             const double a = std::max(bu0, x0), c = std::min(bu1, x1);
             const double lo = std::max(b.min.z, z0), hi = std::min(b.max.z, z1);

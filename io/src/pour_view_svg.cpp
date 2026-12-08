@@ -22,6 +22,24 @@ struct View {
     double pz(double z) const { return margin + 30 + (z1 - z) * scale; }
 };
 
+// Outline of a piece seen along Y: convex hull of its vertices in XZ (monotone chain).
+std::vector<Vec3> outlineXZ(const Piece& piece) {
+    auto pts = piece.vertices();
+    std::sort(pts.begin(), pts.end(), [](Vec3 a, Vec3 b) { return a.x != b.x ? a.x < b.x : a.z < b.z; });
+    auto turn = [](Vec3 o, Vec3 a, Vec3 b) { return (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x); };
+    std::vector<Vec3> hull;
+    for (int pass = 0; pass < 2; ++pass) {
+        const std::size_t start = hull.size();
+        for (const auto& p : pts) {
+            while (hull.size() >= start + 2 && turn(hull[hull.size() - 2], hull.back(), p) <= 1e-9) hull.pop_back();
+            hull.push_back(p);
+        }
+        hull.pop_back();
+        std::reverse(pts.begin(), pts.end());
+    }
+    return hull;
+}
+
 }  // namespace
 
 void writePourViewSvg(std::ostream& os, const DetailingRun& run, const std::string& focusPourId,
@@ -59,13 +77,25 @@ void writePourViewSvg(std::ostream& os, const DetailingRun& run, const std::stri
        << focus->name << "</text>\n<g clip-path='url(#" << clipId << ")'>\n";
 
     auto drawPour = [&](const Pour& p, bool isFocus) {
-        for (const auto& b : p.solid.boxes())
+        for (const auto& piece : p.solid.pieces()) {
+            const Box3& b = piece.bounds();
+            if (!piece.isBox()) {
+                // Elevation looking along +Y: the piece's outline is its vertices' hull in XZ.
+                os << "<polygon points='";
+                for (const auto& q : outlineXZ(piece)) os << v.px(q.x) << "," << v.pz(q.z) << " ";
+                os << "' fill='" << (isFocus ? kFocus : kContext) << "' fill-opacity='" << (isFocus ? 0.18 : 0.07)
+                   << "' stroke='" << (isFocus ? kFocus : kContext) << "' stroke-width='" << (isFocus ? 1.5 : 1)
+                   << "' stroke-opacity='" << (isFocus ? 1.0 : opt.contextOpacity) << "'"
+                   << (isFocus ? "" : " stroke-dasharray='6,4'") << "/>\n";
+                continue;
+            }
             os << "<rect x='" << v.px(b.min.x) << "' y='" << v.pz(b.max.z) << "' width='"
                << (b.max.x - b.min.x) * scale << "' height='" << (b.max.z - b.min.z) * scale << "' fill='"
                << (isFocus ? kFocus : kContext) << "' fill-opacity='" << (isFocus ? 0.18 : 0.07) << "' stroke='"
                << (isFocus ? kFocus : kContext) << "' stroke-width='" << (isFocus ? 1.5 : 1)
                << "' stroke-opacity='" << (isFocus ? 1.0 : opt.contextOpacity) << "'"
                << (isFocus ? "" : " stroke-dasharray='6,4'") << "/>\n";
+        }
     };
     for (const auto& p : run.pours)
         if (context.count(p.id)) drawPour(p, false);

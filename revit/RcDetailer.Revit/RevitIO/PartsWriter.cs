@@ -78,7 +78,7 @@ namespace RcDetailer.Revit.RevitIO
                 {
                     var line = CutLine(pc.Box, thin, cut);
                     if (line != null) curves.Add(line);
-                    else Notes.Add($"{pc.Element}: cut {cut.Axis} {cut.At:0} runs through its thickness; not divided there.");
+                    else Notes.Add($"{pc.Element}: cut {Describe(cut)} runs through its thickness; not divided there.");
                 }
                 if (curves.Count == 0) continue;
 
@@ -117,8 +117,11 @@ namespace RcDetailer.Revit.RevitIO
         /// The cut on the sketch plane: along the remaining axis over the cut's extent, run past
         /// the element where the cut reaches its edge (so it divides), exact where it stops inside.
         /// </summary>
+        private static string Describe(CutDto cut) => cut.Plane == null ? $"{cut.Axis} {cut.At:0}" : "tilted";
+
         private static Line? CutLine(BoxDto box, int thin, CutDto cut)
         {
+            if (cut.Plane != null) return TiltedCutLine(box, thin, cut);
             var axis = AxisIndex(cut.Axis);
             if (axis == thin) return null;
             var along = 3 - axis - thin;
@@ -131,6 +134,50 @@ namespace RcDetailer.Revit.RevitIO
             a[along] = lo;
             b[along] = hi;
             return Line.CreateBound(Units.ToXyz(a), Units.ToXyz(b));
+        }
+
+        /// <summary>
+        /// A raking cut on the sketch plane: the plane's trace through the element's mid-thickness,
+        /// clipped to the cut's extent (run past the element at its edges). None when the plane is
+        /// not square to the thickness (it would cut the element's faces at an angle).
+        /// </summary>
+        private static Line? TiltedCutLine(BoxDto box, int thin, CutDto cut)
+        {
+            var n = cut.Plane!.Normal;
+            if (Math.Abs(n[thin]) > 1e-6) return null;
+            int u = thin == 0 ? 1 : 0, v = thin == 2 ? 1 : 2;
+            // Extent in (u, v), grown past the element where the cut reaches its edge.
+            double u0 = cut.Extent.Min[u], u1 = cut.Extent.Max[u], v0 = cut.Extent.Min[v], v1 = cut.Extent.Max[v];
+            if (u0 <= box.Min[u] + 1) u0 -= ExtendMm;
+            if (u1 >= box.Max[u] - 1) u1 += ExtendMm;
+            if (v0 <= box.Min[v] + 1) v0 -= ExtendMm;
+            if (v1 >= box.Max[v] - 1) v1 += ExtendMm;
+            // The trace n_u x + n_v y = offset, through the point nearest the extent's centre.
+            double cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+            var s = n[u] * cu + n[v] * cv - cut.Plane.Offset;
+            double pu = cu - n[u] * s, pv = cv - n[v] * s, du = -n[v], dv = n[u];
+            // Liang-Barsky: the trace inside the rectangle.
+            double t0 = double.NegativeInfinity, t1 = double.PositiveInfinity;
+            foreach (var (d, lo, hi, p) in new[] { (du, u0, u1, pu), (dv, v0, v1, pv) })
+            {
+                if (Math.Abs(d) < 1e-12)
+                {
+                    if (p < lo || p > hi) return null;
+                    continue;
+                }
+                double a = (lo - p) / d, b = (hi - p) / d;
+                t0 = Math.Max(t0, Math.Min(a, b));
+                t1 = Math.Min(t1, Math.Max(a, b));
+            }
+            if (t1 - t0 < 1) return null;
+            var mid = Mid(box);
+            var start = (double[])mid.Clone();
+            var end = (double[])mid.Clone();
+            start[u] = pu + du * t0;
+            start[v] = pv + dv * t0;
+            end[u] = pu + du * t1;
+            end[v] = pv + dv * t1;
+            return Line.CreateBound(Units.ToXyz(start), Units.ToXyz(end));
         }
     }
 }
