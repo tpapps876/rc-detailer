@@ -23,7 +23,7 @@ Revit add-in ──rcd.model/1──► rcd_capi.dll (rcd_run) ──rcd.result/
 | `presentation` | Optional drawing styles: `project`, and maps `sheets`, `views`, `members` (id → style). Styles: `AllBars`, `SingleLine`, `Typical`. Resolution member > view > sheet > project. Does not change the result. |
 | `junctions[]` | User overrides at beam/beam and wall/wall junctions: `members` [a, b], `primary` (the primary beam, or the through wall). Replaces the automatic choice (deeper beam; at an L corner the longer wall). Stored with the pour recipe. |
 | `openings[]` | Holes through walls/slabs: `id`, `element` (the wall or slab element), `box`, `externalId`. Bars stop at cover from the opening; trimmers replace the cut bars (half each side, opening + 2 lbd long). |
-| `standard` | Optional company standard overrides (`lapRounding`, `lengthRounding`, `starterFootMin`, `openingDiagonals`, ...). Missing/null = defaults. |
+| `standard` | Optional company standard overrides (`lapRounding`, `lengthRounding`, `starterFootMin`, `openingDiagonals`, `autoResolveClashes` (default true), `maxLinkShift` (mm, default 50), ...). Missing/null = defaults. |
 
 ### Pour operations
 Every element starts as its own pour (pour id = element id). Then, in order:

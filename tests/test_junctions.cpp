@@ -466,3 +466,59 @@ TEST_CASE("Checks: clash and cover issues carry their bars and location") {
     const auto out = checks::concreteCover({straightBar("A", "M", 20, {100, 200, 200}, {1100, 200, 200})}, c, {});
     CHECK(out.size() == 1 && out[0].barIds == std::vector<std::string>({"A"}) && out[0].at->x == 1100);
 }
+
+#include "rcd/detailing/clash_resolver.hpp"
+#include "rcd/exchange/json_io.hpp"
+
+namespace {
+Bar linkAt(double x) {
+    Bar link = straightBar("L", "B", 8, {x, 34, 34}, {x, 266, 34});
+    link.role = BarRole::Link;
+    link.path = {{x, 34, 34}, {x, 266, 34}, {x, 266, 466}, {x, 34, 466}, {x, 34, 34}};
+    return link;
+}
+}  // namespace
+
+TEST_CASE("Clash resolver: nudges a link along its member") {
+    // 1000 x 300 x 500 block. H8 link in the plane x = 500; an H20 slab bar along y at (505, z 45)
+    // is sqrt(5^2 + 11^2) = 12.1 < (8 + 20) / 2 = 14 from the link's bottom leg.
+    const checks::Concrete c{{{{0, 0, 0}, {1000, 300, 500}}}, {}};
+    std::vector<Bar> bars{linkAt(500), straightBar("S", "S1", 20, {505, 60, 45}, {505, 240, 45})};
+    const std::map<std::string, double> covers{{"B", 30}, {"S1", 25}};
+    const std::map<std::string, int> rank{{"B", 2}, {"S1", 1}};
+    const auto notes = detailing::resolveClashes(bars, c, covers, rank);
+    // +5 (x 505) is right on top of it; -5 (x 495): sqrt(10^2 + 11^2) = 14.9 clears.
+    CHECK(notes.size() == 1 && notes[0].message.find("link L") != std::string::npos);
+    CHECK(notes[0].message.find("moved 5 mm") != std::string::npos);
+    CHECK(bars[0].path[0].x == 495 && bars[1].path[0].x == 505);  // the slab bar stays
+    CHECK(checks::barClashes(bars).empty());
+}
+
+TEST_CASE("Clash resolver: steps the lower-priority bar, keeping cover") {
+    // Beam H20 along x at z 60 and slab H12 along y at z 70: 10 apart, need (20 + 12) / 2 = 16.
+    const std::map<std::string, double> covers{{"B1", 30}, {"S1", 25}};
+    const std::map<std::string, int> rank{{"B1", 2}, {"S1", 1}};
+    auto run = [&](double top) {
+        const checks::Concrete c{{{{0, 0, 0}, {1000, 300, top}}}, {}};
+        std::vector<Bar> bars{straightBar("B", "B1", 20, {40, 150, 60}, {960, 150, 60}),
+                              straightBar("S", "S1", 12, {500, 40, 70}, {500, 260, 70})};
+        const auto notes = detailing::resolveClashes(bars, c, covers, rank);
+        return std::pair{notes, bars};
+    };
+    // Deep block: away first, +5 (z 75) gives 15 < 15.5; +10 (z 80) gives 20: stepped over.
+    const auto [deepNotes, deep] = run(500);
+    CHECK(deepNotes.size() == 1 && deep[1].path[0].z == 80 && deep[0].path[0].z == 60);
+    // 100 deep: over the top leaves 100 - 80 - 6 = 14 < 15 cover (25 - 10), and so on up;
+    // the first move under that clears is -30 (z 40, 20 c/c, 34 bottom cover).
+    const auto [thinNotes, thin] = run(100);
+    CHECK(thinNotes.size() == 1 && thin[1].path[0].z == 40);
+    CHECK(thinNotes[0].message.find("moved 30 mm over/under") != std::string::npos);
+}
+
+TEST_CASE("Clash resolver: standard switch round-trips through the model JSON") {
+    Model m = examples::beamFrame();
+    m.standard.autoResolveClashes = false;
+    m.standard.maxLinkShift = 30;
+    const Model back = exchange::modelFromJson(exchange::modelToJson(m));
+    CHECK(!back.standard.autoResolveClashes && back.standard.maxLinkShift == 30);
+}

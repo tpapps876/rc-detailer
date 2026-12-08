@@ -10,7 +10,7 @@ Host-independent reinforced concrete detailing engine (C++20). UK: EC2 + UK NA, 
 - Slabs: B1/B2/T1/T2 mats lapped across bay joints (bond per EC2 Fig. 8.2), EC2 spacing and As,min checks.
 - Walls: starters in the foundation, vertical lifts spliced at slab pours, horizontal bars outside the verticals lapped at joints, EC2 9.6 min/max steel and spacing checks.
 - Columns: starter bars in the base, one lift of bars per slab pour, EC2 laps, links at EC2 9.5.3 spacings (reduced in lap and slab zones).
-- Integral checks on every run: bar vs bar, bar vs cast-in, and bar vs concrete (bars outside the concrete or in openings; cover below EC2 4.4.1 c_nom - 10 mm). Findings are ringed red in the drawings.
+- Integral checks on every run: bar vs bar, bar vs cast-in, and bar vs concrete (bars outside the concrete or in openings; cover below EC2 4.4.1 c_nom - 10 mm). Common clashes are fixed automatically (links nudged along the member, lower-priority bars stepped over/under, keeping cover), each fix reported. Remaining findings are ringed red in the drawings.
 - Every bar hosted in its pour; projections into later pours recorded; sequencing checks.
 - Outputs: BS 8666 schedule CSV grouped by pour, pour cards, SVG elevations, sections and slab mat plans coloured by host pour.
 - **Pours vs detail groups:** pours can hold several separate elements (pads cast together); detail groups share marks across identical members whether or not they're cast together.

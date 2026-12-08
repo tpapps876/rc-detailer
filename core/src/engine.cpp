@@ -8,6 +8,7 @@
 #include "rcd/checks/clash.hpp"
 #include "rcd/checks/cover.hpp"
 #include "rcd/detailing/beam_detailer.hpp"
+#include "rcd/detailing/clash_resolver.hpp"
 #include "rcd/detailing/column_detailer.hpp"
 #include "rcd/detailing/junctions.hpp"
 #include "rcd/detailing/slab_detailer.hpp"
@@ -116,11 +117,19 @@ DetailingRun runDetailing(const Model& model) {
     // 5. Marks, then clash checks (messages quote marks).
     auto markIssues = detailing::assignMarks(run.bars, model.detailGroups);
     run.issues.insert(run.issues.end(), markIssues.begin(), markIssues.end());
+    const auto concrete = concreteOf(run, model);
+    const auto covers = nominalCovers(model);
+    if (model.standard.autoResolveClashes) {
+        detailing::ClashResolveOptions opt;
+        opt.maxLinkShift = model.standard.maxLinkShift;
+        auto fixes = detailing::resolveClashes(run.bars, concrete, covers, detailing::memberPriority(model), opt);
+        run.issues.insert(run.issues.end(), fixes.begin(), fixes.end());
+    }
     auto clashes = checks::castInClashes(run.bars, run.castIns);
     run.issues.insert(run.issues.end(), clashes.begin(), clashes.end());
     auto barClashes = checks::barClashes(run.bars);
     run.issues.insert(run.issues.end(), barClashes.begin(), barClashes.end());
-    auto cover = checks::concreteCover(run.bars, concreteOf(run, model), nominalCovers(model));
+    auto cover = checks::concreteCover(run.bars, concrete, covers);
     run.issues.insert(run.issues.end(), cover.begin(), cover.end());
     auto stock = checks::stockLength(run.bars, model.standard.stockLength);
     run.issues.insert(run.issues.end(), stock.begin(), stock.end());

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <tuple>
 
@@ -70,41 +71,65 @@ Closest barDistance(const Bar& a, const Bar& b) {
 
 }  // namespace
 
+namespace {
+
+std::optional<BarClash> pairClash(const Bar& a, const Bar& b, const Box3& boundsA, const Box3& boundsB,
+                                  double tolerance) {
+    if (a.path.size() < 2 || b.path.size() < 2 || !overlaps(boundsA, boundsB)) return std::nullopt;
+    const double need = (a.dia + b.dia) / 2.0;
+    const auto closest = barDistance(a, b);
+    if (closest.distance >= need - tolerance) return std::nullopt;
+    return BarClash{0, 0, closest.distance, need, closest.at};
+}
+
+}  // namespace
+
+std::vector<BarClash> findBarClashes(const std::vector<Bar>& bars, double tolerance) {
+    std::vector<Box3> bounds;
+    bounds.reserve(bars.size());
+    for (const auto& b : bars) bounds.push_back(grownBounds(b));
+    std::vector<BarClash> out;
+    for (size_t i = 0; i < bars.size(); ++i)
+        for (size_t j = i + 1; j < bars.size(); ++j)
+            if (auto c = pairClash(bars[i], bars[j], bounds[i], bounds[j], tolerance)) {
+                c->a = i;
+                c->b = j;
+                out.push_back(*c);
+            }
+    return out;
+}
+
+bool clashesWithAny(const std::vector<Bar>& bars, std::size_t index, double tolerance) {
+    const Box3 mine = grownBounds(bars[index]);
+    for (size_t j = 0; j < bars.size(); ++j)
+        if (j != index && pairClash(bars[index], bars[j], mine, grownBounds(bars[j]), tolerance)) return true;
+    return false;
+}
+
 std::vector<Issue> barClashes(const std::vector<Bar>& bars, double tolerance) {
     struct Group {
         int pairs = 0;
         double worstGap = 0, need = 0;  // centre distance of the worst pair, and what it needs
-        std::string memberA, memberB;
+        std::string memberA;
         std::string barA, barB;  // the worst pair
         Vec3 at;
     };
     std::map<std::pair<std::string, std::string>, Group> groups;  // by (mark a, mark b)
-    std::vector<Box3> bounds;
-    bounds.reserve(bars.size());
-    for (const auto& b : bars) bounds.push_back(grownBounds(b));
-
-    for (size_t i = 0; i < bars.size(); ++i)
-        for (size_t j = i + 1; j < bars.size(); ++j) {
-            if (bars[i].path.size() < 2 || bars[j].path.size() < 2 || !overlaps(bounds[i], bounds[j])) continue;
-            const double need = (bars[i].dia + bars[j].dia) / 2.0;
-            const auto closest = barDistance(bars[i], bars[j]);
-            const double dist = closest.distance;
-            if (dist >= need - tolerance) continue;
-            const Bar* a = &bars[i];
-            const Bar* b = &bars[j];
-            if (std::tie(b->mark, b->id) < std::tie(a->mark, a->id)) std::swap(a, b);
-            auto& g = groups[{a->mark, b->mark}];
-            if (g.pairs == 0 || need - dist > g.need - g.worstGap) {
-                g.worstGap = dist;
-                g.need = need;
-                g.barA = a->id;
-                g.barB = b->id;
-                g.at = closest.at;
-            }
-            g.memberA = a->memberId;
-            g.memberB = b->memberId;
-            ++g.pairs;
+    for (const auto& c : findBarClashes(bars, tolerance)) {
+        const Bar* a = &bars[c.a];
+        const Bar* b = &bars[c.b];
+        if (std::tie(b->mark, b->id) < std::tie(a->mark, a->id)) std::swap(a, b);
+        auto& g = groups[{a->mark, b->mark}];
+        if (g.pairs == 0 || c.need - c.distance > g.need - g.worstGap) {
+            g.worstGap = c.distance;
+            g.need = c.need;
+            g.barA = a->id;
+            g.barB = b->id;
+            g.at = c.at;
         }
+        g.memberA = a->memberId;
+        ++g.pairs;
+    }
 
     std::vector<Issue> issues;
     for (const auto& [marks, g] : groups) {

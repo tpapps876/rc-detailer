@@ -223,7 +223,9 @@ json standardToJson(const DetailingStandard& s) {
             {"starterFootFactor", s.starterFootFactor},
             {"firstLinkOffset", s.firstLinkOffset},
             {"stockLength", s.stockLength},
-            {"openingDiagonals", s.openingDiagonals}};
+            {"openingDiagonals", s.openingDiagonals},
+            {"autoResolveClashes", s.autoResolveClashes},
+            {"maxLinkShift", s.maxLinkShift}};
 }
 
 DetailingStandard standardFromJson(const json& j) {
@@ -237,6 +239,8 @@ DetailingStandard standardFromJson(const json& j) {
     s.firstLinkOffset = j.value("firstLinkOffset", s.firstLinkOffset);
     s.stockLength = j.value("stockLength", s.stockLength);
     s.openingDiagonals = j.value("openingDiagonals", s.openingDiagonals);
+    s.autoResolveClashes = j.value("autoResolveClashes", s.autoResolveClashes);
+    s.maxLinkShift = j.value("maxLinkShift", s.maxLinkShift);
     return s;
 }
 

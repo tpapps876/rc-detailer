@@ -32,6 +32,7 @@ add_library(rcd_core
   core/src/hosting/pour_builder.cpp
   core/src/hosting/pour_hosting.cpp
   core/src/detailing/bar_runs.cpp
+  core/src/detailing/clash_resolver.cpp
   core/src/detailing/junctions.cpp
   core/src/detailing/openings.cpp
   core/src/detailing/beam_detailer.cpp

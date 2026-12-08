@@ -38,6 +38,7 @@ core/                    rcd_core: the engine (no I/O)
     checks/cover.hpp           bar vs concrete: bars outside the cast concrete (pours less openings), cover below EC2 c_nom - 10 mm
     detailing/junctions.hpp    where members meet: slab top mat over beams/columns, slab free edges
     detailing/openings.hpp     openings in walls/slabs: bars cut at cover, trimmers added
+    detailing/clash_resolver.hpp  automatic clash fixes after marking: nudge links, step lower-priority bars
     detailing/marking.hpp      bar marks, shared across detail groups
 io/                      rcd_io: outputs (BBS CSV, pour cards, column elevation, pour views with faded context)
   presentation.hpp       detailing styles (AllBars, SingleLine, Typical) and style resolution
@@ -159,7 +160,8 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
   - Runs on every detailing run and incrementally as pours, designs or junction overrides are edited, so clashes show while working.
   - Covers bar vs bar, bar vs cast-in and bar vs concrete (built: bars leaving the pours or entering openings are errors; cover below `ec2::minPlacedCover` = max(c_nom - 10, dia, 10) is a warning, one per mark), and bar vs other disciplines' models (MEP, steel, precast) imported from IFC/Revit links as clash envelopes.
   - Built: findings carry their bars and worst location (`Issue::barIds`, `Issue::at`; result `issues[].bars/at`), are ringed red in pour views, elevations and sections where their bars are drawn (`bar_painter::paintIssueMarkers`), and Revit's Detail rebar selects them and shows them red in an `RCD Clashes` 3D view with a section box round them (`ClashHighlighter`).
-  - Planned: rules to auto-resolve the common ones (nudge links, step bars), with the rest listed for the user.
+  - Built: automatic fixes (`detailing::resolveClashes`, standard `autoResolveClashes`, `maxLinkShift`). A link clashing with any bar is nudged along its member (normal to its plane, smallest move first, either way, up to 50 mm); a bar clashing with a bar is stepped over/under (common normal) if its member ranks lower (column > wall > beam > slab). A move is kept only if the bar then clashes with nothing and keeps cover; each fix is an INFO issue with bars and location; what cannot be fixed is still reported by `barClashes`.
+  - Planned: local cranks instead of moving whole bars; resolving bar vs cast-in by moving bars round the item.
   - Tolerances and ignore rules per project (company standard), with clash status (new/active/resolved/approved) kept between runs.
 - `project/` SQLite project file (pours, overrides, history).
 - Revit: pour editor UI, Parts-based hosting, update-in-place.
@@ -169,6 +171,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Free-edge detection uses bounding boxes, so a slab continuing beyond the modelled area reads as a free edge: switch U-bars off for that slab.
 - Cover depth is measured along the axes, so at re-entrant corners of the concrete it reads high (true distance is diagonal).
 - Members with nothing below them stop their bars at cover (no starters); model the foundation for starters.
+- Automatic clash fixes move whole bars (no local cranks).
 - Laps are modelled coaxially (no cranking or side-by-side offset).
 - Extra ties for middle bars > 150 mm from a restrained bar are flagged, not generated.
 - Revit export uses bounding boxes, so sloped or non-rectangular elements are approximated.
