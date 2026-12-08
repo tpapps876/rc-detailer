@@ -33,7 +33,7 @@ namespace RcDetailer.Revit.Commands
 
     /// <summary>
     /// Loads the pour recipe + standard from an rcd.model/1 JSON file and stores it in the project.
-    /// Stop-gap until the pour editor UI exists.
+    /// For recipes written outside Revit; the Pours button edits them in place.
     /// </summary>
     [Transaction(TransactionMode.Manual)]
     public sealed class LoadPoursCommand : IExternalCommand
@@ -132,7 +132,10 @@ namespace RcDetailer.Revit.Commands
                     writer.Write(result);
                     tx.Commit();
                 }
-                var lines = new List<string> { $"Elements divided into parts per pour: {writer.Divided}" };
+                var lines = new List<string>
+                {
+                    $"Divided into parts per pour: {writer.Divided}; up to date: {writer.UpToDate}; parts removed: {writer.Removed}",
+                };
                 lines.AddRange(writer.Notes);
                 lines.AddRange(warnings);
                 TaskDialog.Show("RC Detailer", string.Join("\n", lines));

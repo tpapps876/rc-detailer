@@ -26,6 +26,10 @@ namespace RcDetailer.Revit
             {
                 ToolTip = "Divide walls and floors into parts at the pour joints, so rebar is hosted per pour. Run before Detail rebar.",
             });
+            panel.AddItem(new PushButtonData("rcd_pours", "Pours", asm, typeof(PourEditorCommand).FullName)
+            {
+                ToolTip = "Pour editor: combine, split, sequence and rename pours, previewed as you go.",
+            });
             panel.AddItem(new PushButtonData("rcd_load_pours", "Load\npours", asm, typeof(LoadPoursCommand).FullName)
             {
                 ToolTip = "Store a pour recipe (rcd.model/1 JSON) in this project.",

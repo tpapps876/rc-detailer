@@ -365,6 +365,15 @@ TEST_CASE("Hosting: element cuts where pours meet (for Revit parts)") {
 
     const auto j = nlohmann::json::parse(exchange::resultToJson(run, m));
     CHECK(j.at("partCuts").size() == 2);
+
+    // The cut signature follows the cuts: same run, same signature; move the bay joint, new one.
+    CHECK(exchange::cutsSignature(s) == exchange::cutsSignature(cutsOf("S1")));
+    Model moved = m;
+    for (auto& op : moved.pourRecipe)
+        if (auto* split = std::get_if<SplitOp>(&op); split && split->plane.axis == Axis::X) split->plane.value = 3000;
+    const auto run2 = runDetailing(moved);
+    for (const auto& e : run2.elements)
+        if (e.id == "S1") CHECK(exchange::cutsSignature(hosting::elementCuts(e, run2.pours)) != exchange::cutsSignature(s));
 }
 
 TEST_CASE("Exchange: bar signature changes only with the bar's geometry or host") {

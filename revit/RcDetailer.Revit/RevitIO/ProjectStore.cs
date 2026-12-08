@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.ExtensibleStorage;
@@ -18,6 +19,7 @@ namespace RcDetailer.Revit.RevitIO
         private static readonly Guid ProjectSchemaId = new("8E2A6C51-3B7D-4F0A-9C64-1D5B2E7F9A30");
         private static readonly Guid BarSchemaV1Id = new("C47D9B12-6E3A-4A85-B2F1-7E9D0C3A5B64");
         private static readonly Guid BarSchemaId = new("5B0E3D27-9A41-4C6F-8E12-A3D7F49C0B81");
+        private static readonly Guid PartsSchemaId = new("A6F1C83E-2D57-4B19-9E04-7C3B5D81F2A6");
 
         private static Schema ProjectSchema() =>
             Schema.Lookup(ProjectSchemaId) ?? Build(ProjectSchemaId, "RcdProject", "ModelJson");
@@ -62,6 +64,38 @@ namespace RcDetailer.Revit.RevitIO
             var ent = new Entity(schema);
             ent.Set("ModelJson", json);
             storage.SetEntity(ent);
+        }
+
+        // ---------- parts made by Make parts ----------
+
+        private static Schema PartsSchema() =>
+            Schema.Lookup(PartsSchemaId) ?? Build(PartsSchemaId, "RcdParts", "CutsSignature");
+
+        /// <summary>The cut signature an element's parts were made for, or null if not made by us.</summary>
+        public static string? PartsSignatureOf(Element e)
+        {
+            var ent = e.GetEntity(PartsSchema());
+            return ent.IsValid() ? ent.Get<string>("CutsSignature") : null;
+        }
+
+        /// <summary>Call inside a transaction. Null clears the mark.</summary>
+        public static void SetPartsSignature(Element e, string? signature)
+        {
+            if (signature == null)
+            {
+                e.DeleteEntity(PartsSchema());
+                return;
+            }
+            var ent = new Entity(PartsSchema());
+            ent.Set("CutsSignature", signature);
+            e.SetEntity(ent);
+        }
+
+        /// <summary>Elements whose parts Make parts made.</summary>
+        public static IEnumerable<Element> ElementsWithOurParts(Document doc)
+        {
+            var schema = PartsSchema();
+            return new FilteredElementCollector(doc).WherePasses(new ExtensibleStorageFilter(schema.GUID));
         }
 
         // ---------- per-rebar links ----------

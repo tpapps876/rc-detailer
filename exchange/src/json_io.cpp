@@ -386,20 +386,41 @@ std::string withPresentation(const std::string& modelJson, const io::Presentatio
     return j.dump(2);
 }
 
-std::string barSignature(const Bar& b) {
-    // FNV-1a 64 over a canonical text of what Revit builds the rebar from.
-    std::ostringstream text;
-    text << b.dia << '|' << toString(b.role) << '|' << b.hostPourId << '|' << b.sourceElementId;
-    for (const auto& p : b.path)
-        text << '|' << std::llround(p.x * 10) << ',' << std::llround(p.y * 10) << ',' << std::llround(p.z * 10);
+namespace {
+
+// FNV-1a 64 of a canonical text, as 16 hex digits: stable signatures for hosts to compare.
+std::string signatureOf(const std::string& text) {
     std::uint64_t h = 14695981039346656037ull;
-    for (const unsigned char c : text.str()) {
+    for (const unsigned char c : text) {
         h ^= c;
         h *= 1099511628211ull;
     }
     std::ostringstream hex;
     hex << std::hex << std::setw(16) << std::setfill('0') << h;
     return hex.str();
+}
+
+}  // namespace
+
+std::string barSignature(const Bar& b) {
+    std::ostringstream text;
+    text << b.dia << '|' << toString(b.role) << '|' << b.hostPourId << '|' << b.sourceElementId;
+    for (const auto& p : b.path)
+        text << '|' << std::llround(p.x * 10) << ',' << std::llround(p.y * 10) << ',' << std::llround(p.z * 10);
+    return signatureOf(text.str());
+}
+
+std::string cutsSignature(const std::vector<hosting::ElementCut>& cuts) {
+    std::ostringstream text;
+    auto mm = [&](const Vec3& v) { text << std::llround(v.x) << ',' << std::llround(v.y) << ',' << std::llround(v.z); };
+    for (const auto& c : cuts) {
+        text << static_cast<int>(c.plane.axis) << '@' << std::llround(c.plane.value * 10) << ':';
+        mm(c.extent.min);
+        text << '/';
+        mm(c.extent.max);
+        text << '|';
+    }
+    return signatureOf(text.str());
 }
 
 std::vector<std::string> openFindingKeysFromResult(const std::string& text) {
@@ -529,7 +550,11 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
             cj.push_back({{"axis", c.plane.axis == Axis::X ? "X" : c.plane.axis == Axis::Y ? "Y" : "Z"},
                           {"at", c.plane.value},
                           {"extent", box(c.extent)}});
-        j["partCuts"].push_back({{"element", e.id}, {"externalId", e.externalId}, {"box", box(e.box)}, {"cuts", cj}});
+        j["partCuts"].push_back({{"element", e.id},
+                                 {"externalId", e.externalId},
+                                 {"box", box(e.box)},
+                                 {"cuts", cj},
+                                 {"signature", cutsSignature(cuts)}});
     }
     j["castIns"] = json::array();
     for (const auto& c : run.castIns)

@@ -11,6 +11,7 @@
 #include <string>
 
 #include "rcd/engine.hpp"
+#include "rcd/hosting/export_host.hpp"
 #include "rcd/io/drawing_set.hpp"
 #include "rcd/io/presentation.hpp"
 
@@ -29,6 +30,10 @@ Model modelFromJson(const std::string& json);
 // Stable signature of what a host builds a bar from (dia, role, host pour, export host, path to
 // 0.1 mm): unchanged signature = the host may keep its rebar (update in place).
 std::string barSignature(const Bar& bar);
+
+// Signature of an element's pour cuts (result partCuts): a host re-divides the element's parts
+// when it changes.
+std::string cutsSignature(const std::vector<hosting::ElementCut>& cuts);
 
 // `openFindingKeys` of an rcd.result/1 document: the previous run's open clash / cover findings,
 // for ClashRules::previousKeys (new / active / resolved tracking).

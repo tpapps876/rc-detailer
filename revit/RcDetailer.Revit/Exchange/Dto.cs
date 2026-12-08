@@ -237,6 +237,8 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("externalId")] public string ExternalId { get; set; } = "";
         [JsonPropertyName("box")] public BoxDto Box { get; set; } = new();
         [JsonPropertyName("cuts")] public List<CutDto> Cuts { get; set; } = new();
+        // Changes when the cuts change: parts made for another signature are re-divided.
+        [JsonPropertyName("signature")] public string Signature { get; set; } = "";
     }
 
     /// <summary>A view as resolved by the engine: what it frames, how it looks, its style.</summary>

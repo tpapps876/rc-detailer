@@ -12,7 +12,9 @@ namespace RcDetailer.Revit.RevitIO
     /// rebar-hosting parts from walls, floors and foundation slabs only; other elements keep
     /// hosting their rebar. Division happens in one sketch per element, on the plane through its
     /// middle, normal to its thin direction. Run before Detail rebar: dividing a part deletes
-    /// the rebar in it. Elements already divided are left alone.
+    /// the rebar in it. Parts made here are marked with the cut signature: when the pours change
+    /// they are removed and made again (and removed where the element no longer has cuts).
+    /// Parts the user made by hand are left alone.
     /// </summary>
     internal sealed class PartsWriter
     {
@@ -20,6 +22,8 @@ namespace RcDetailer.Revit.RevitIO
         private readonly Document _doc;
 
         public int Divided { get; private set; }
+        public int UpToDate { get; private set; }
+        public int Removed { get; private set; }
         public List<string> Notes { get; } = new();
 
         public PartsWriter(Document doc) => _doc = doc;
@@ -27,6 +31,15 @@ namespace RcDetailer.Revit.RevitIO
         /// <summary>Call inside a transaction.</summary>
         public void Write(ResultDto result)
         {
+            // Our parts on elements the pours no longer cut: remove them.
+            var cutIds = new HashSet<string>(result.PartCuts.Select(pc => pc.ExternalId));
+            foreach (var e in ProjectStore.ElementsWithOurParts(_doc).ToList())
+                if (!cutIds.Contains(e.UniqueId))
+                {
+                    RemoveParts(e);
+                    Removed++;
+                }
+
             foreach (var pc in result.PartCuts)
             {
                 var element = _doc.GetElement(pc.ExternalId);
@@ -38,8 +51,19 @@ namespace RcDetailer.Revit.RevitIO
                 }
                 if (PartUtils.HasAssociatedParts(_doc, element.Id))
                 {
-                    Notes.Add($"{pc.Element}: already has parts; left as is (delete them to divide again).");
-                    continue;
+                    var made = ProjectStore.PartsSignatureOf(element);
+                    if (made == null)
+                    {
+                        Notes.Add($"{pc.Element}: has parts made by hand; left as is.");
+                        continue;
+                    }
+                    if (made == pc.Signature)
+                    {
+                        UpToDate++;
+                        continue;
+                    }
+                    RemoveParts(element);  // the pours changed: divide again
+                    _doc.Regenerate();
                 }
                 var ids = new List<ElementId> { element.Id };
                 if (!PartUtils.AreElementsValidForCreateParts(_doc, ids))
@@ -64,8 +88,17 @@ namespace RcDetailer.Revit.RevitIO
                 var mid = Mid(pc.Box);
                 var plane = Plane.CreateByNormalAndOrigin(Unit(thin), Units.ToXyz(mid));
                 PartUtils.DivideParts(_doc, parts, new List<ElementId>(), curves, SketchPlane.Create(_doc, plane).Id);
+                ProjectStore.SetPartsSignature(element, pc.Signature);
                 Divided++;
             }
+        }
+
+        /// <summary>Deletes the part maker of an element (its parts go with it) and our mark.</summary>
+        private void RemoveParts(Element element)
+        {
+            var maker = PartUtils.GetAssociatedPartMaker(_doc, element.Id);
+            if (maker != null) _doc.Delete(maker.Id);
+            ProjectStore.SetPartsSignature(element, null);
         }
 
         private static int ThinAxis(BoxDto b)
