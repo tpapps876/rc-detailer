@@ -30,15 +30,17 @@ DetailingRun runDetailing(const Model& model) {
     }
 
     // 1. Generate bars per member (rules only; no hosting yet).
-    for (const auto& [col, design] : model.columns) {
-        const auto head = detailing::slabTopMatAt(col.x, col.y, col.zTop, model.slabs, model.elements);
-        auto detail = detailing::detailColumn(col, design, run.pours, model.standard, head);
+    for (const auto& c : model.columns) {
+        const auto& [col, design] = c;
+        const auto ctx = detailing::columnContext(c, model.columns, model.beams, model.slabs, model.elements);
+        auto detail = detailing::detailColumn(col, design, run.pours, model.standard, ctx);
         run.members[col.id] = {detail.lapLength, detail.spliceLevels};
         std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
         run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
     }
     for (const auto& slab : model.slabs) {
-        auto detail = detailing::detailSlab(slab, model.elements, run.pours, model.standard);
+        const auto ctx = detailing::slabContext(slab, model.beams, model.elements);
+        auto detail = detailing::detailSlab(slab, model.elements, run.pours, model.standard, ctx);
         std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
         run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
     }
@@ -52,7 +54,7 @@ DetailingRun runDetailing(const Model& model) {
         run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
     }
     for (const auto& beam : model.beams) {
-        const auto ctx = detailing::beamContext(beam, model.beams, model.slabs, model.elements);
+        const auto ctx = detailing::beamContext(beam, model.beams, model.columns, model.slabs, model.elements);
         auto detail = detailing::detailBeam(beam, model.elements, run.pours, model.standard, ctx);
         run.members[beam.id] = {detail.lapBottom, {}};
         std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
@@ -88,6 +90,8 @@ DetailingRun runDetailing(const Model& model) {
     run.issues.insert(run.issues.end(), markIssues.begin(), markIssues.end());
     auto clashes = checks::castInClashes(run.bars, run.castIns);
     run.issues.insert(run.issues.end(), clashes.begin(), clashes.end());
+    auto barClashes = checks::barClashes(run.bars);
+    run.issues.insert(run.issues.end(), barClashes.begin(), barClashes.end());
     auto stock = checks::stockLength(run.bars, model.standard.stockLength);
     run.issues.insert(run.issues.end(), stock.begin(), stock.end());
     return run;

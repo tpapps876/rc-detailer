@@ -108,14 +108,42 @@ BeamLevels beamLevels(const BeamDesign& d, const Box3& box, const std::optional<
     return l;
 }
 
+std::vector<BarLine> beamBarLines(const BeamInput& beam, const Box3& box) {
+    const Frame f = Frame::of(box);
+    std::vector<BarLine> out;
+    for (const BarLayer& layer : {beam.design.bottom, beam.design.top}) {
+        const double inset = beam.design.cover + beam.design.linkDia + layer.dia / 2.0;
+        for (double v : spread(f.v0 + inset, f.v1 - inset, layer.count)) out.push_back({f.alongX, v, layer.dia});
+    }
+    return out;
+}
+
+BeamLevels resolvedLevels(const BeamInput& beam, const Box3& box, const BeamContext& ctx) {
+    BeamLevels l = beamLevels(beam.design, box, ctx.slabOver);
+    l.zBot = std::max(l.zBot, ctx.minZBot.value_or(l.zBot));
+    l.zTop = std::min(l.zTop, ctx.maxZTop.value_or(l.zTop));
+    return l;
+}
+
 BeamContext beamContext(const BeamInput& beam, const std::vector<BeamInput>& beams,
-                        const std::vector<SlabInput>& slabs, const std::vector<ConcreteElement>& elements) {
+                        const std::vector<ColumnInput>& columns, const std::vector<SlabInput>& slabs,
+                        const std::vector<ConcreteElement>& elements) {
     BeamContext ctx;
     const ConcreteElement* el = elementOf(beam.elementId, elements);
     if (!el) return ctx;
     ctx.slabOver = slabTopMatOver(el->box, slabs, elements);
     const Frame f = Frame::of(el->box);
     constexpr double kTol = 1.0;
+    // Ends in a column: bars stop inside the column's links (column > beam at the node).
+    for (const auto& c : columns) {
+        const Column& col = c.column;
+        const double cu = f.alongX ? col.x : col.y, cv = f.alongX ? col.y : col.x;
+        const double half = (f.alongX ? col.b : col.h) / 2.0;
+        if (cv < f.v0 - kTol || cv > f.v1 + kTol || col.zTop < f.z0 || col.zBase > f.z1) continue;
+        const double inset = c.design.cover + c.design.linkDia;
+        if (std::abs(cu - half - f.u0) < half + kTol && cu < (f.u0 + f.u1) / 2) ctx.startU = cu - half + inset;
+        if (std::abs(cu + half - f.u1) < half + kTol && cu > (f.u0 + f.u1) / 2) ctx.endU = cu + half - inset;
+    }
     for (const auto& other : beams) {
         const ConcreteElement* oe = elementOf(other.elementId, elements);
         if (!oe || other.id == beam.id) continue;
@@ -167,8 +195,8 @@ BeamDetail detailBeam(const BeamInput& beam, const std::vector<ConcreteElement>&
     const BeamLevels own = beamLevels(d, el->box, ctx.slabOver);
     out.topCover = own.topCover;
     // At a primary beam, the secondary's bars pass inside the primary's bars.
-    const double zBot = std::max(own.zBot, ctx.minZBot.value_or(own.zBot));
-    const double zTop = std::min(own.zTop, ctx.maxZTop.value_or(own.zTop));
+    const BeamLevels lv = resolvedLevels(beam, el->box, ctx);
+    const double zBot = lv.zBot, zTop = lv.zTop;
     const double gap = (d.top.dia + d.bottom.dia) / 2.0;  // bobs stop at the other layer
 
     auto lapFor = [&](int dia, double z) {
@@ -180,7 +208,9 @@ BeamDetail detailBeam(const BeamInput& beam, const std::vector<ConcreteElement>&
 
     const double uStart = ctx.startU.value_or(f.u0 + d.cover), uEnd = ctx.endU.value_or(f.u1 - d.cover);
     addLayer(f, beam, {d.bottom, zBot, zTop - gap, out.lapBottom, "B"}, pours, uStart, uEnd, out.bars);
-    addLayer(f, beam, {d.top, zTop, zBot + gap, out.lapTop, "T"}, pours, uStart, uEnd, out.bars);
+    // Top bar bobs sit inside the bottom bar bobs.
+    addLayer(f, beam, {d.top, zTop, zBot + gap, out.lapTop, "T"}, pours, uStart + d.bottom.dia, uEnd - d.bottom.dia,
+             out.bars);
 
     // Links: EC2 9.2.2(6) spacing cap; stop at column faces (columns run through the node).
     const double dEff = h - d.cover - d.linkDia - d.bottom.dia / 2.0;

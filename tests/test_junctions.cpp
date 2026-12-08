@@ -89,7 +89,8 @@ TEST_CASE("Junctions: column top bars bob into the slab under its top mat") {
         CHECK(b->shape.code == "11");
         CHECK_NEAR(b->shape.dims[1], 200, 1e-9);           // 190.4 rounded up to 25
         CHECK_NEAR(b->path.back().z, 3000 - 49 - 8, 1e-9);  // under the slab top mat
-        CHECK(std::abs(b->path.back().x) < std::abs(b->path[1].x));  // bob points inwards
+        // The slab runs well past C1, so the bob points outwards, out of the bar's face.
+        CHECK(std::abs(b->path.back().x) > std::abs(b->path[1].x));
     }
     CHECK(hasIssue(run, "C1", "Top bars bobbed 200 into S1"));
     // Without a slab design the column keeps straight bars to cover.
@@ -173,4 +174,50 @@ TEST_CASE("Junctions: secondary beam bars pass inside the primary's and anchor i
     CHECK_NEAR(barsWith(run, "SB-K-")[0]->shape.dims[1], 375, 1e-9);
     CHECK(hasIssue(run, "SB", "Secondary to PB"));
     CHECK(!hasIssue(run, "PB", "Secondary"));
+}
+
+#include "rcd/checks/clash.hpp"
+#include "rcd/examples/two_storey_column.hpp"
+
+namespace {
+
+Bar straightBar(const std::string& id, const std::string& member, int dia, Vec3 a, Vec3 b) {
+    Bar bar;
+    bar.id = bar.mark = id;
+    bar.memberId = member;
+    bar.dia = dia;
+    bar.path = {a, b};
+    return bar;
+}
+
+int clashCount(const DetailingRun& run) {
+    return static_cast<int>(std::count_if(run.issues.begin(), run.issues.end(), [](const Issue& i) {
+        return i.message.find("Bar clash") != std::string::npos;
+    }));
+}
+
+}  // namespace
+
+TEST_CASE("Geometry: segment to segment distance") {
+    CHECK_NEAR(segmentDistance({0, 0, 0}, {100, 0, 0}, {50, -50, 10}, {50, 50, 10}), 10, 1e-9);  // crossing
+    CHECK_NEAR(segmentDistance({0, 0, 0}, {100, 0, 0}, {20, 30, 40}, {80, 30, 40}), 50, 1e-9);   // parallel
+    CHECK_NEAR(segmentDistance({0, 0, 0}, {100, 0, 0}, {130, 40, 0}, {200, 40, 0}), 50, 1e-9);  // end to end 3-4-5
+}
+
+TEST_CASE("Checks: bar to bar clashes") {
+    // H20 and H16 crossing: need (20 + 16) / 2 = 18 between centres.
+    const Bar a = straightBar("A", "M1", 20, {0, 0, 0}, {1000, 0, 0});
+    CHECK(checks::barClashes({a, straightBar("B", "M2", 16, {500, -500, 10}, {500, 500, 10})}).size() == 1);
+    CHECK(checks::barClashes({a, straightBar("B", "M2", 16, {500, -500, 18}, {500, 500, 18})}).empty());  // touching
+    // Coaxial overlap: a lap within one member, a clash between members.
+    CHECK(checks::barClashes({a, straightBar("C", "M1", 20, {600, 0, 0}, {1600, 0, 0})}).empty());
+    CHECK(checks::barClashes({a, straightBar("C", "M2", 20, {600, 0, 0}, {1600, 0, 0})}).size() == 1);
+}
+
+TEST_CASE("Junctions: no bar clashes in the examples and junction models") {
+    CHECK(clashCount(runDetailing(examples::twoStoreyColumn())) == 0);
+    CHECK(clashCount(runDetailing(examples::beamFrame())) == 0);
+    CHECK(clashCount(runDetailing(examples::wallSlab())) == 0);
+    CHECK(clashCount(runDetailing(beamFrameWithSlab())) == 0);
+    CHECK(clashCount(runDetailing(primarySecondary())) == 0);
 }

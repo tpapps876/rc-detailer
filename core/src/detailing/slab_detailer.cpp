@@ -29,7 +29,8 @@ struct Layer {
     bool principal;
 };
 
-// U-bar size at a free edge: the larger of the two mats running perpendicular to it.
+// U-bar size at a free edge: the smaller of the two mats running perpendicular to it, so the
+// U fits at either mat's level.
 // Edges with normal X meet the X-direction mats (B1/T1); normal Y meet B2/T2.
 struct EdgeU {
     int dia = 0;
@@ -40,7 +41,7 @@ EdgeU edgeUFor(const SlabDesign& d, Axis normal) {
     const BarMat& bot = normal == Axis::X ? d.b1 : d.b2;
     const BarMat& top = normal == Axis::X ? d.t1 : d.t2;
     if (bot.spacing <= 0 && top.spacing <= 0) return {};
-    const int dia = std::max(bot.spacing > 0 ? bot.dia : 0, top.spacing > 0 ? top.dia : 0);
+    const int dia = bot.spacing <= 0 ? top.dia : top.spacing <= 0 ? bot.dia : std::min(bot.dia, top.dia);
     return {dia, bot.spacing > 0 ? bot.spacing : top.spacing};
 }
 
@@ -48,8 +49,34 @@ double areaPerMetre(const BarMat& m) { return std::numbers::pi * m.dia * m.dia /
 
 }  // namespace
 
+SlabLevels slabLevels(const SlabDesign& d, const Box3& box) {
+    return {box.min.z + d.coverBottom + d.b1.dia / 2.0, box.min.z + d.coverBottom + d.b1.dia + d.b2.dia / 2.0,
+            box.max.z - d.coverTop - d.t1.dia / 2.0, box.max.z - d.coverTop - d.t1.dia - d.t2.dia / 2.0};
+}
+
+SlabContext slabContext(const SlabInput& slab, const std::vector<BeamInput>& beams,
+                        const std::vector<ConcreteElement>& elements) {
+    SlabContext ctx;
+    auto box = [&](const std::string& id) -> const Box3* {
+        for (const auto& e : elements)
+            if (e.id == id) return &e.box;
+        return nullptr;
+    };
+    const Box3* s = box(slab.elementId);
+    if (!s) return ctx;
+    for (const auto& beam : beams) {
+        const Box3* b = box(beam.elementId);
+        if (!b || b->max.z <= s->min.z || b->min.z >= s->max.z || b->max.x <= s->min.x || b->min.x >= s->max.x ||
+            b->max.y <= s->min.y || b->min.y >= s->max.y)
+            continue;
+        const auto lines = beamBarLines(beam, *b);
+        ctx.avoid.insert(ctx.avoid.end(), lines.begin(), lines.end());
+    }
+    return ctx;
+}
+
 SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>& elements,
-                      const std::vector<Pour>& pours, const DetailingStandard& st) {
+                      const std::vector<Pour>& pours, const DetailingStandard& st, const SlabContext& ctx) {
     SlabDetail out;
     const auto el = std::find_if(elements.begin(), elements.end(),
                                  [&](const ConcreteElement& e) { return e.id == slab.elementId; });
@@ -60,10 +87,7 @@ SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>&
     const auto& d = slab.design;
     const Box3& box = el->box;
     const double h = box.max.z - box.min.z;
-    const double zB1 = box.min.z + d.coverBottom + d.b1.dia / 2.0;
-    const double zB2 = box.min.z + d.coverBottom + d.b1.dia + d.b2.dia / 2.0;
-    const double zT1 = box.max.z - d.coverTop - d.t1.dia / 2.0;
-    const double zT2 = box.max.z - d.coverTop - d.t1.dia - d.t2.dia / 2.0;
+    const auto [zB1, zB2, zT1, zT2] = slabLevels(d, box);
     const Layer layers[] = {{"B1", d.b1, true, zB1, true},
                             {"B2", d.b2, false, zB2, false},
                             {"T1", d.t1, true, zT1, true},
@@ -101,8 +125,19 @@ SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>&
         auto at = [&](double u, double v) { return L.alongX ? Vec3{u, v, L.z} : Vec3{v, u, L.z}; };
         const Vec3 dir = L.alongX ? Vec3{1, 0, 0} : Vec3{0, 1, 0};
 
+        // Step off parallel beam bar lines (away from the line, staying inside the slab).
+        auto clear = [&](double v) {
+            for (const auto& line : ctx.avoid) {
+                const double need = (L.mat.dia + line.dia) / 2.0;
+                if (line.alongX != L.alongX || std::abs(v - line.v) >= need) continue;
+                const double up = line.v + need, down = line.v - need;
+                v = (v >= line.v && up <= v1) || down < v0 ? up : down;
+            }
+            return v;
+        };
         int k = 0;
-        for (double v : positionsAtSpacing(v0, v1, L.mat.spacing)) {
+        for (double nominal : positionsAtSpacing(v0, v1, L.mat.spacing)) {
+            const double v = clear(nominal);
             const auto segs = splitAtJoints(at(u0, v), dir, u1 - u0, pours, lap);
             for (size_t s = 0; s < segs.size(); ++s) {
                 Bar bar;
@@ -123,7 +158,9 @@ SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>&
         const EdgeU u = edgeUFor(d, e.normal);
         if (u.spacing <= 0) continue;
         const bool nx = e.normal == Axis::X;
-        const double zLo = nx ? zB1 : zB2, zHi = nx ? zT1 : zT2;
+        // Legs in the perpendicular mats' layer: outermost for X edges (B1/T1), second for Y.
+        const double zLo = box.min.z + d.coverBottom + (nx ? 0.0 : d.b1.dia) + u.dia / 2.0;
+        const double zHi = box.max.z - d.coverTop - (nx ? 0.0 : d.t1.dia) - u.dia / 2.0;
         const double leg = bs8666::roundUp(2.0 * h, st.lengthRounding);
         const double in = e.atMax ? -1.0 : 1.0;
         const double back = e.at + in * (side + u.dia / 2.0), tip = e.at + in * (side + leg);

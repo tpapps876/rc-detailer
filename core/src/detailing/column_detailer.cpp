@@ -7,6 +7,8 @@
 
 #include "rcd/codes/bs8666.hpp"
 #include "rcd/codes/ec2.hpp"
+#include "rcd/detailing/beam_detailer.hpp"
+#include "rcd/detailing/slab_detailer.hpp"
 #include "rcd/detailing/vertical_runs.hpp"
 
 namespace rcd::detailing {
@@ -22,6 +24,13 @@ struct Interval {
 struct PlanPoint {
     double x, y;
 };
+
+// Outward plan normal of the face a bar sits on (x wins at corners).
+PlanPoint faceNormal(const Column& col, PlanPoint p) {
+    const double dx = (p.x - col.x) / (col.b / 2), dy = (p.y - col.y) / (col.h / 2);
+    if (std::abs(dx) >= std::abs(dy)) return {dx >= 0 ? 1.0 : -1.0, 0};
+    return {0, dy >= 0 ? 1.0 : -1.0};
+}
 
 std::vector<PlanPoint> barPositions(const Column& col, const ColumnDesign& d) {
     const double inset = d.cover + d.linkDia + d.barDia / 2.0;
@@ -101,9 +110,46 @@ std::vector<double> spliceLevels(const Column& col, const std::vector<Pour>& pou
     return spliceLevelsAt(col.x, col.y, col.zBase, col.zTop, pours);
 }
 
+ColumnContext columnContext(const ColumnInput& column, const std::vector<ColumnInput>& columns,
+                            const std::vector<BeamInput>& beams, const std::vector<SlabInput>& slabs,
+                            const std::vector<ConcreteElement>& elements) {
+    const Column& col = column.column;
+    ColumnContext ctx;
+    ctx.head = slabTopMatAt(col.x, col.y, col.zTop, slabs, elements);
+    auto band = [&](double z, int dia) { ctx.keepOut.push_back({z - dia / 2.0, z + dia / 2.0}); };
+    auto box = [&](const std::string& id) -> const Box3* {
+        for (const auto& e : elements)
+            if (e.id == id) return &e.box;
+        return nullptr;
+    };
+    auto throughColumn = [&](const Box3& b) {
+        return col.x + col.b / 2 > b.min.x && col.x - col.b / 2 < b.max.x && col.y + col.h / 2 > b.min.y &&
+               col.y - col.h / 2 < b.max.y && b.min.z < col.zTop && b.max.z > col.zBase;
+    };
+    for (const auto& beam : beams) {
+        const Box3* b = box(beam.elementId);
+        if (!b || !throughColumn(*b)) continue;
+        const BeamLevels lv = resolvedLevels(beam, *b, beamContext(beam, beams, columns, slabs, elements));
+        band(lv.zBot, beam.design.bottom.dia);
+        band(lv.zTop, beam.design.top.dia);
+    }
+    for (const auto& slab : slabs) {
+        const Box3* b = box(slab.elementId);
+        if (!b || !throughColumn(*b)) continue;
+        const auto& sd = slab.design;
+        const SlabLevels lv = slabLevels(sd, *b);
+        if (sd.b1.spacing > 0) band(lv.zB1, sd.b1.dia);
+        if (sd.b2.spacing > 0) band(lv.zB2, sd.b2.dia);
+        if (sd.t1.spacing > 0) band(lv.zT1, sd.t1.dia);
+        if (sd.t2.spacing > 0) band(lv.zT2, sd.t2.dia);
+    }
+    return ctx;
+}
+
 ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::vector<Pour>& pours,
-                          const DetailingStandard& st, const std::optional<SlabTopMat>& head) {
+                          const DetailingStandard& st, const ColumnContext& ctx) {
     ColumnDetail out;
+    const auto& head = ctx.head;
     const double lap =
         bs8666::roundUp(ec2::lapLength({d.barDia, d.fck, d.fyk, /*goodBond=*/true, 100.0}), st.lapRounding);
     out.lapLength = lap;
@@ -127,13 +173,14 @@ ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::v
         const double foot = std::max(st.starterFootMin, st.starterFootFactor * d.barDia);
         int k = 0;
         for (const auto& p : positions) {
-            const double dir = p.x >= col.x ? 1.0 : -1.0;  // foot points outwards
+            const PlanPoint n = faceNormal(col, p);  // foot points out of its face
             Bar bar;
             bar.id = col.id + "-S-" + std::to_string(++k);
             bar.memberId = col.id;
             bar.role = BarRole::Starter;
             bar.dia = d.barDia;
-            bar.path = {{p.x + dir * (foot - d.barDia / 2.0), p.y, footZ}, {p.x, p.y, footZ}, {p.x, p.y, topZ}};
+            const double reach = foot - d.barDia / 2.0;
+            bar.path = {{p.x + n.x * reach, p.y + n.y * reach, footZ}, {p.x, p.y, footZ}, {p.x, p.y, topZ}};
             bar.shape = bs8666::lBar(topZ - (footZ - d.barDia / 2.0), foot);
             addBar(std::move(bar));
         }
@@ -170,8 +217,15 @@ ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::v
             bar.path = {{p.x, p.y, z0}, {p.x, p.y, z1}};
             bar.shape = bs8666::straight(z1 - z0);
             if (last && bobbed) {
-                const double in = p.x >= col.x ? -1.0 : 1.0;  // bob points into the column
-                bar.path.push_back({p.x + in * (bobLeg - d.barDia / 2.0), p.y, z1});
+                // Outwards into the slab where it extends past the bob (+ cover), else inwards.
+                const PlanPoint n = faceNormal(col, p);
+                const double reach = bobLeg - d.barDia / 2.0;
+                const double tipX = p.x + n.x * (reach + d.barDia / 2.0 + d.cover);
+                const double tipY = p.y + n.y * (reach + d.barDia / 2.0 + d.cover);
+                const bool out_ = tipX >= head->box.min.x && tipX <= head->box.max.x && tipY >= head->box.min.y &&
+                                  tipY <= head->box.max.y;
+                const double s = out_ ? 1.0 : -1.0;
+                bar.path.push_back({p.x + s * n.x * reach, p.y + s * n.y * reach, z1});
                 bar.shape = bs8666::lBar(z1 + d.barDia / 2.0 - z0, bobLeg);
             }
             addBar(std::move(bar));
@@ -185,8 +239,32 @@ ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::v
     const double li = d.cover + d.linkDia / 2.0;
     const double lx0 = col.x - col.b / 2 + li, lx1 = col.x + col.b / 2 - li;
     const double ly0 = col.y - col.h / 2 + li, ly1 = col.y + col.h / 2 - li;
-    int k = 0;
+    // Links clear the other members' bars through the column: move down below a band.
+    auto clear = [&](double z) {
+        for (int pass = 0; pass < 8; ++pass) {
+            bool moved = false;
+            for (const auto& band : ctx.keepOut)
+                if (z + d.linkDia / 2.0 > band.t0 + 1e-6 && z - d.linkDia / 2.0 < band.t1 - 1e-6) {
+                    z = band.t0 - d.linkDia / 2.0;
+                    moved = true;
+                }
+            if (!moved) break;
+        }
+        return z;
+    };
+    std::vector<double> linkZ;
+    int movedLinks = 0;
     for (double z : linkLevels(col, d, pours, lv, base != nullptr, lap, st, sMax, sRed)) {
+        const double zc = clear(z);
+        if (zc != z) ++movedLinks;
+        if (std::none_of(linkZ.begin(), linkZ.end(), [&](double o) { return std::abs(o - zc) < d.linkDia; }))
+            linkZ.push_back(zc);
+    }
+    if (movedLinks > 0)
+        out.issues.push_back({Severity::Info, col.id,
+                              std::to_string(movedLinks) + " links moved to clear beam/slab bars through the column"});
+    int k = 0;
+    for (double z : linkZ) {
         Bar bar;
         bar.id = col.id + "-K-" + std::to_string(++k);
         bar.memberId = col.id;

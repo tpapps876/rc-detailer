@@ -20,11 +20,23 @@ struct ColumnDetail {
 // not from the column element, so editing pours moves the laps.
 std::vector<double> spliceLevels(const Column& col, const std::vector<Pour>& pours);
 
-// `head`: a slab flush with the column top. The top lift then stops under the slab's
-// top mat and is bobbed inwards to give the anchorage (see headBobLeg).
+// What other members do to this column at its junctions.
+struct ColumnContext {
+    // A slab flush with the column top. The top lift stops under its top mat and bobs
+    // (outwards where the slab extends far enough, else inwards) to anchor (headBobLeg).
+    std::optional<SlabTopMat> head;
+    // z bands taken by other members' bars through the column (beam layers, slab mats).
+    // Links falling in a band move down just below it.
+    std::vector<Span> keepOut;
+};
+
+ColumnContext columnContext(const ColumnInput& column, const std::vector<ColumnInput>& columns,
+                            const std::vector<BeamInput>& beams, const std::vector<SlabInput>& slabs,
+                            const std::vector<ConcreteElement>& elements);
+
 ColumnDetail detailColumn(const Column& col, const ColumnDesign& design,
                           const std::vector<Pour>& pours, const DetailingStandard& std,
-                          const std::optional<SlabTopMat>& head = std::nullopt);
+                          const ColumnContext& ctx = {});
 
 
 // Checks every lap in the column's vertical bars is at least lapLength long.

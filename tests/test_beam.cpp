@@ -74,13 +74,13 @@ TEST_CASE("Beam: bars lap across the bay joint, bobbed at the ends") {
     const auto botA = beamBars(run, "L1-bayA", BarRole::Main, 20);
     const auto botB = beamBars(run, "L1-bayB", BarRole::Main, 20);
     CHECK(botA.size() == 3 && botB.size() == 3);
-    // Bay A: from end cover (x=-170) to joint + lap (3000 + 1050).
+    // Bay A: from inside C1's links (-200 + 40 cover + 8 link = -152) to joint + lap (3000 + 1050).
     CHECK(botA[0]->shape.code == "11");
-    CHECK_NEAR(botA[0]->shape.dims[0], 4220, 1e-9);
+    CHECK_NEAR(botA[0]->shape.dims[0], 4200, 1e-9);  // 4202 -> 4200
     CHECK(botA[0]->projectsInto == "L1-bayB");
     CHECK_NEAR(botA[0]->projection, 1050, 1.0);
     // Bay B: from the joint to the far end.
-    CHECK_NEAR(botB[0]->shape.dims[0], 3170, 1e-9);
+    CHECK_NEAR(botB[0]->shape.dims[0], 3150, 1e-9);  // 3000 to 6152
     // Bob: 600 deep beam, 30 cover, H8 links, H20 bottom / H16 top -> leg 510.
     CHECK_NEAR(botA[0]->shape.dims[1], 510, 1e-9);
 }

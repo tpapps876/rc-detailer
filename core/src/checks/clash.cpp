@@ -1,5 +1,11 @@
 #include "rcd/checks/clash.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <sstream>
+#include <tuple>
+
 namespace rcd::checks {
 
 std::vector<Issue> castInClashes(const std::vector<Bar>& bars, const std::vector<CastInItem>& items,
@@ -14,6 +20,87 @@ std::vector<Issue> castInClashes(const std::vector<Bar>& bars, const std::vector
                                   "Bar " + bar.id + " (" + bar.mark + ") clashes with cast-in " +
                                       toString(item.type) + " " + item.id});
         }
+    return issues;
+}
+
+namespace {
+
+Box3 grownBounds(const Bar& b) {
+    Box3 box{b.path.front(), b.path.front()};
+    for (const auto& p : b.path) {
+        box.min = {std::min(box.min.x, p.x), std::min(box.min.y, p.y), std::min(box.min.z, p.z)};
+        box.max = {std::max(box.max.x, p.x), std::max(box.max.y, p.y), std::max(box.max.z, p.z)};
+    }
+    const double r = b.dia / 2.0;
+    return {box.min - Vec3{r, r, r}, box.max + Vec3{r, r, r}};
+}
+
+bool overlaps(const Box3& a, const Box3& b) {
+    return a.min.x <= b.max.x && b.min.x <= a.max.x && a.min.y <= b.max.y && b.min.y <= a.max.y &&
+           a.min.z <= b.max.z && b.min.z <= a.max.z;
+}
+
+// Coaxial: parallel and on the same line (the prototype's representation of a lap).
+bool coaxial(Vec3 p0, Vec3 p1, Vec3 q0, Vec3 q1) {
+    const Vec3 d1 = p1 - p0, d2 = q1 - q0;
+    const double l1 = length(d1), l2 = length(d2);
+    if (l1 < 1e-9 || l2 < 1e-9) return false;
+    const bool parallel = length(cross(d1, d2)) < 1e-6 * l1 * l2;
+    return parallel && length(cross(d1, q0 - p0)) < 1e-3 * l1;
+}
+
+// Smallest centreline distance between two bars, ignoring same-member coaxial laps.
+double barDistance(const Bar& a, const Bar& b) {
+    double best = 1e18;
+    const bool sameMember = a.memberId == b.memberId;
+    for (size_t i = 0; i + 1 < a.path.size(); ++i)
+        for (size_t j = 0; j + 1 < b.path.size(); ++j) {
+            if (sameMember && coaxial(a.path[i], a.path[i + 1], b.path[j], b.path[j + 1])) continue;
+            best = std::min(best, segmentDistance(a.path[i], a.path[i + 1], b.path[j], b.path[j + 1]));
+        }
+    return best;
+}
+
+}  // namespace
+
+std::vector<Issue> barClashes(const std::vector<Bar>& bars, double tolerance) {
+    struct Group {
+        int pairs = 0;
+        double worstGap = 0, need = 0;  // centre distance of the worst pair, and what it needs
+        std::string memberA, memberB;
+    };
+    std::map<std::pair<std::string, std::string>, Group> groups;  // by (mark a, mark b)
+    std::vector<Box3> bounds;
+    bounds.reserve(bars.size());
+    for (const auto& b : bars) bounds.push_back(grownBounds(b));
+
+    for (size_t i = 0; i < bars.size(); ++i)
+        for (size_t j = i + 1; j < bars.size(); ++j) {
+            if (bars[i].path.size() < 2 || bars[j].path.size() < 2 || !overlaps(bounds[i], bounds[j])) continue;
+            const double need = (bars[i].dia + bars[j].dia) / 2.0;
+            const double dist = barDistance(bars[i], bars[j]);
+            if (dist >= need - tolerance) continue;
+            const Bar* a = &bars[i];
+            const Bar* b = &bars[j];
+            if (std::tie(b->mark, b->id) < std::tie(a->mark, a->id)) std::swap(a, b);
+            auto& g = groups[{a->mark, b->mark}];
+            if (g.pairs == 0 || need - dist > g.need - g.worstGap) {
+                g.worstGap = dist;
+                g.need = need;
+            }
+            g.memberA = a->memberId;
+            g.memberB = b->memberId;
+            ++g.pairs;
+        }
+
+    std::vector<Issue> issues;
+    for (const auto& [marks, g] : groups) {
+        std::ostringstream msg;
+        msg << "Bar clash: " << marks.first << " with " << marks.second << " (" << g.pairs << " bar pair"
+            << (g.pairs == 1 ? "" : "s") << "; worst " << std::lround(g.worstGap) << " mm c/c, needs "
+            << std::lround(g.need) << ")";
+        issues.push_back({Severity::Warning, g.memberA, msg.str()});
+    }
     return issues;
 }
 

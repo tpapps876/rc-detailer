@@ -32,7 +32,8 @@ struct BeamContext {
     // primary's bottom bars and its top bars under the primary's top bars.
     std::vector<std::string> primaries;
     std::optional<double> minZBot, maxZTop;
-    // Bar ends (along the span) when an end frames into a primary: inside the primary's bars.
+    // Bar ends (along the span) when an end frames into a support: inside a column's links
+    // or inside a primary beam's bars.
     std::optional<double> startU, endU;
     std::vector<Box3> primaryBoxes;  // links stop at these faces
 };
@@ -40,7 +41,19 @@ struct BeamContext {
 // Builds the context from the model. Of two perpendicular beams that meet, the deeper is
 // primary; equal depths: the longer span, then the lower id.
 BeamContext beamContext(const BeamInput& beam, const std::vector<BeamInput>& beams,
-                        const std::vector<SlabInput>& slabs, const std::vector<ConcreteElement>& elements);
+                        const std::vector<ColumnInput>& columns, const std::vector<SlabInput>& slabs,
+                        const std::vector<ConcreteElement>& elements);
+
+// Plan line of a longitudinal bar, so members crossing the beam can keep clear of it.
+struct BarLine {
+    bool alongX = true;
+    double v = 0;  // y for bars along X, x for bars along Y
+    int dia = 0;
+};
+std::vector<BarLine> beamBarLines(const BeamInput& beam, const Box3& box);
+
+// Final bar levels once the context (slab over, primaries) is applied.
+BeamLevels resolvedLevels(const BeamInput& beam, const Box3& box, const BeamContext& ctx);
 
 // `elements` supplies the beam's own box and the columns its links must stop at.
 BeamDetail detailBeam(const BeamInput& beam, const std::vector<ConcreteElement>& elements,
