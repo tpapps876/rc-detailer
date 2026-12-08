@@ -1,12 +1,17 @@
 #include "rcd/exchange/json_io.hpp"
 
+#include <cmath>
+#include <cstdint>
+#include <iomanip>
 #include <map>
+#include <sstream>
 #include <set>
 
 #include <nlohmann/json.hpp>
 
 #include "rcd/checks/clash.hpp"
 #include "rcd/codes/bs8666.hpp"
+#include "rcd/hosting/export_host.hpp"
 #include "rcd/hosting/pour_relations.hpp"
 #include "rcd/io/schedule.hpp"
 
@@ -381,6 +386,22 @@ std::string withPresentation(const std::string& modelJson, const io::Presentatio
     return j.dump(2);
 }
 
+std::string barSignature(const Bar& b) {
+    // FNV-1a 64 over a canonical text of what Revit builds the rebar from.
+    std::ostringstream text;
+    text << b.dia << '|' << toString(b.role) << '|' << b.hostPourId << '|' << b.sourceElementId;
+    for (const auto& p : b.path)
+        text << '|' << std::llround(p.x * 10) << ',' << std::llround(p.y * 10) << ',' << std::llround(p.z * 10);
+    std::uint64_t h = 14695981039346656037ull;
+    for (const unsigned char c : text.str()) {
+        h ^= c;
+        h *= 1099511628211ull;
+    }
+    std::ostringstream hex;
+    hex << std::hex << std::setw(16) << std::setfill('0') << h;
+    return hex.str();
+}
+
 std::vector<std::string> openFindingKeysFromResult(const std::string& text) {
     try {
         const json j = json::parse(text);
@@ -496,7 +517,19 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
             {"projections", proj},
             {"exportHost", {{"elementId", b.sourceElementId}, {"externalId", externalOf[b.sourceElementId]}}},
             {"typical", representatives.count(&b) > 0},
+            {"signature", barSignature(b)},
         });
+    }
+    j["partCuts"] = json::array();
+    for (const auto& e : run.elements) {
+        const auto cuts = hosting::elementCuts(e, run.pours);
+        if (cuts.empty()) continue;
+        json cj = json::array();
+        for (const auto& c : cuts)
+            cj.push_back({{"axis", c.plane.axis == Axis::X ? "X" : c.plane.axis == Axis::Y ? "Y" : "Z"},
+                          {"at", c.plane.value},
+                          {"extent", box(c.extent)}});
+        j["partCuts"].push_back({{"element", e.id}, {"externalId", e.externalId}, {"box", box(e.box)}, {"cuts", cj}});
     }
     j["castIns"] = json::array();
     for (const auto& c : run.castIns)

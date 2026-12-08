@@ -218,6 +218,25 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("exportHost")] public ExportHostDto ExportHost { get; set; } = new();
         // True for the representative bar of its Typical set (member, mark, pour).
         [JsonPropertyName("typical")] public bool Typical { get; set; }
+        // Changes only when what the rebar is built from changes: equal = keep the rebar.
+        [JsonPropertyName("signature")] public string Signature { get; set; } = "";
+    }
+
+    /// <summary>A plane where pours meet inside an element, over `extent` (flat on the plane).</summary>
+    public sealed class CutDto
+    {
+        [JsonPropertyName("axis")] public string Axis { get; set; } = "Z";
+        [JsonPropertyName("at")] public double At { get; set; }
+        [JsonPropertyName("extent")] public BoxDto Extent { get; set; } = new();
+    }
+
+    /// <summary>An element the pours cut: where to divide it into Revit parts.</summary>
+    public sealed class PartCutsDto
+    {
+        [JsonPropertyName("element")] public string Element { get; set; } = "";
+        [JsonPropertyName("externalId")] public string ExternalId { get; set; } = "";
+        [JsonPropertyName("box")] public BoxDto Box { get; set; } = new();
+        [JsonPropertyName("cuts")] public List<CutDto> Cuts { get; set; } = new();
     }
 
     /// <summary>A view as resolved by the engine: what it frames, how it looks, its style.</summary>
@@ -292,6 +311,7 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("memberStyles")] public Dictionary<string, string> MemberStyles { get; set; } = new();
         // Keys of the open clash / cover findings: stored as clashRules.previousKeys for the next run.
         [JsonPropertyName("openFindingKeys")] public List<string> OpenFindingKeys { get; set; } = new();
+        [JsonPropertyName("partCuts")] public List<PartCutsDto> PartCuts { get; set; } = new();
     }
 
     public static class Json

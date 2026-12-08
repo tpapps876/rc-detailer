@@ -70,7 +70,8 @@ namespace RcDetailer.Revit.Commands
         private static string Summary(ResultDto result, RebarWriter writer, List<string> warnings)
         {
             var sb = new StringBuilder();
-            sb.AppendLine($"Rebar created: {writer.Created} (replaced {writer.Deleted})");
+            sb.AppendLine($"Rebar: {writer.Created} new, {writer.Replaced} changed, {writer.Kept} unchanged (kept), " +
+                          $"{writer.Deleted} removed; {writer.OnParts} hosted on parts");
             foreach (var p in result.Pours)
                 sb.AppendLine($"  {p.Sequence}. {p.Name}: {result.Bars.Count(b => b.HostPour == p.Id)} bars, " +
                               $"{result.CastIns.Count(c => c.Pour == p.Id)} cast-ins");

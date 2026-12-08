@@ -26,6 +26,10 @@ struct FormatError : std::runtime_error {
 // Throws FormatError on malformed input or a wrong schema.
 Model modelFromJson(const std::string& json);
 
+// Stable signature of what a host builds a bar from (dia, role, host pour, export host, path to
+// 0.1 mm): unchanged signature = the host may keep its rebar (update in place).
+std::string barSignature(const Bar& bar);
+
 // `openFindingKeys` of an rcd.result/1 document: the previous run's open clash / cover findings,
 // for ClashRules::previousKeys (new / active / resolved tracking).
 std::vector<std::string> openFindingKeysFromResult(const std::string& resultJson);

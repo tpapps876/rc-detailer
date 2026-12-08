@@ -340,3 +340,42 @@ TEST_CASE("Drawings: far-face wall elevations") {
     const auto back = exchange::drawingSetFromJson(exchange::withDrawingSet(exchange::modelToJson(m), set));
     CHECK(back && sheetOf(*back, "WALLS")->views[1].face == io::WallFace::Far);
 }
+
+#include "rcd/hosting/export_host.hpp"
+
+TEST_CASE("Hosting: element cuts where pours meet (for Revit parts)") {
+    const Model m = examples::wallSlab();
+    const auto run = runDetailing(m);
+    auto cutsOf = [&](const std::string& id) {
+        for (const auto& e : run.elements)
+            if (e.id == id) return hosting::elementCuts(e, run.pours);
+        return std::vector<hosting::ElementCut>{};
+    };
+    // W1: the slab soffit (z 2750, whole wall) and the bay joint through its head only
+    // (x 2500, z 2750..3000). S1: the bay joint only: W1's head is cast with the slab, so its
+    // faces inside S1 are not cuts. F1 is one pour.
+    const auto w = cutsOf("W1"), s = cutsOf("S1");
+    CHECK(w.size() == 2);
+    CHECK(w[0].plane.axis == Axis::X && w[0].plane.value == 2500);
+    CHECK(w[0].extent.min.z == 2750 && w[0].extent.max.z == 3000 && w[0].extent.min.y == -100);
+    CHECK(w[1].plane.axis == Axis::Z && w[1].plane.value == 2750);
+    CHECK(w[1].extent.min.x == 0 && w[1].extent.max.x == 6000);
+    CHECK(s.size() == 1 && s[0].plane.axis == Axis::X && s[0].plane.value == 2500);
+    CHECK(cutsOf("F1").empty());
+
+    const auto j = nlohmann::json::parse(exchange::resultToJson(run, m));
+    CHECK(j.at("partCuts").size() == 2);
+}
+
+TEST_CASE("Exchange: bar signature changes only with the bar's geometry or host") {
+    const Model m = examples::beamFrame();
+    const auto a = runDetailing(m), b = runDetailing(m);
+    CHECK(exchange::barSignature(a.bars[0]) == exchange::barSignature(b.bars[0]));
+    CHECK(exchange::barSignature(a.bars[0]).size() == 16);
+    Bar moved = a.bars[0];
+    moved.path[0].z += 1;
+    CHECK(exchange::barSignature(moved) != exchange::barSignature(a.bars[0]));
+    Bar rehosted = a.bars[0];
+    rehosted.hostPourId = "other";
+    CHECK(exchange::barSignature(rehosted) != exchange::barSignature(a.bars[0]));
+}

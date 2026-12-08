@@ -21,4 +21,14 @@ std::string sourceElementHost(const Bar& bar, const std::vector<ConcreteElement>
                               const std::vector<std::string>& candidateIds,
                               const std::string& preferredElementId);
 
+// Where the pours cut an element: faces of (element box ∩ pour box) pieces inside the element
+// with a different pour each side, merged per plane. `extent` is the cut's rectangle (flat on
+// the plane): a stepped joint cuts only part of the element. Sorted by axis, then position.
+// Hosts that split elements into per-pour pieces (Revit Parts) divide along these.
+struct ElementCut {
+    BreakPlane plane;
+    Box3 extent;
+};
+std::vector<ElementCut> elementCuts(const ConcreteElement& element, const std::vector<Pour>& pours);
+
 }  // namespace rcd::hosting

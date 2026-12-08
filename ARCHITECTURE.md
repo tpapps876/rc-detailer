@@ -49,8 +49,8 @@ capi/                    rcd_capi: shared library with a C ABI (rcd_run) for P/I
 revit/RcDetailer.Revit/  C# Revit 2025+ add-in (.NET 8): thin host over rcd_capi
   Native/                P/Invoke wrapper
   Exchange/              DTOs mirroring the JSON schemas
-  RevitIO/               Revit → model (ConcreteExporter), result → Rebar (RebarWriter), findings → `RCD Clashes` 3D view (ClashHighlighter), drawing set → sheets/section views (SheetWriter), extensible storage (ProjectStore)
-  Commands/              Detail rebar, Make sheets, Load pours, Set junction, Approve clashes, Standard, Export model
+  RevitIO/               Revit → model (ConcreteExporter), result → Rebar updated in place (RebarWriter), pour cuts → parts (PartsWriter), findings → `RCD Clashes` 3D view (ClashHighlighter), drawing set → sheets/section views (SheetWriter), extensible storage (ProjectStore)
+  Commands/              Detail rebar, Make parts, Make sheets, Load pours, Set junction, Approve clashes, Standard, Export model
   UI/                    WinForms dialogs (StandardForm: standard switches; middle state = engine default)
 tools/ifc2rcd/           IFC → rcd.model/1 importer (Python, IfcOpenShell), fixture builder and tests
 docs/exchange-format.md  the engine ↔ host contract
@@ -68,9 +68,10 @@ Revit elements ──ConcreteExporter──► rcd.model/1 (+ pour recipe from P
    Rebar ◄──RebarWriter── rcd.result/1 (bars, host pour, export host, marks)
 ```
 - **Pours live in the engine, stored in Revit.** The pour recipe (combine/split/sequence operations) is saved in the Revit project (extensible storage) and replayed against live Revit geometry on every run.
-- **Engine is master for rebar.** Each Rebar is tagged with its engine bar id and pour; a re-run replaces what the engine made. Rebar hosts come from `exportHost` (host follows the pour, member wins ties).
+- **Engine is master for rebar, updated in place.** Each Rebar is tagged with its engine bar id, pour, mark and the engine's bar `signature` (hash of dia, role, host pour, export host and path to 0.1 mm). A re-run keeps rebar whose signature and host are unchanged (refreshing its mark), replaces changed ones and deletes rebar whose bar has gone, so tags, dimensions and views on unchanged rebar survive. Rebar hosts come from `exportHost` (host follows the pour, member wins ties).
+- **Parts per pour.** The result lists `partCuts`: for each element, where different pours meet inside it (`hosting::elementCuts`, with each cut's extent, so a stepped joint cuts only part of it). Make parts divides walls and floors (the Revit part kinds that can host rebar) along them in one sketch through the element's middle; Detail rebar then hosts each bar on the part of its export host holding most of the bar. Run Make parts before Detail rebar (dividing deletes rebar in the divided parts); elements already divided are left alone.
 - **Sheets follow the engine's drawing set.** `rcd.result/1` carries each view's region (`box`, `lookAlong`) and resolved style, so Revit makes the same views without re-deriving geometry. `SheetWriter` finds or creates sheet `RCD-<id>` and view `RCD <view id>`: a section for X/Y (section box = region, viewer on the low-coordinate side) or a structural plan for Z (level at or below the cut, view range = the slice), places views on the sheet, and maps styles: SingleLine → Coarse detail level, AllBars/Typical → Fine; Typical hides non-typical rebar; member styles override per member (detail level is per view, so a SingleLine member in a Fine view is reported); bars not hosted by a pour view's pour are halftone.
-- **Planned (Phase 0 spike):** host to Revit Parts per pour instead of source elements; update-in-place instead of replace; pull Revit-side edits back as overrides.
+- **Planned:** pull Revit-side edits back as overrides; re-divide parts when the pours change.
 
 ## Data flow (engine)
 
@@ -167,7 +168,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
   - Built: project clash rules (`Model::clashRules`: `barTolerance`, `castInClearance`, `approved[]`). Each finding has a stable `key` (`bar:<mark>|<mark>`, `castin:<item>|<mark>`, `cover:<mark>`, `outside:<mark>`); approved keys are reported as INFO "Approved: ..." with the note (`checks::applyApprovals`), approvals that match nothing are reported. Kept with the pour recipe; Revit's Approve clashes command approves the selected rebar's findings.
   - Built: status between runs. The host writes the last run's open finding keys back as `clashRules.previousKeys` (Revit after each Detail rebar; CLI `--previous result.json`); `checks::trackFindings` marks open findings `new` or `active` and adds INFO "Resolved since the last run" for keys that have gone. Revit's clash view shows new in red, still-open in orange. The engine stays stateless: the history is model input.
 - `project/` SQLite project file (pours, overrides, history).
-- Revit: pour editor UI, Parts-based hosting, update-in-place.
+- Revit: pour editor UI; re-dividing parts when pours change.
 
 ## Known prototype limitations
 - Column top bars only bob into a slab that has a slab design (the mat depth needs its bar sizes); otherwise they stop straight at cover.

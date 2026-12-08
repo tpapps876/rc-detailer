@@ -8,19 +8,25 @@ namespace RcDetailer.Revit.RevitIO
     /// <summary>
     /// Extensible storage:
     ///  * project level: the user's pour recipe + standard (rcd.model/1 JSON, elements ignored);
-    ///  * per rebar: engine bar id, pour id, mark, so a re-run updates instead of duplicating.
+    ///  * per rebar: engine bar id, pour id, mark and the engine's bar signature, so a re-run
+    ///    keeps unchanged rebar and replaces only what changed. Version 1 (no signature) is still
+    ///    read; such rebar is replaced on the next run.
     /// </summary>
     internal static class ProjectStore
     {
         private const string VendorId = "RCDT";
         private static readonly Guid ProjectSchemaId = new("8E2A6C51-3B7D-4F0A-9C64-1D5B2E7F9A30");
-        private static readonly Guid BarSchemaId = new("C47D9B12-6E3A-4A85-B2F1-7E9D0C3A5B64");
+        private static readonly Guid BarSchemaV1Id = new("C47D9B12-6E3A-4A85-B2F1-7E9D0C3A5B64");
+        private static readonly Guid BarSchemaId = new("5B0E3D27-9A41-4C6F-8E12-A3D7F49C0B81");
 
         private static Schema ProjectSchema() =>
             Schema.Lookup(ProjectSchemaId) ?? Build(ProjectSchemaId, "RcdProject", "ModelJson");
 
         private static Schema BarSchema() =>
-            Schema.Lookup(BarSchemaId) ?? Build(BarSchemaId, "RcdBar", "BarId", "PourId", "Mark");
+            Schema.Lookup(BarSchemaId) ?? Build(BarSchemaId, "RcdBar2", "BarId", "PourId", "Mark", "Signature");
+
+        private static Schema BarSchemaV1() =>
+            Schema.Lookup(BarSchemaV1Id) ?? Build(BarSchemaV1Id, "RcdBar", "BarId", "PourId", "Mark");
 
         private static Schema Build(Guid id, string name, params string[] fields)
         {
@@ -60,22 +66,32 @@ namespace RcDetailer.Revit.RevitIO
 
         // ---------- per-rebar links ----------
 
-        public static void Tag(Element rebar, string barId, string pourId, string mark)
+        public static void Tag(Element rebar, string barId, string pourId, string mark, string signature)
         {
             var ent = new Entity(BarSchema());
             ent.Set("BarId", barId);
             ent.Set("PourId", pourId);
             ent.Set("Mark", mark);
+            ent.Set("Signature", signature);
             rebar.SetEntity(ent);
         }
 
-        public static bool IsOurs(Element e) => e.GetEntity(BarSchema()).IsValid();
+        public static bool IsOurs(Element e) => BarIdOf(e) != null;
 
         /// <summary>The engine bar id a rebar was created from, or null if not ours.</summary>
         public static string? BarIdOf(Element e)
         {
             var ent = e.GetEntity(BarSchema());
-            return ent.IsValid() ? ent.Get<string>("BarId") : null;
+            if (ent.IsValid()) return ent.Get<string>("BarId");
+            var v1 = e.GetEntity(BarSchemaV1());
+            return v1.IsValid() ? v1.Get<string>("BarId") : null;
+        }
+
+        /// <summary>The engine signature stored with a rebar ("" for version 1 tags or not ours).</summary>
+        public static string SignatureOf(Element e)
+        {
+            var ent = e.GetEntity(BarSchema());
+            return ent.IsValid() ? ent.Get<string>("Signature") : "";
         }
     }
 }

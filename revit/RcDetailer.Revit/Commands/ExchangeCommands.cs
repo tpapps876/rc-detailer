@@ -108,3 +108,41 @@ namespace RcDetailer.Revit.Commands
         }
     }
 }
+
+namespace RcDetailer.Revit.Commands
+{
+    /// <summary>
+    /// Divides walls and floors into parts along the pour joints, so rebar can be hosted per
+    /// pour. Run before Detail rebar (dividing deletes rebar in the divided parts).
+    /// </summary>
+    [Transaction(TransactionMode.Manual)]
+    public sealed class MakePartsCommand : IExternalCommand
+    {
+        public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
+        {
+            var doc = data.Application.ActiveUIDocument.Document;
+            try
+            {
+                var warnings = new List<string>();
+                var result = Json.ReadResult(RcdNative.Run(Json.Write(ModelBuilder.Build(doc, warnings))));
+                var writer = new PartsWriter(doc);
+                using (var tx = new Transaction(doc, "RC Detailer: make parts"))
+                {
+                    tx.Start();
+                    writer.Write(result);
+                    tx.Commit();
+                }
+                var lines = new List<string> { $"Elements divided into parts per pour: {writer.Divided}" };
+                lines.AddRange(writer.Notes);
+                lines.AddRange(warnings);
+                TaskDialog.Show("RC Detailer", string.Join("\n", lines));
+                return Result.Succeeded;
+            }
+            catch (Exception ex)
+            {
+                message = ex.Message;
+                return Result.Failed;
+            }
+        }
+    }
+}

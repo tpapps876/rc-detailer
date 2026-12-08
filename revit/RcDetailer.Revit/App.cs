@@ -22,6 +22,10 @@ namespace RcDetailer.Revit
             {
                 ToolTip = "Create or update sheets and section views from the drawing set, styled per sheet/view.",
             });
+            panel.AddItem(new PushButtonData("rcd_parts", "Make\nparts", asm, typeof(MakePartsCommand).FullName)
+            {
+                ToolTip = "Divide walls and floors into parts at the pour joints, so rebar is hosted per pour. Run before Detail rebar.",
+            });
             panel.AddItem(new PushButtonData("rcd_load_pours", "Load\npours", asm, typeof(LoadPoursCommand).FullName)
             {
                 ToolTip = "Store a pour recipe (rcd.model/1 JSON) in this project.",

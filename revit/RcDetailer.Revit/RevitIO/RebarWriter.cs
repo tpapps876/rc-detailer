@@ -8,18 +8,25 @@ using RcDetailer.Revit.Exchange;
 namespace RcDetailer.Revit.RevitIO
 {
     /// <summary>
-    /// Engine → Revit: creates native Rebar from engine bars.
-    /// Host = the bar's export host (chosen by the engine: follows the pour, member wins ties).
-    /// The engine stays master: a re-run deletes and recreates the rebar it made before.
-    /// Phase 0 spike: host to Revit Parts per pour instead (see ARCHITECTURE.md).
+    /// Engine → Revit: native Rebar from engine bars, updated in place.
+    ///  * Matching is by engine bar id. A rebar whose stored signature and host still match is
+    ///    kept (its mark is refreshed), so tags, dimensions and views that reference it survive.
+    ///  * A changed bar is replaced; rebar whose bar is gone is deleted.
+    /// Host = the bar's export host (chosen by the engine: follows the pour, member wins ties),
+    /// or, when that element has been divided into parts (Make parts), the part holding most of
+    /// the bar, so rebar follows the pour's own piece of concrete.
     /// </summary>
     internal sealed class RebarWriter
     {
         private readonly Document _doc;
         private readonly Dictionary<int, RebarBarType?> _barTypes = new();
+        private readonly Dictionary<ElementId, List<Part>> _partsOf = new();
 
         public int Created { get; private set; }
+        public int Replaced { get; private set; }
+        public int Kept { get; private set; }
         public int Deleted { get; private set; }
+        public int OnParts { get; private set; }
         public List<string> Failures { get; } = new();
 
         public RebarWriter(Document doc) => _doc = doc;
@@ -27,12 +34,42 @@ namespace RcDetailer.Revit.RevitIO
         /// <summary>Call inside a transaction.</summary>
         public void Write(ResultDto result)
         {
-            DeletePrevious();
+            var existing = new Dictionary<string, Rebar>();
+            var duplicates = new List<ElementId>();
+            foreach (var r in new FilteredElementCollector(_doc).OfClass(typeof(Rebar)).Cast<Rebar>())
+            {
+                var id = ProjectStore.BarIdOf(r);
+                if (id == null) continue;
+                if (existing.ContainsKey(id)) duplicates.Add(r.Id);
+                else existing[id] = r;
+            }
+
+            var wanted = new HashSet<string>(result.Bars.Select(b => b.Id));
+            var gone = existing.Where(kv => !wanted.Contains(kv.Key)).Select(kv => kv.Value.Id).Concat(duplicates).ToList();
+            if (gone.Count > 0) _doc.Delete(gone);
+            Deleted = gone.Count;
+
             foreach (var bar in result.Bars)
             {
                 try
                 {
-                    Create(bar);
+                    var host = HostFor(bar);
+                    if (existing.TryGetValue(bar.Id, out var rebar))
+                    {
+                        if (ProjectStore.SignatureOf(rebar) == bar.Signature && rebar.GetHostId() == host.Id)
+                        {
+                            rebar.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.Set(bar.Mark);
+                            ProjectStore.Tag(rebar, bar.Id, bar.HostPour, bar.Mark, bar.Signature);
+                            Kept++;
+                            continue;
+                        }
+                        _doc.Delete(rebar.Id);
+                        Create(bar, host);
+                        Replaced++;
+                        continue;
+                    }
+                    Create(bar, host);
+                    Created++;
                 }
                 catch (Exception ex)
                 {
@@ -41,20 +78,46 @@ namespace RcDetailer.Revit.RevitIO
             }
         }
 
-        private void DeletePrevious()
+        /// <summary>The export host element, or its part holding most of the bar.</summary>
+        private Element HostFor(BarDto bar)
         {
-            var ours = new FilteredElementCollector(_doc).OfClass(typeof(Rebar))
-                .Where(ProjectStore.IsOurs).Select(e => e.Id).ToList();
-            if (ours.Count > 0) _doc.Delete(ours);
-            Deleted = ours.Count;
+            var element = _doc.GetElement(bar.ExportHost.ExternalId)
+                          ?? throw new InvalidOperationException($"host {bar.ExportHost.ExternalId} not found");
+            var points = bar.Path.Select(Units.ToXyz).ToList();
+            var best = Parts(element.Id)
+                .Select(p => (Part: p, Inside: points.Count(pt => Contains(p.get_BoundingBox(null), pt))))
+                .Where(x => x.Inside > 0 && RebarHostData.IsValidHost(x.Part))
+                .OrderByDescending(x => x.Inside)
+                .Select(x => (Element?)x.Part)
+                .FirstOrDefault();
+            if (best != null) return best;
+            if (!RebarHostData.IsValidHost(element)) throw new InvalidOperationException($"{element.Name} cannot host rebar");
+            return element;
         }
 
-        private void Create(BarDto bar)
+        /// <summary>Leaf parts made from an element (none if it is not divided).</summary>
+        private List<Part> Parts(ElementId elementId)
         {
-            var host = _doc.GetElement(bar.ExportHost.ExternalId);
-            if (host == null) throw new InvalidOperationException($"host {bar.ExportHost.ExternalId} not found");
-            if (!RebarHostData.IsValidHost(host)) throw new InvalidOperationException($"{host.Name} cannot host rebar");
+            if (_partsOf.TryGetValue(elementId, out var cached)) return cached;
+            var parts = PartUtils.HasAssociatedParts(_doc, elementId)
+                ? PartUtils.GetAssociatedParts(_doc, elementId, false, true)
+                    .Select(id => _doc.GetElement(id)).OfType<Part>()
+                    .Where(p => !PartUtils.HasAssociatedParts(_doc, p.Id))
+                    .ToList()
+                : new List<Part>();
+            _partsOf[elementId] = parts;
+            return parts;
+        }
 
+        private static bool Contains(BoundingBoxXYZ? box, XYZ p)
+        {
+            const double tol = 1e-3;  // ft
+            return box != null && p.X >= box.Min.X - tol && p.X <= box.Max.X + tol && p.Y >= box.Min.Y - tol &&
+                   p.Y <= box.Max.Y + tol && p.Z >= box.Min.Z - tol && p.Z <= box.Max.Z + tol;
+        }
+
+        private void Create(BarDto bar, Element host)
+        {
             var barType = BarType(bar.Dia) ?? throw new InvalidOperationException($"no rebar bar type for {bar.Dia} mm");
             var points = bar.Path.Select(Units.ToXyz).ToList();
             var curves = new List<Curve>();
@@ -66,8 +129,8 @@ namespace RcDetailer.Revit.RevitIO
 
             rebar.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.Set(bar.Mark);
             rebar.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.Set($"Pour: {bar.HostPour}");
-            ProjectStore.Tag(rebar, bar.Id, bar.HostPour, bar.Mark);
-            Created++;
+            ProjectStore.Tag(rebar, bar.Id, bar.HostPour, bar.Mark, bar.Signature);
+            if (host is Part) OnParts++;
         }
 
         private RebarBarType? BarType(int dia)
