@@ -14,6 +14,7 @@ const char* toString(PourKind k) {
 const char* toString(ElementKind k) {
     switch (k) {
         case ElementKind::Foundation: return "Foundation";
+        case ElementKind::Pad: return "Pad";
         case ElementKind::Column: return "Column";
         case ElementKind::Wall: return "Wall";
         case ElementKind::Beam: return "Beam";
@@ -24,7 +25,8 @@ const char* toString(ElementKind k) {
 
 PourKind defaultPourKind(ElementKind k) {
     switch (k) {
-        case ElementKind::Foundation: return PourKind::Foundation;
+        case ElementKind::Foundation:
+        case ElementKind::Pad: return PourKind::Foundation;
         case ElementKind::Column:
         case ElementKind::Wall: return PourKind::Vertical;
         case ElementKind::Beam:

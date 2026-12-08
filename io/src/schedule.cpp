@@ -29,26 +29,38 @@ std::vector<ScheduleRow> buildSchedule(const DetailingRun& run, double lengthRou
     std::map<std::string, int> seqOf;
     for (const auto& p : run.pours) seqOf[p.id] = p.sequence;
 
-    std::map<std::pair<std::string, std::string>, ScheduleRow> rows;  // (pour, mark)
+    using RowKey = std::pair<std::string, std::string>;  // (pour, mark)
+    std::map<RowKey, ScheduleRow> rows;
+    std::map<RowKey, std::map<std::string, int>> perMember;  // bars per member in the row
     for (const auto& bar : run.bars) {
-        auto& row = rows[{bar.hostPourId, bar.mark}];
+        const RowKey key{bar.hostPourId, bar.mark};
+        auto& row = rows[key];
+        perMember[key][bar.memberId] += bar.count;
         if (row.mark.empty()) {
             row.pourId = bar.hostPourId;
             row.pourSequence = seqOf.count(bar.hostPourId) ? seqOf[bar.hostPourId] : 0;
-            row.memberId = bar.memberId;
             row.mark = bar.mark;
             row.typeAndSize = "H" + std::to_string(bar.dia);
             row.length = bs8666::roundUp(bs8666::totalLength(bar.shape, bar.dia), lengthRounding);
             row.shapeCode = bar.shape.code;
             row.dims = bar.shape.dims;
         }
-        row.numberInEach += bar.count;
-        row.totalNumber = row.numberOfMembers * row.numberInEach;
+        row.totalNumber += bar.count;
         row.massKg = row.totalNumber * row.length / 1000.0 * kgPerMetre(bar.dia);
     }
 
     std::vector<ScheduleRow> out;
-    for (auto& [k, r] : rows) out.push_back(std::move(r));
+    for (auto& [k, r] : rows) {
+        // "No. of mbrs x No. in each" when every member in the row has the same count.
+        const auto& members = perMember[k];
+        const int each = members.begin()->second;
+        const bool uniform = std::all_of(members.begin(), members.end(),
+                                         [&](const auto& m) { return m.second == each; });
+        r.numberOfMembers = uniform ? static_cast<int>(members.size()) : 1;
+        r.numberInEach = uniform ? each : r.totalNumber;
+        for (const auto& [id, n] : members) r.memberId += (r.memberId.empty() ? "" : " ") + id;
+        out.push_back(std::move(r));
+    }
     std::stable_sort(out.begin(), out.end(), [](const ScheduleRow& a, const ScheduleRow& b) {
         return std::tie(a.pourSequence, a.mark) < std::tie(b.pourSequence, b.mark);
     });

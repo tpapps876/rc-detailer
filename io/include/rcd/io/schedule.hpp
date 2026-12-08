@@ -12,7 +12,7 @@ namespace rcd::io {
 struct ScheduleRow {
     int pourSequence = 0;
     std::string pourId;
-    std::string memberId;
+    std::string memberId;              // member, or members joined by spaces for a group
     std::string mark;
     std::string typeAndSize;  // e.g. "H20"
     int numberOfMembers = 1;

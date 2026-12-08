@@ -85,6 +85,7 @@ if(BUILD_TESTING)
     tests/test_hosting.cpp
     tests/test_column.cpp
     tests/test_exchange.cpp
+    tests/test_grouping.cpp
   )
   target_include_directories(rcd_tests PRIVATE tests)
   target_link_libraries(rcd_tests PRIVATE rcd_exchange rcd_examples rcd_capi nlohmann_json::nlohmann_json)

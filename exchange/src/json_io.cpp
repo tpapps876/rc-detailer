@@ -27,7 +27,7 @@ E parseEnum(const json& j, const char* field, const std::pair<const char*, E> (&
 }
 
 constexpr std::pair<const char*, ElementKind> kElementKinds[] = {
-    {"Foundation", ElementKind::Foundation}, {"Column", ElementKind::Column}, {"Wall", ElementKind::Wall},
+    {"Foundation", ElementKind::Foundation}, {"Pad", ElementKind::Pad}, {"Column", ElementKind::Column}, {"Wall", ElementKind::Wall},
     {"Beam", ElementKind::Beam}, {"Slab", ElementKind::Slab}};
 constexpr std::pair<const char*, PourKind> kPourKinds[] = {
     {"Foundation", PourKind::Foundation}, {"Vertical", PourKind::Vertical}, {"Horizontal", PourKind::Horizontal}};
@@ -160,6 +160,9 @@ Model modelFromJson(const std::string& text) {
                                   boxFrom(e.at("box")), e.value("externalId", "")});
         for (const auto& op : optional(j, "pourRecipe", json::array())) m.pourRecipe.push_back(opFromJson(op));
         for (const auto& c : optional(j, "columns", json::array())) m.columns.push_back(columnFromJson(c));
+        for (const auto& g : optional(j, "detailGroups", json::array()))
+            m.detailGroups.push_back({g.at("id"), g.value("name", g.at("id").get<std::string>()),
+                                      g.at("members").get<std::vector<std::string>>()});
         m.standard = standardFromJson(optional(j, "standard", json::object()));
         return m;
     } catch (const json::exception& e) {
@@ -177,6 +180,9 @@ std::string modelToJson(const Model& m) {
     for (const auto& op : m.pourRecipe) j["pourRecipe"].push_back(opToJson(op));
     j["columns"] = json::array();
     for (const auto& c : m.columns) j["columns"].push_back(columnToJson(c));
+    j["detailGroups"] = json::array();
+    for (const auto& g : m.detailGroups)
+        j["detailGroups"].push_back({{"id", g.id}, {"name", g.name}, {"members", g.memberIds}});
     j["standard"] = standardToJson(m.standard);
     return j.dump(2);
 }

@@ -20,7 +20,7 @@ enum class PourKind {
 
 const char* toString(PourKind k);
 
-enum class ElementKind { Foundation, Column, Wall, Beam, Slab };
+enum class ElementKind { Foundation, Pad, Column, Wall, Beam, Slab };
 const char* toString(ElementKind k);
 PourKind defaultPourKind(ElementKind k);
 
@@ -147,12 +147,22 @@ struct ColumnInput {
     ColumnDesign design;
 };
 
-// What the user owns: elements, how they cut them into pours, members, standards.
+// A detail group: members detailed as one (shared marks, "No. of mbrs" on the BBS),
+// e.g. 12 identical pads or columns. Independent of pours: members can be cast at
+// different times. A member is in at most one group.
+struct DetailGroup {
+    std::string id;  // also the mark prefix, e.g. "PC1" -> PC1/01
+    std::string name;
+    std::vector<std::string> memberIds;
+};
+
+// What the user owns: elements, how they cut them into pours, members, groups, standards.
 // Pours themselves are derived (hosting::buildPours) so they are rebuilt on re-import.
 struct Model {
     std::vector<ConcreteElement> elements;
     std::vector<PourOp> pourRecipe;
     std::vector<ColumnInput> columns;
+    std::vector<DetailGroup> detailGroups;
     DetailingStandard standard;
 };
 

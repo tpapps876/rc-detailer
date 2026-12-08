@@ -46,7 +46,8 @@ DetailingRun runDetailing(const Model& model) {
     }
 
     // 4. Marks.
-    detailing::assignMarks(run.bars);
+    auto markIssues = detailing::assignMarks(run.bars, model.detailGroups);
+    run.issues.insert(run.issues.end(), markIssues.begin(), markIssues.end());
     return run;
 }
 
