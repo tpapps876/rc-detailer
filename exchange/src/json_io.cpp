@@ -229,6 +229,8 @@ json standardToJson(const DetailingStandard& s) {
             {"wallCornerUBars", s.wallCornerUBars},
             {"autoResolveClashes", s.autoResolveClashes},
             {"maxLinkShift", s.maxLinkShift},
+            {"crankClashes", s.crankClashes},
+            {"crankSlope", s.crankSlope},
             {"maxCastInShift", s.maxCastInShift}};
 }
 
@@ -247,6 +249,8 @@ DetailingStandard standardFromJson(const json& j) {
     s.wallCornerUBars = j.value("wallCornerUBars", s.wallCornerUBars);
     s.autoResolveClashes = j.value("autoResolveClashes", s.autoResolveClashes);
     s.maxLinkShift = j.value("maxLinkShift", s.maxLinkShift);
+    s.crankClashes = j.value("crankClashes", s.crankClashes);
+    s.crankSlope = j.value("crankSlope", s.crankSlope);
     s.maxCastInShift = j.value("maxCastInShift", s.maxCastInShift);
     return s;
 }

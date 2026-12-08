@@ -34,6 +34,10 @@ namespace RcDetailer.Revit
             {
                 ToolTip = "Approve the clash / cover findings of the selected rebar (kept with the recipe).",
             });
+            panel.AddItem(new PushButtonData("rcd_standard", "Standard", asm, typeof(StandardCommand).FullName)
+            {
+                ToolTip = "Company-standard switches: opening U-bars and diagonals, corner U-bars, clash fixing.",
+            });
             panel.AddItem(new PushButtonData("rcd_export", "Export\nmodel", asm, typeof(ExportModelCommand).FullName)
             {
                 ToolTip = "Write the model as rcd.model/1 JSON for the rcd CLI.",

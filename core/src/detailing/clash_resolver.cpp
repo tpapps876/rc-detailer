@@ -6,6 +6,7 @@
 #include <sstream>
 
 #include "rcd/checks/clash.hpp"
+#include "rcd/codes/bs8666.hpp"
 
 namespace rcd::detailing {
 namespace {
@@ -46,6 +47,26 @@ std::optional<Vec3> stepDirection(const Bar& mover, const Bar& other) {
 
 void translate(Bar& bar, Vec3 by) {
     for (auto& p : bar.path) p = p + by;
+}
+
+// A straight bar cranked by `by` round the point nearest `at`: up at 1 in `slope`, flat for
+// `flat`, back down. nullopt if the crank does not fit inside the bar (2 dia from each end).
+std::optional<Bar> cranked(const Bar& bar, Vec3 at, Vec3 by, double flat, double slope) {
+    if (bar.path.size() != 2) return std::nullopt;
+    const Vec3 p0 = bar.path[0], p1 = bar.path[1];
+    const double len = length(p1 - p0);
+    const auto u = unit(p1 - p0);
+    if (!u) return std::nullopt;
+    const double t = dot(at - p0, *u);  // the crossing, along the bar
+    const double half = flat / 2 + slope * length(by);
+    if (t - half < 2.0 * bar.dia || t + half > len - 2.0 * bar.dia) return std::nullopt;
+    Bar out = bar;
+    out.path = {p0, p0 + *u * (t - half), p0 + *u * (t - flat / 2) + by, p0 + *u * (t + flat / 2) + by,
+                p0 + *u * (t + half), p1};
+    double developed = 0;
+    for (size_t i = 0; i + 1 < out.path.size(); ++i) developed += length(out.path[i + 1] - out.path[i]);
+    out.shape = bs8666::otherShape(developed);
+    return out;
 }
 
 bool coverOk(const Bar& bar, const checks::Concrete& concrete, const std::map<std::string, double>& nominal) {
@@ -152,13 +173,29 @@ std::vector<Issue> resolveClashes(std::vector<Bar>& bars, const std::vector<Cast
             const auto dir = nudgeLink ? linkNormal(bars[mi]) : stepDirection(bars[mi], bars[oi]);
             if (!dir) continue;
             const Bar original = bars[mi];
-            const auto by = tryMoves(mi, {*dir}, nudgeLink ? opt.maxLinkShift : 2 * c.need + opt.step);
-            if (!by) continue;
+            const double limit = nudgeLink ? opt.maxLinkShift : 2 * c.need + opt.step;
+            // Straight bars: a local crank over/under the other bar, smallest first.
+            std::optional<double> crank;
+            if (opt.crank && !nudgeLink)
+                for (double s = opt.step; s <= limit + 1e-9 && !crank; s += opt.step)
+                    for (double sign : {1.0, -1.0}) {
+                        const double flat = 2.0 * (bars[mi].dia + bars[oi].dia);
+                        auto k = cranked(original, c.at, *dir * (sign * s), flat, opt.crankSlope);
+                        if (!k) break;  // does not fit: no crank of this size or larger
+                        bars[mi] = *k;
+                        if (clear(mi)) {
+                            crank = s;
+                            break;
+                        }
+                        bars[mi] = original;
+                    }
+            const auto by = crank ? std::optional<Vec3>{} : tryMoves(mi, {*dir}, limit);
+            if (!crank && !by) continue;
             moved = true;
             std::ostringstream msg;
-            msg << "Clash resolved: " << (nudgeLink ? "link " : "bar ") << original.id << " (" << original.mark
-                << ") moved " << std::lround(length(*by)) << " mm " << (nudgeLink ? "along the member" : "over/under")
-                << " clear of " << bars[oi].id;
+            msg << "Clash resolved: " << (nudgeLink ? "link " : "bar ") << original.id << " (" << original.mark << ") "
+                << (crank ? "cranked " : "moved ") << std::lround(crank ? *crank : length(*by)) << " mm "
+                << (nudgeLink ? "along the member" : "over/under") << " clear of " << bars[oi].id;
             notes.push_back({Severity::Info, original.memberId, msg.str(), {original.id, bars[oi].id}, c.at});
         }
         if (!moved) break;

@@ -23,6 +23,8 @@ BarShape straight(double a);                       // 00
 BarShape lBar(double a, double b);                 // 11
 BarShape uBar(double a, double b, double c);       // 21: legs A and C, straight B
 BarShape closedLink(double a, double b, int dia);  // 51
+// 99: any other shape, scheduled with a sketch. A = overall (developed) length; others unused.
+BarShape otherShape(double developedLength);       // 99
 
 // Shape of an orthogonal bar from its centreline path: 2 points = 00, 3 = 11, 4 = 21.
 // Dimensions are external: a leg ending at a bend gains dia/2 per bend.

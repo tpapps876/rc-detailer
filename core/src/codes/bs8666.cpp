@@ -32,6 +32,7 @@ double totalLength(const BarShape& s, int dia) {
     if (s.code == "11") return d[0] + d[1] - 0.5 * r - dia;
     if (s.code == "21") return d[0] + d[1] + d[2] - r - 2.0 * dia;
     if (s.code == "51") return 2.0 * (d[0] + d[1] + d[2]) - 2.5 * r - 5.0 * dia;
+    if (s.code == "99") return d[0];
     throw std::invalid_argument("Unsupported BS 8666 shape code: " + s.code);
 }
 
@@ -50,6 +51,8 @@ BarShape uBar(double a, double b, double c) { return {"21", {roundDim(a), roundD
 BarShape closedLink(double a, double b, int dia) {
     return {"51", {roundDim(a), roundDim(b), roundDim(minHookLength(dia)), 0, 0}};
 }
+
+BarShape otherShape(double developedLength) { return {"99", {roundDim(developedLength), 0, 0, 0, 0}}; }
 
 BarShape shapeFromPath(const std::vector<Vec3>& path, int dia) {
     std::vector<double> legs;

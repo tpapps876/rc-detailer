@@ -4,7 +4,9 @@
 //    move first, both ways, up to `maxLinkShift`.
 //  * Bar vs bar (no link): step the bar of the lower-priority member over or under the other
 //    (along the common normal of the clashing segments). Priority: column > wall > beam > slab
-//    (the member that carries the other keeps its bars).
+//    (the member that carries the other keeps its bars). A straight bar is cranked locally
+//    (slopes 1 in `crankSlope`, flat 2 x the two diameters over the crossing; shape 99) when
+//    `crank` is on and the crank fits inside it; otherwise the whole bar moves.
 //  * Bar vs cast-in item: move the bar sideways clear of the item: a link along its member; any
 //    other bar first across its own mat (the horizontal normal to it), then the other normal,
 //    smallest move first, up to `maxCastInShift`.
@@ -25,6 +27,8 @@ struct ClashResolveOptions {
     double step = 5;            // move increment (mm)
     double maxLinkShift = 50;   // largest link nudge (mm)
     double maxCastInShift = 100;  // largest move clear of a cast-in (mm)
+    bool crank = true;            // local cranks for straight bars (standard.crankClashes)
+    double crankSlope = 6;
     double barTolerance = checks::kBarContactTolerance;   // as the checks (ClashRules)
     double castInClearance = checks::kCastInClearance;
     int maxPasses = 5;

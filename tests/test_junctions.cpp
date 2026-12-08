@@ -661,3 +661,27 @@ TEST_CASE("Walls: corner U-bars and opening U-bars need no clash fixes") {
     CHECK(!hasIssue(runDetailing(m), "SW", "Clash resolved"));
     CHECK(!hasIssue(runDetailing(withOpenings()), "W1", "Clash resolved"));
 }
+
+TEST_CASE("Clash resolver: cranks a straight bar locally over the other") {
+    // Beam H20 along x at (y 500, z 60); slab H12 along y at (x 500, z 70), 40..960: 10 c/c, needs 16.
+    const checks::Concrete c{{{{0, 0, 0}, {1000, 1000, 500}}}, {}};
+    std::vector<Bar> bars{straightBar("B", "B1", 20, {40, 500, 60}, {960, 500, 60}),
+                          straightBar("S", "S1", 12, {500, 40, 70}, {500, 960, 70})};
+    const auto notes = detailing::resolveClashes(bars, {}, c, {{"B1", 30}, {"S1", 25}}, {{"B1", 2}, {"S1", 1}});
+    CHECK(notes.size() == 1 && notes[0].message.find("cranked 10 mm over/under") != std::string::npos);
+    // Flat 2 x (12 + 20) = 64 over the crossing, slopes 6 x 10 = 60 each side.
+    const auto& p = bars[1].path;
+    CHECK(p.size() == 6);
+    CHECK(p[1].y == 408 && p[1].z == 70 && p[2].y == 468 && p[2].z == 80 && p[3].y == 532 && p[4].y == 592);
+    CHECK(p.front().z == 70 && p.back().z == 70);  // the rest of the bar stays in its mat
+    // Developed: 368 + 60.83 + 64 + 60.83 + 368 = 921.7 -> 920, shape 99.
+    CHECK(bars[1].shape.code == "99" && bars[1].shape.dims[0] == 920);
+    CHECK(checks::barClashes(bars).empty());
+
+    // Crank off: the whole bar steps instead.
+    std::vector<Bar> whole{bars[0], straightBar("S", "S1", 12, {500, 40, 70}, {500, 960, 70})};
+    detailing::ClashResolveOptions opt;
+    opt.crank = false;
+    detailing::resolveClashes(whole, {}, c, {{"B1", 30}, {"S1", 25}}, {{"B1", 2}, {"S1", 1}}, opt);
+    CHECK(whole[1].path.size() == 2 && whole[1].path[0].z == 80);
+}

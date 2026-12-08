@@ -106,6 +106,8 @@ struct DetailingStandard {
     bool wallCornerUBars = false;       // L corners: straight horizontals + a U-bar per level, not L-bars
     bool autoResolveClashes = true;     // nudge links / step bars clear of clashes (detailing/clash_resolver)
     double maxLinkShift = 50;           // largest automatic link nudge (mm)
+    bool crankClashes = true;           // step straight bars with a local crank, not a whole-bar move
+    double crankSlope = 6;              // crank run per unit offset (1 in 6)
     double maxCastInShift = 100;        // largest automatic move of a bar clear of a cast-in (mm)
 };
 

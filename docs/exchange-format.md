@@ -24,7 +24,7 @@ Revit add-in ──rcd.model/1──► rcd_capi.dll (rcd_run) ──rcd.result/
 | `junctions[]` | User overrides at beam/beam and wall/wall junctions: `members` [a, b], `primary` (the primary beam, or the through wall). Replaces the automatic choice (deeper beam; at an L corner the longer wall). Stored with the pour recipe. |
 | `openings[]` | Holes through walls/slabs: `id`, `element` (the wall or slab element), `box`, `externalId`. Bars stop at cover from the opening; trimmers replace the cut bars (half each side, opening + 2 lbd long). |
 | `clashRules` | Optional: `barTolerance` (mm overlap counted as touching, default 0.5), `castInClearance` (mm, default 0), `approved[]` {`key`, `note`}: findings accepted by the engineer, reported as INFO "Approved: ..."; approvals matching nothing are reported; `previousKeys[]`: the last run's `openFindingKeys`, written back by the host so findings are marked new / active / resolved. Kept with the pour recipe. |
-| `standard` | Optional company standard overrides (`lapRounding`, `lengthRounding`, `starterFootMin`, `openingDiagonals`, `wallOpeningUBars` (default true), `wallCornerUBars` (default false), `autoResolveClashes` (default true), `maxLinkShift` (mm, default 50), ...). Missing/null = defaults. |
+| `standard` | Optional company standard overrides (`lapRounding`, `lengthRounding`, `starterFootMin`, `openingDiagonals`, `wallOpeningUBars` (default true), `wallCornerUBars` (default false), `autoResolveClashes` (default true), `maxLinkShift` (mm, default 50), `crankClashes` (default true), `crankSlope` (default 6), ...). Missing/null = defaults. |
 
 ### Pour operations
 Every element starts as its own pour (pour id = element id). Then, in order:

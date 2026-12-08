@@ -123,6 +123,8 @@ DetailingRun runDetailing(const Model& model) {
         detailing::ClashResolveOptions opt;
         opt.maxLinkShift = model.standard.maxLinkShift;
         opt.maxCastInShift = model.standard.maxCastInShift;
+        opt.crank = model.standard.crankClashes;
+        opt.crankSlope = model.standard.crankSlope;
         opt.barTolerance = model.clashRules.barTolerance;
         opt.castInClearance = model.clashRules.castInClearance;
         auto fixes = detailing::resolveClashes(run.bars, run.castIns, concrete, covers, detailing::memberPriority(model), opt);

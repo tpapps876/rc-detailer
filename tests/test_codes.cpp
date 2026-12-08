@@ -37,7 +37,9 @@ TEST_CASE("BS 8666: shape lengths") {
     CHECK_NEAR(bs8666::totalLength(bs8666::lBar(1000, 300), 20), 1245, 1e-9);
     // 51: 2(A+B+C) - 2.5r - 5d, r = 16, C = max(10d, 70) = 80 for H8
     CHECK_NEAR(bs8666::totalLength(bs8666::closedLink(320, 320, 8), 8), 1360, 1e-9);
-    CHECK_THROWS(bs8666::totalLength({"99", {}}, 10));
+    // 99 (other, with a sketch): A is the developed length.
+    CHECK_NEAR(bs8666::totalLength(bs8666::otherShape(921.7), 12), 920, 1e-9);
+    CHECK_THROWS(bs8666::totalLength({"98", {}}, 10));
 }
 
 TEST_CASE("BS 8666: rounding") {
