@@ -1,0 +1,26 @@
+#pragma once
+// BS 8666 bar shapes and scheduling rules. Units: mm.
+#include "rcd/model.hpp"
+
+namespace rcd::bs8666 {
+
+// Minimum scheduling radius r for B500 bars (BS 8666 Table 2).
+double minRadius(int dia);
+
+// Minimum end projection after a bend (5d, or 10d for link hooks < 150 deg).
+double minHookLength(int dia);
+
+// Total bar length from shape code and dimensions. Throws on unknown codes.
+double totalLength(const BarShape& shape, int dia);
+
+// Round a dimension to the nearest 5 mm (BS 8666 scheduling).
+double roundDim(double mm);
+
+// Round a length up to the given increment.
+double roundUp(double mm, double increment);
+
+BarShape straight(double a);                       // 00
+BarShape lBar(double a, double b);                 // 11
+BarShape closedLink(double a, double b, int dia);  // 51
+
+}  // namespace rcd::bs8666

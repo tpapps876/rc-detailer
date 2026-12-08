@@ -1,0 +1,51 @@
+#include "rcd/codes/bs8666.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+namespace rcd::bs8666 {
+
+double minRadius(int dia) {
+    // BS 8666 Table 2: r = 2d for d <= 16, 3.5d above (values rounded as tabulated).
+    switch (dia) {
+        case 6: return 12;
+        case 8: return 16;
+        case 10: return 20;
+        case 12: return 24;
+        case 16: return 32;
+        case 20: return 70;
+        case 25: return 87;
+        case 32: return 112;
+        case 40: return 140;
+        case 50: return 175;
+        default: return dia <= 16 ? 2.0 * dia : 3.5 * dia;
+    }
+}
+
+double minHookLength(int dia) { return std::max(10.0 * dia, 70.0); }
+
+double totalLength(const BarShape& s, int dia) {
+    const double r = minRadius(dia);
+    const auto& d = s.dims;
+    if (s.code == "00") return d[0];
+    if (s.code == "11") return d[0] + d[1] - 0.5 * r - dia;
+    if (s.code == "51") return 2.0 * (d[0] + d[1] + d[2]) - 2.5 * r - 5.0 * dia;
+    throw std::invalid_argument("Unsupported BS 8666 shape code: " + s.code);
+}
+
+double roundDim(double mm) { return std::round(mm / 5.0) * 5.0; }
+
+double roundUp(double mm, double increment) {
+    return std::ceil(mm / increment - 1e-9) * increment;
+}
+
+BarShape straight(double a) { return {"00", {roundDim(a), 0, 0, 0, 0}}; }
+
+BarShape lBar(double a, double b) { return {"11", {roundDim(a), roundDim(b), 0, 0, 0}}; }
+
+BarShape closedLink(double a, double b, int dia) {
+    return {"51", {roundDim(a), roundDim(b), roundDim(minHookLength(dia)), 0, 0}};
+}
+
+}  // namespace rcd::bs8666
