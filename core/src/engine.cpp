@@ -8,6 +8,7 @@
 #include "rcd/checks/clash.hpp"
 #include "rcd/detailing/beam_detailer.hpp"
 #include "rcd/detailing/column_detailer.hpp"
+#include "rcd/detailing/junctions.hpp"
 #include "rcd/detailing/slab_detailer.hpp"
 #include "rcd/detailing/wall_detailer.hpp"
 #include "rcd/detailing/marking.hpp"
@@ -30,7 +31,8 @@ DetailingRun runDetailing(const Model& model) {
 
     // 1. Generate bars per member (rules only; no hosting yet).
     for (const auto& [col, design] : model.columns) {
-        auto detail = detailing::detailColumn(col, design, run.pours, model.standard);
+        const auto head = detailing::slabTopMatAt(col.x, col.y, col.zTop, model.slabs, model.elements);
+        auto detail = detailing::detailColumn(col, design, run.pours, model.standard, head);
         run.members[col.id] = {detail.lapLength, detail.spliceLevels};
         std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
         run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
@@ -47,7 +49,12 @@ DetailingRun runDetailing(const Model& model) {
         run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
     }
     for (const auto& beam : model.beams) {
-        auto detail = detailing::detailBeam(beam, model.elements, run.pours, model.standard);
+        std::optional<detailing::SlabTopMat> slabOver;
+        for (const auto& e : model.elements)
+            if (e.id == beam.elementId)
+                slabOver = detailing::slabTopMatAt((e.box.min.x + e.box.max.x) / 2, (e.box.min.y + e.box.max.y) / 2,
+                                                   e.box.max.z, model.slabs, model.elements);
+        auto detail = detailing::detailBeam(beam, model.elements, run.pours, model.standard, slabOver);
         run.members[beam.id] = {detail.lapBottom, {}};
         std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
         run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());

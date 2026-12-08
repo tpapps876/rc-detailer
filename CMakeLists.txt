@@ -31,6 +31,7 @@ add_library(rcd_core
   core/src/hosting/pour_builder.cpp
   core/src/hosting/pour_hosting.cpp
   core/src/detailing/bar_runs.cpp
+  core/src/detailing/junctions.cpp
   core/src/detailing/beam_detailer.cpp
   core/src/detailing/column_detailer.cpp
   core/src/detailing/slab_detailer.cpp
@@ -100,6 +101,7 @@ if(BUILD_TESTING)
     tests/test_castin_views.cpp
     tests/test_beam.cpp
     tests/test_slab_wall.cpp
+    tests/test_junctions.cpp
     tests/test_presentation.cpp
   )
   target_include_directories(rcd_tests PRIVATE tests)

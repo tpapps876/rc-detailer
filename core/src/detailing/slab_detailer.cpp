@@ -7,6 +7,7 @@
 #include "rcd/codes/bs8666.hpp"
 #include "rcd/codes/ec2.hpp"
 #include "rcd/detailing/bar_runs.hpp"
+#include "rcd/detailing/junctions.hpp"
 
 namespace rcd::detailing {
 
@@ -27,6 +28,21 @@ struct Layer {
     double z;
     bool principal;
 };
+
+// U-bar size at a free edge: the larger of the two mats running perpendicular to it.
+// Edges with normal X meet the X-direction mats (B1/T1); normal Y meet B2/T2.
+struct EdgeU {
+    int dia = 0;
+    double spacing = 0;  // 0: no perpendicular mat, no U-bars
+};
+
+EdgeU edgeUFor(const SlabDesign& d, Axis normal) {
+    const BarMat& bot = normal == Axis::X ? d.b1 : d.b2;
+    const BarMat& top = normal == Axis::X ? d.t1 : d.t2;
+    if (bot.spacing <= 0 && top.spacing <= 0) return {};
+    const int dia = std::max(bot.spacing > 0 ? bot.dia : 0, top.spacing > 0 ? top.dia : 0);
+    return {dia, bot.spacing > 0 ? bot.spacing : top.spacing};
+}
 
 double areaPerMetre(const BarMat& m) { return std::numbers::pi * m.dia * m.dia / 4.0 * 1000.0 / m.spacing; }
 
@@ -54,6 +70,22 @@ SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>&
                             {"T2", d.t2, false, zT2, false}};
     const double side = d.coverBottom;
 
+    // Free edges get U-bars; bars parallel to such an edge move in by the U-bar size so
+    // they sit inside the U (EC2 9.3.1.4, Fig. 9.8).
+    const std::vector<FreeEdge> free = d.freeEdgeUBars ? freeEdges(*el, elements) : std::vector<FreeEdge>{};
+    auto insetAt = [&](Axis normal, bool atMax) {
+        for (const auto& e : free)
+            if (e.normal == normal && e.atMax == atMax) return static_cast<double>(edgeUFor(d, normal).dia);
+        return 0.0;
+    };
+    // Range of bar centres across a layer (v = y for X-direction bars, x for Y-direction).
+    auto vRange = [&](bool alongX, int dia) {
+        const Axis n = alongX ? Axis::Y : Axis::X;
+        const double lo = (alongX ? box.min.y : box.min.x) + side + dia / 2.0 + insetAt(n, false);
+        const double hi = (alongX ? box.max.y : box.max.x) - side - dia / 2.0 - insetAt(n, true);
+        return std::pair{lo, hi};
+    };
+
     for (const auto& L : layers) {
         if (L.mat.spacing <= 0) continue;
         const double sMax = ec2::slabMaxSpacing(h, L.principal);
@@ -65,8 +97,7 @@ SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>&
             ec2::lapLength({L.mat.dia, d.fck, d.fyk, ec2::goodBond(L.z - box.min.z, h), 100.0}), st.lapRounding);
 
         const double u0 = (L.alongX ? box.min.x : box.min.y) + side, u1 = (L.alongX ? box.max.x : box.max.y) - side;
-        const double v0 = (L.alongX ? box.min.y : box.min.x) + side + L.mat.dia / 2.0;
-        const double v1 = (L.alongX ? box.max.y : box.max.x) - side - L.mat.dia / 2.0;
+        const auto [v0, v1] = vRange(L.alongX, L.mat.dia);
         auto at = [&](double u, double v) { return L.alongX ? Vec3{u, v, L.z} : Vec3{v, u, L.z}; };
         const Vec3 dir = L.alongX ? Vec3{1, 0, 0} : Vec3{0, 1, 0};
 
@@ -84,6 +115,37 @@ SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>&
                 out.bars.push_back(std::move(bar));
             }
         }
+    }
+
+    // Free-edge U-bars (EC2 9.3.1.4, Fig. 9.8): legs 2h, one between each pair of
+    // perpendicular bars, legs at the levels of the perpendicular mats.
+    for (const auto& e : free) {
+        const EdgeU u = edgeUFor(d, e.normal);
+        if (u.spacing <= 0) continue;
+        const bool nx = e.normal == Axis::X;
+        const double zLo = nx ? zB1 : zB2, zHi = nx ? zT1 : zT2;
+        const double leg = bs8666::roundUp(2.0 * h, st.lengthRounding);
+        const double in = e.atMax ? -1.0 : 1.0;
+        const double back = e.at + in * (side + u.dia / 2.0), tip = e.at + in * (side + leg);
+        // Perpendicular bars run along the normal, so their positions vary along the edge.
+        const auto [t0, t1] = vRange(nx, u.dia);
+        const auto ts = positionsAtSpacing(t0, t1, u.spacing);
+        auto at = [&](double n, double t, double z) { return nx ? Vec3{n, t, z} : Vec3{t, n, z}; };
+        const std::string edgeName = std::string(nx ? "X" : "Y") + (e.atMax ? "max" : "min");
+        for (size_t i = 0; i + 1 < ts.size(); ++i) {
+            const double t = (ts[i] + ts[i + 1]) / 2.0;
+            Bar bar;
+            bar.id = slab.id + "-U-" + edgeName + "-" + std::to_string(i + 1);
+            bar.memberId = slab.id;
+            bar.role = BarRole::Main;
+            bar.dia = u.dia;
+            bar.path = {at(tip, t, zLo), at(back, t, zLo), at(back, t, zHi), at(tip, t, zHi)};
+            bar.shape = bs8666::uBar(leg, zHi - zLo + u.dia, leg);
+            out.bars.push_back(std::move(bar));
+        }
+        out.issues.push_back({Severity::Info, slab.id,
+                              "Free edge " + edgeName + ": H" + std::to_string(u.dia) + " U-bars, legs " +
+                                  std::to_string(static_cast<int>(leg)) + " (EC2 9.3.1.4)"});
     }
 
     // EC2 9.3.1.1(1): minimum tension steel per metre in the principal bottom layer.

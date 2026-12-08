@@ -83,6 +83,7 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("t2")] public BarMatDto T2 { get; set; } = new() { Dia = 12, Spacing = 200 };
         [JsonPropertyName("coverBottom")] public double CoverBottom { get; set; } = 25;
         [JsonPropertyName("coverTop")] public double CoverTop { get; set; } = 25;
+        [JsonPropertyName("freeEdgeUBars")] public bool FreeEdgeUBars { get; set; } = true;
         [JsonPropertyName("fck")] public int Fck { get; set; } = 32;
         [JsonPropertyName("fyk")] public int Fyk { get; set; } = 500;
     }

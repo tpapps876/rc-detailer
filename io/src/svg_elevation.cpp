@@ -79,7 +79,7 @@ void writeColumnElevationSvg(std::ostream& os, const DetailingRun& run, const Co
             continue;
         }
         if (std::abs(b->path.back().y - frontY) > 1) continue;  // front row only
-        const double inward = b->path.back().x < col.x ? 1.0 : -1.0;
+        const double inward = b->path[longestVerticalSegment(b->path)].x < col.x ? 1.0 : -1.0;
         painted.push_back({b, c, 1.0, (liftIndex(b) % 2 == 1 ? 1.3 * b->dia : 0.0) * inward});
     }
     detail::paintBars(

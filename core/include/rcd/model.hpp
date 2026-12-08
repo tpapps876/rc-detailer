@@ -191,6 +191,7 @@ struct SlabDesign {
     BarMat b1{12, 200}, b2{12, 200};
     BarMat t1{12, 200}, t2{12, 200};
     double coverBottom = 25, coverTop = 25;
+    bool freeEdgeUBars = true;  // U-bars along unsupported edges (EC2 9.3.1.4)
     int fck = 32;
     int fyk = 500;
 };

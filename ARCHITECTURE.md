@@ -35,6 +35,7 @@ core/                    rcd_core: the engine (no I/O)
     detailing/bar_runs.hpp         split a straight run of bars at joints by pour sequence (beams, slabs, walls)
     detailing/vertical_runs.hpp    splice levels and starter pour for vertical bars (columns, walls)
     checks/bar_checks.hpp          checks on every bar (stock length)
+    detailing/junctions.hpp    where members meet: slab top mat over beams/columns, slab free edges
     detailing/marking.hpp      bar marks, shared across detail groups
 io/                      rcd_io: outputs (BBS CSV, pour cards, column elevation, pour views with faded context)
   presentation.hpp       detailing styles (AllBars, SingleLine, Typical) and style resolution
@@ -115,7 +116,11 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 
 ### Junction hierarchy (so far)
 - Column > beam: column bars and links run through the beam-column node; beam links stop at column faces; beam longitudinal bars run through.
-- Not yet: bar-to-bar layering at nodes (slab T1/T2 over beam top bars, secondary under primary beams), free-edge U-bars, corner bars, openings.
+- Slab > beam top bars: where a designed slab is flush with a beam top, the slab top mat passes over and the beam top bars and links drop below it (top cover = slab cover + T1 + T2).
+- Column head into slab: under a flush designed slab, the top lift stops below the slab top mat and bobs inwards (shape 11). Leg from EC2 8.4.4 (alpha1 = 0.7 x lb,rqd at fyd, less the embedment), at least r + 6 dia.
+- Slab free edges (EC2 9.3.1.4): an edge with no element touching it over half its length gets U-bars, legs 2h, between the perpendicular bars; edge-parallel bars move inside the U. Switch off per slab with `freeEdgeUBars`.
+- `detailing/junctions` answers the geometric questions; the engine passes the answers to each detailer, so detailers never look at other members.
+- Not yet: secondary under primary beams, wall heads into slabs, corner bars, openings.
 
 ### Laps follow pours, not elements
 - Column splice levels = the column base + the top of every Foundation/Horizontal pour the column passes through, where that pour actually casts the concrete at the column (a ground slab poured later round the column is not a splice).
@@ -129,7 +134,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 
 ## Planned modules (not built yet)
 - C++ IFC import (IfcOpenShell + Open CASCADE) replacing the Python importer once real solids are needed.
-- Junction objects and rules (slab/beam layering, corner and U-bars, openings).
+- More junction rules: secondary/primary beam layering, wall heads, corner bars, openings, user junction overrides.
 - Sheets: a sheet/view model so styles can be set per sheet and view from the UI; Revit: map styles to rebar presentation modes and view-level visibility.
 - More styles (e.g. schematic "bar range" only, section-only views).
 - `zones/` user detailing zones with rule priority.
@@ -137,7 +142,8 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Revit: pour editor UI, Parts-based hosting, update-in-place.
 
 ## Known prototype limitations
-- Top bars stop straight under the roof slab top cover (no cranks/bobs into the slab yet).
+- Column top bars only bob into a slab that has a slab design (the mat depth needs its bar sizes); otherwise they stop straight at cover.
+- Free-edge detection uses bounding boxes, so a slab continuing beyond the modelled area reads as a free edge: switch U-bars off for that slab.
 - Laps are modelled coaxially (no cranking or side-by-side offset).
 - Extra ties for middle bars > 150 mm from a restrained bar are flagged, not generated.
 - Revit export uses bounding boxes, so sloped or non-rectangular elements are approximated.

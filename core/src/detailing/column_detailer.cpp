@@ -101,8 +101,15 @@ std::vector<double> spliceLevels(const Column& col, const std::vector<Pour>& pou
     return spliceLevelsAt(col.x, col.y, col.zBase, col.zTop, pours);
 }
 
+double headBobLeg(int dia, int fck, int fyk, double embed, bool goodBond) {
+    constexpr double kAlpha1Bend = 0.7;  // EC2 Table 8.2, bent bar with cd > 3 dia
+    const double lbEq = kAlpha1Bend * ec2::lbRqd(dia, fck, fyk / ec2::kGammaS, goodBond);
+    const double minLeg = bs8666::minRadius(dia) + dia + 5.0 * dia;
+    return std::max(lbEq - embed, minLeg);
+}
+
 ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::vector<Pour>& pours,
-                          const DetailingStandard& st) {
+                          const DetailingStandard& st, const std::optional<SlabTopMat>& head) {
     ColumnDetail out;
     const double lap =
         bs8666::roundUp(ec2::lapLength({d.barDia, d.fck, d.fyk, /*goodBond=*/true, 100.0}), st.lapRounding);
@@ -143,11 +150,23 @@ ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::v
     }
 
     // 2. One lift of main bars per splice level; each laps onto the bars below.
+    //    Under a flush slab the top lift stops below the slab's top mat and bobs inwards.
+    const bool bobbed = head && std::abs(head->topZ - col.zTop) < 1.0;
+    const double zHead = bobbed ? head->topZ - head->depth - d.barDia / 2.0 : col.zTop - d.cover;
+    double bobLeg = 0;
+    if (bobbed) {
+        const double embed = zHead - head->soffitZ;
+        const bool good = ec2::goodBond(zHead - head->soffitZ, head->topZ - head->soffitZ);
+        bobLeg = bs8666::roundUp(headBobLeg(d.barDia, d.fck, d.fyk, embed, good), st.lapRounding);
+        out.issues.push_back({Severity::Info, col.id,
+                              "Top bars bobbed " + std::to_string(static_cast<int>(bobLeg)) + " into " +
+                                  head->slabId + " under its top mat (EC2 8.4.4)"});
+    }
     const auto& lv = out.spliceLevels;
     for (size_t i = 0; i < lv.size(); ++i) {
         const bool last = i + 1 == lv.size();
         const double z0 = lv[i];
-        const double z1 = last ? col.zTop - d.cover : lv[i + 1] + lap;
+        const double z1 = last ? zHead : lv[i + 1] + lap;
         int k = 0;
         for (const auto& p : positions) {
             Bar bar;
@@ -157,6 +176,11 @@ ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::v
             bar.dia = d.barDia;
             bar.path = {{p.x, p.y, z0}, {p.x, p.y, z1}};
             bar.shape = bs8666::straight(z1 - z0);
+            if (last && bobbed) {
+                const double in = p.x >= col.x ? -1.0 : 1.0;  // bob points into the column
+                bar.path.push_back({p.x + in * (bobLeg - d.barDia / 2.0), p.y, z1});
+                bar.shape = bs8666::lBar(z1 + d.barDia / 2.0 - z0, bobLeg);
+            }
             addBar(std::move(bar));
         }
     }
@@ -200,8 +224,9 @@ std::vector<Issue> checkLaps(const std::vector<Bar>& bars, double lapLength) {
     std::map<std::pair<long, long>, std::vector<Run>> stacks;
     for (const auto& b : bars) {
         if (b.role == BarRole::Link || b.path.size() < 2) continue;
-        const auto& top = b.path.back();
-        const auto& bot = b.path[b.path.size() - 2];
+        const std::size_t i = longestVerticalSegment(b.path);  // skips feet and bobs
+        const auto& bot = b.path[i];
+        const auto& top = b.path[i + 1];
         stacks[{std::lround(top.x), std::lround(top.y)}].push_back(
             {std::min(bot.z, top.z), std::max(bot.z, top.z), &b});
     }

@@ -91,7 +91,8 @@ bool insideColumn(const Frame& f, double u, const std::vector<ConcreteElement>& 
 }  // namespace
 
 BeamDetail detailBeam(const BeamInput& beam, const std::vector<ConcreteElement>& elements,
-                      const std::vector<Pour>& pours, const DetailingStandard& st) {
+                      const std::vector<Pour>& pours, const DetailingStandard& st,
+                      const std::optional<SlabTopMat>& slabOver) {
     BeamDetail out;
     const auto el = std::find_if(elements.begin(), elements.end(),
                                  [&](const ConcreteElement& e) { return e.id == beam.elementId; });
@@ -103,7 +104,10 @@ BeamDetail detailBeam(const BeamInput& beam, const std::vector<ConcreteElement>&
     const auto& d = beam.design;
     const double h = f.depth();
     const double zBot = f.z0 + d.cover + d.linkDia + d.bottom.dia / 2.0;
-    const double zTop = f.z1 - d.cover - d.linkDia - d.top.dia / 2.0;
+    // Cover from the beam top to its links: the slab top mat, if one passes over, sits above them.
+    const double topCover = slabOver ? std::max(d.cover, slabOver->depth) : d.cover;
+    out.topCover = topCover;
+    const double zTop = f.z1 - topCover - d.linkDia - d.top.dia / 2.0;
     const double gap = (d.top.dia + d.bottom.dia) / 2.0;  // bobs stop at the other layer
 
     auto lapFor = [&](int dia, double z) {
@@ -132,6 +136,7 @@ BeamDetail detailBeam(const BeamInput& beam, const std::vector<ConcreteElement>&
         out.issues.push_back({Severity::Warning, beam.id, "Bottom bars below As,min (EC2 9.2.1.1)"});
 
     const double li = d.cover + d.linkDia / 2.0;
+    const double liTop = topCover + d.linkDia / 2.0;
     int k = 0;
     for (double u = f.u0 + st.firstLinkOffset; u <= f.u1 - st.firstLinkOffset; u += out.linkSpacing) {
         if (insideColumn(f, u, elements)) continue;
@@ -140,11 +145,16 @@ BeamDetail detailBeam(const BeamInput& beam, const std::vector<ConcreteElement>&
         link.memberId = beam.id;
         link.role = BarRole::Link;
         link.dia = d.linkDia;
-        link.path = {f.at(u, f.v0 + li, f.z0 + li), f.at(u, f.v1 - li, f.z0 + li), f.at(u, f.v1 - li, f.z1 - li),
-                     f.at(u, f.v0 + li, f.z1 - li), f.at(u, f.v0 + li, f.z0 + li)};
-        link.shape = bs8666::closedLink(f.width() - 2 * d.cover, h - 2 * d.cover, d.linkDia);
+        link.path = {f.at(u, f.v0 + li, f.z0 + li), f.at(u, f.v1 - li, f.z0 + li), f.at(u, f.v1 - li, f.z1 - liTop),
+                     f.at(u, f.v0 + li, f.z1 - liTop), f.at(u, f.v0 + li, f.z0 + li)};
+        link.shape = bs8666::closedLink(f.width() - 2 * d.cover, h - d.cover - topCover, d.linkDia);
         out.bars.push_back(std::move(link));
     }
+
+    if (slabOver && topCover > d.cover)
+        out.issues.push_back({Severity::Info, beam.id,
+                              "Top bars and links dropped below the " + slabOver->slabId + " top mat (top cover " +
+                                  std::to_string(static_cast<int>(topCover)) + ")"});
 
     std::ostringstream info;
     info << "Laps: bottom " << out.lapBottom << " mm, top " << out.lapTop << " mm ("

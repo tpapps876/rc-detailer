@@ -3,6 +3,7 @@
 // and the POURS around it. It never assigns hosts; hosting is a separate step.
 #include <vector>
 
+#include "rcd/detailing/junctions.hpp"
 #include "rcd/model.hpp"
 
 namespace rcd::detailing {
@@ -19,8 +20,17 @@ struct ColumnDetail {
 // not from the column element, so editing pours moves the laps.
 std::vector<double> spliceLevels(const Column& col, const std::vector<Pour>& pours);
 
+// `head`: a slab flush with the column top. The top lift then stops under the slab's
+// top mat and is bobbed inwards to give the anchorage (see headBobLeg).
 ColumnDetail detailColumn(const Column& col, const ColumnDesign& design,
-                          const std::vector<Pour>& pours, const DetailingStandard& std);
+                          const std::vector<Pour>& pours, const DetailingStandard& std,
+                          const std::optional<SlabTopMat>& head = std::nullopt);
+
+// Horizontal leg (BS 8666 dim B, before rounding) of a bar bobbed at the top of a column into a slab.
+// EC2 8.4.4(2) / Table 8.2: a bend gives lb,eq = alpha1 * lb,rqd with alpha1 = 0.7 (cd > 3 dia),
+// lb,rqd at fyd (EC2 8.4.3). The leg makes up what the vertical embedment `embed` (from the
+// slab soffit) does not provide, and is at least bend radius + dia + 5 dia (EC2 8.4.1, Fig. 8.1).
+double headBobLeg(int dia, int fck, int fyk, double embed, bool goodBond);
 
 // Checks every lap in the column's vertical bars is at least lapLength long.
 std::vector<Issue> checkLaps(const std::vector<Bar>& bars, double lapLength);

@@ -168,6 +168,7 @@ json slabToJson(const SlabInput& s) {
     return {{"id", s.id}, {"elementId", s.elementId},
             {"design", {{"b1", matToJson(d.b1)}, {"b2", matToJson(d.b2)}, {"t1", matToJson(d.t1)},
                         {"t2", matToJson(d.t2)}, {"coverBottom", d.coverBottom}, {"coverTop", d.coverTop},
+                        {"freeEdgeUBars", d.freeEdgeUBars},
                         {"fck", d.fck}, {"fyk", d.fyk}}}};
 }
 
@@ -183,6 +184,7 @@ SlabInput slabFromJson(const json& j) {
     sd.t2 = matFrom(optional(d, "t2", nullptr), sd.t2);
     sd.coverBottom = d.value("coverBottom", sd.coverBottom);
     sd.coverTop = d.value("coverTop", sd.coverTop);
+    sd.freeEdgeUBars = d.value("freeEdgeUBars", sd.freeEdgeUBars);
     sd.fck = d.value("fck", sd.fck);
     sd.fyk = d.value("fyk", sd.fyk);
     return s;

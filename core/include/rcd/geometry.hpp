@@ -1,6 +1,7 @@
 #pragma once
 // Minimal geometry for the prototype. A Solid is a union of axis-aligned boxes;
 // the Phase 0 spike swaps this for Open CASCADE solids behind the same queries.
+#include <cstddef>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -16,6 +17,8 @@ inline Vec3 operator-(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}
 inline Vec3 operator*(Vec3 a, double s) { return {a.x * s, a.y * s, a.z * s}; }
 double length(Vec3 v);
 double polylineLength(const std::vector<Vec3>& path);
+// Index i of the segment (path[i], path[i+1]) with the largest rise; 0 for paths under 2 points.
+std::size_t longestVerticalSegment(const std::vector<Vec3>& path);
 
 struct Box3 {
     Vec3 min, max;

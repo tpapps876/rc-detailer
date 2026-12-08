@@ -13,6 +13,19 @@ double polylineLength(const std::vector<Vec3>& path) {
     return sum;
 }
 
+std::size_t longestVerticalSegment(const std::vector<Vec3>& path) {
+    std::size_t best = 0;
+    double rise = -1;
+    for (std::size_t i = 0; i + 1 < path.size(); ++i) {
+        const double r = std::abs(path[i + 1].z - path[i].z);
+        if (r > rise) {
+            rise = r;
+            best = i;
+        }
+    }
+    return best;
+}
+
 bool Box3::containsPlanPoint(double x, double y) const {
     return x >= min.x && x <= max.x && y >= min.y && y <= max.y;
 }
