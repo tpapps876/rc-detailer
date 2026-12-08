@@ -2,6 +2,9 @@
 #include <cmath>
 
 #include "rcd/checks/cover.hpp"
+#include "rcd/codes/bs8666.hpp"
+#include "rcd/engine.hpp"
+#include "rcd/examples/two_storey_column.hpp"
 #include "rcd/exchange/json_io.hpp"
 #include "rcd/geometry.hpp"
 #include "rcd/hosting/export_host.hpp"
@@ -105,4 +108,96 @@ TEST_CASE("Pieces: raking pour joint gives a tilted element cut and round-trips 
     CHECK_NEAR(back.elements[1].shape.pieces()[0].volume(), 5e8, 1e-3);
     const auto* split = std::get_if<SplitOp>(&back.pourRecipe[0]);
     CHECK(split && split->plane.tilted && std::abs(split->plane.tilted->offset - 3000 * std::sqrt(0.5)) < 1e-9);
+}
+
+TEST_CASE("Round column: bars on a circle, shape 75 hoops, cover and clashes clean") {
+    Model m = examples::twoStoreyColumn();
+    for (auto& e : m.elements)
+        if (e.id == "C1") {
+            e.box = {{-250, -250, 0}, {250, 250, 6250}};
+            e.shape = Solid({roundPiece(0, 0, 250, 0, 6250)});
+        }
+    auto& c = m.columns[0];
+    c.column.diameter = 500;
+    c.column.b = c.column.h = 500;
+    c.design.barCount = 8;
+    const auto run = runDetailing(m);
+
+    int mains = 0, hoops = 0;
+    for (const auto& b : run.bars) {
+        if (b.memberId != "C1") continue;
+        if (b.role == BarRole::Link) {
+            ++hoops;
+            // A = 500 - 2 x 40 = 420; lap l0 for H8, C32, good bond, 100% lapped:
+            // fbd = 2.25 x 0.21 x 32^(2/3) / 1.5 = 3.175; lb,rqd = 8/4 x 434.8 / 3.175 = 273.9;
+            // l0 = 1.5 x 273.9 = 410.8 -> 425 (25 mm rounding). L = pi (420 - 8) + 425 = 1719.3.
+            CHECK(b.shape.code == "75");
+            CHECK_NEAR(b.shape.dims[0], 420, 1e-9);
+            CHECK_NEAR(b.shape.dims[1], 425, 1e-9);
+            CHECK_NEAR(bs8666::totalLength(b.shape, b.dia), 3.14159265358979 * 412 + 425, 0.01);
+            // Centreline on 250 - 40 - 4 = 206.
+            CHECK_NEAR(std::hypot(b.path[0].x, b.path[0].y), 206, 1e-9);
+        } else if (b.role == BarRole::Main) {
+            ++mains;
+            // 250 - 40 - 8 - 10 = 192 from the centre.
+            CHECK_NEAR(std::hypot(b.path[0].x, b.path[0].y), 192, 1e-9);
+        }
+    }
+    CHECK(mains == 8 * 2);  // two lifts
+    CHECK(hoops > 20);
+    for (const auto& i : run.issues) {
+        CHECK(i.severity != Severity::Error);
+        if (!i.key.empty()) CHECK(i.key.rfind("cover:C1", 0) != 0 && i.key.rfind("outside:", 0) != 0);
+    }
+}
+
+TEST_CASE("Sloped slab: mats follow the soffit and top with cover square to the faces") {
+    // 6000 x 4000 ramp rising 1 in 10 along X from z 3000, 250 thick square to the soffit
+    // (251.25 measured vertically: 250 x sqrt(1.01)).
+    const double sec = std::sqrt(1.01);
+    const Plane soffit = Plane::through({0, 0, 3000}, {0.1, 0, -1});
+    const Plane top = Plane::through({0, 0, 3000 + 250 * sec}, {-0.1, 0, 1});
+    ConcreteElement el{"S1", ElementKind::Slab, {{0, 0, 3000}, {6000, 4000, 3600 + 250 * sec}}, ""};
+    el.shape = Solid({*Piece::clipped(el.box, {soffit, top})});
+    Model m;
+    m.elements = {el};
+    SlabInput s;
+    s.id = "S1";
+    s.elementId = "S1";
+    s.design.freeEdgeUBars = false;
+    m.slabs = {s};
+    const auto run = runDetailing(m);
+
+    const Bar* b1 = nullptr;
+    const Bar* t1 = nullptr;
+    for (const auto& b : run.bars) {
+        if (!b1 && b.id.find("-B1-") != std::string::npos) b1 = &b;
+        if (!t1 && b.id.find("-T1-") != std::string::npos) t1 = &b;
+    }
+    CHECK(b1 && t1);
+    if (b1 && t1) {
+        // B1 starts at x = 25 (end cover): soffit 3002.5 + (25 + 6) x sec = 3033.655.
+        CHECK_NEAR(b1->path[0].x, 25, 1e-9);
+        CHECK_NEAR(b1->path[0].z, 3002.5 + 31 * sec, 1e-6);
+        // Rises 1 in 10: over 5950 in plan it climbs 595; 3D length 5950 x sqrt(1.01) = 5979.67.
+        CHECK_NEAR(b1->path[1].z - b1->path[0].z, 595, 1e-6);
+        CHECK_NEAR(polylineLength(b1->path), 5950 * sec, 1e-6);
+        // T1: top at x 25 = 3002.5 + 251.25, less 31 x sec.
+        CHECK_NEAR(t1->path[0].z, 3002.5 + 250 * sec - 31 * sec, 1e-6);
+    }
+    for (const auto& i : run.issues) {
+        CHECK(i.severity != Severity::Error);
+        CHECK(i.key.rfind("cover:", 0) != 0);
+    }
+
+    // With free-edge U-bars (every edge is free here): still no errors, cover or clash findings.
+    m.slabs[0].design.freeEdgeUBars = true;
+    const auto withU = runDetailing(m);
+    int uBars = 0;
+    for (const auto& b : withU.bars) uBars += b.id.find("-U-") != std::string::npos;
+    CHECK(uBars > 0);
+    for (const auto& i : withU.issues) {
+        CHECK(i.severity != Severity::Error);
+        CHECK(i.key.empty());
+    }
 }

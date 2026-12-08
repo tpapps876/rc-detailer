@@ -145,10 +145,13 @@ PourOp opFromJson(const json& j) {
 json columnToJson(const ColumnInput& c) {
     const auto& col = c.column;
     const auto& d = c.design;
-    return {{"id", col.id}, {"elementId", col.elementId}, {"x", col.x}, {"y", col.y}, {"b", col.b},
-            {"h", col.h}, {"zBase", col.zBase}, {"zTop", col.zTop},
-            {"design", {{"barDia", d.barDia}, {"barsAlongB", d.barsAlongB}, {"barsAlongH", d.barsAlongH},
-                        {"linkDia", d.linkDia}, {"cover", d.cover}, {"fck", d.fck}, {"fyk", d.fyk}}}};
+    json j{{"id", col.id}, {"elementId", col.elementId}, {"x", col.x}, {"y", col.y}, {"b", col.b},
+           {"h", col.h}, {"zBase", col.zBase}, {"zTop", col.zTop},
+           {"design", {{"barDia", d.barDia}, {"barsAlongB", d.barsAlongB}, {"barsAlongH", d.barsAlongH},
+                       {"barCount", d.barCount}, {"linkDia", d.linkDia}, {"cover", d.cover}, {"fck", d.fck},
+                       {"fyk", d.fyk}}}};
+    if (col.round()) j["diameter"] = col.diameter;
+    return j;
 }
 
 ColumnInput columnFromJson(const json& j) {
@@ -162,11 +165,14 @@ ColumnInput columnFromJson(const json& j) {
     col.h = j.at("h");
     col.zBase = j.at("zBase");
     col.zTop = j.at("zTop");
+    col.diameter = j.value("diameter", 0.0);
+    if (col.round()) col.b = col.h = col.diameter;
     const json d = optional(j, "design", json::object());
     auto& cd = c.design;
     cd.barDia = d.value("barDia", cd.barDia);
     cd.barsAlongB = d.value("barsAlongB", cd.barsAlongB);
     cd.barsAlongH = d.value("barsAlongH", cd.barsAlongH);
+    cd.barCount = d.value("barCount", cd.barCount);
     cd.linkDia = d.value("linkDia", cd.linkDia);
     cd.cover = d.value("cover", cd.cover);
     cd.fck = d.value("fck", cd.fck);

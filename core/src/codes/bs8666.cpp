@@ -33,6 +33,8 @@ double totalLength(const BarShape& s, int dia) {
     if (s.code == "21") return d[0] + d[1] + d[2] - r - 2.0 * dia;
     if (s.code == "51") return 2.0 * (d[0] + d[1] + d[2]) - 2.5 * r - 5.0 * dia;
     if (s.code == "99") return d[0];
+    // Shape 75 (circle with lap): L = pi (A - d) + B, A = outside diameter, B = lap.
+    if (s.code == "75") return 3.14159265358979323846 * (d[0] - dia) + d[1];
     throw std::invalid_argument("Unsupported BS 8666 shape code: " + s.code);
 }
 
@@ -51,6 +53,8 @@ BarShape uBar(double a, double b, double c) { return {"21", {roundDim(a), roundD
 BarShape closedLink(double a, double b, int dia) {
     return {"51", {roundDim(a), roundDim(b), roundDim(minHookLength(dia)), 0, 0}};
 }
+
+BarShape circularLink(double outsideDia, double lap) { return {"75", {roundDim(outsideDia), roundDim(lap), 0, 0, 0}}; }
 
 BarShape otherShape(double developedLength) { return {"99", {roundDim(developedLength), 0, 0, 0, 0}}; }
 

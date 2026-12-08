@@ -26,15 +26,30 @@ struct PlanPoint {
     double x, y;
 };
 
-// Outward plan normal of the face a bar sits on (x wins at corners).
+// Outward plan normal of the face a bar sits on (x wins at corners); radial on a round column.
 PlanPoint faceNormal(const Column& col, PlanPoint p) {
+    if (col.round()) {
+        const double dx = p.x - col.x, dy = p.y - col.y, r = std::hypot(dx, dy);
+        return r > 0 ? PlanPoint{dx / r, dy / r} : PlanPoint{1, 0};
+    }
     const double dx = (p.x - col.x) / (col.b / 2), dy = (p.y - col.y) / (col.h / 2);
     if (std::abs(dx) >= std::abs(dy)) return {dx >= 0 ? 1.0 : -1.0, 0};
     return {0, dy >= 0 ? 1.0 : -1.0};
 }
 
+constexpr double kPi = 3.14159265358979323846;
+
 std::vector<PlanPoint> barPositions(const Column& col, const ColumnDesign& d) {
     const double inset = d.cover + d.linkDia + d.barDia / 2.0;
+    if (col.round()) {
+        // Equally spaced inside the hoop, the first on +x.
+        const double r = col.diameter / 2 - inset;
+        const int n = std::max(d.barCount, ec2::kCircularColumnMinBars);
+        std::vector<PlanPoint> pts;
+        for (int i = 0; i < n; ++i)
+            pts.push_back({col.x + r * std::cos(2 * kPi * i / n), col.y + r * std::sin(2 * kPi * i / n)});
+        return pts;
+    }
     const double x0 = col.x - col.b / 2 + inset, x1 = col.x + col.b / 2 - inset;
     const double y0 = col.y - col.h / 2 + inset, y1 = col.y + col.h / 2 - inset;
     const int nb = std::max(d.barsAlongB, 2), nh = std::max(d.barsAlongH, 2);
@@ -54,6 +69,14 @@ std::vector<PlanPoint> barPositions(const Column& col, const ColumnDesign& d) {
 
 // EC2 9.5.3(6): bars further than 150 mm from a restrained (corner) bar need ties.
 void checkRestraint(const Column& col, const ColumnDesign& d, std::vector<Issue>& issues) {
+    if (col.round()) {
+        // The hoop restrains every bar; EC2 9.5.2(4) sets the minimum number.
+        if (d.barCount < ec2::kCircularColumnMinBars)
+            issues.push_back({Severity::Warning, col.id,
+                              std::to_string(d.barCount) + " bars in a circular column; EC2 9.5.2(4) needs at least " +
+                                  std::to_string(ec2::kCircularColumnMinBars) + " (4 placed)"});
+        return;
+    }
     const double inset = d.cover + d.linkDia + d.barDia / 2.0;
     auto worst = [&](double faceLen, int n) {
         if (n <= 2) return 0.0;
@@ -253,6 +276,9 @@ ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::v
         }
         return z;
     };
+    // A hoop laps onto itself by a full tension lap of the link bar (EC2 8.7.3, 100% lapped).
+    const double hoopLap =
+        bs8666::roundUp(ec2::lapLength({d.linkDia, d.fck, d.fyk, /*goodBond=*/true, 100.0}), st.lapRounding);
     std::vector<double> linkZ;
     int movedLinks = 0;
     for (double z : linkLevels(col, d, pours, lv, base != nullptr, lap, st, sMax, sRed)) {
@@ -271,8 +297,21 @@ ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::v
         bar.memberId = col.id;
         bar.role = BarRole::Link;
         bar.dia = d.linkDia;
-        bar.path = {{lx0, ly0, z}, {lx1, ly0, z}, {lx1, ly1, z}, {lx0, ly1, z}, {lx0, ly0, z}};
-        bar.shape = bs8666::closedLink(col.b - 2 * d.cover, col.h - 2 * d.cover, d.linkDia);
+        if (col.round()) {
+            // Circular hoop (shape 75): centreline on D/2 - cover - dia/2, once round plus the lap.
+            const double rl = col.diameter / 2 - d.cover - d.linkDia / 2.0;
+            const double sweep = 2 * kPi + hoopLap / rl;
+            constexpr int kSegments = 36;
+            const int n = static_cast<int>(std::ceil(kSegments * sweep / (2 * kPi)));
+            for (int i = 0; i <= n; ++i) {
+                const double a = sweep * i / n;
+                bar.path.push_back({col.x + rl * std::cos(a), col.y + rl * std::sin(a), z});
+            }
+            bar.shape = bs8666::circularLink(col.diameter - 2 * d.cover, hoopLap);
+        } else {
+            bar.path = {{lx0, ly0, z}, {lx1, ly0, z}, {lx1, ly1, z}, {lx0, ly1, z}, {lx0, ly0, z}};
+            bar.shape = bs8666::closedLink(col.b - 2 * d.cover, col.h - 2 * d.cover, d.linkDia);
+        }
         out.bars.push_back(std::move(bar));
     }
 

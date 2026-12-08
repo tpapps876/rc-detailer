@@ -13,7 +13,7 @@ Revit add-in ──rcd.model/1──► rcd_capi.dll (rcd_run) ──rcd.result/
 |---|---|
 | `elements[]` | Concrete elements: `id`, `kind` (`Foundation`, `Pad`, `Column`, `Wall`, `Beam`, `Slab`), `box` {`min`,`max`} (bounds), `externalId` (Revit UniqueId / IFC GlobalId), optional `pieces[]` (real shape as convex pieces, see Geometry; absent = the box). From Revit, `id` = UniqueId. |
 | `pourRecipe[]` | The user's hosts, as replayable operations (below). Stored in the Revit project, replayed on every run so pours survive model edits. |
-| `columns[]` | Column members: `id`, `elementId`, `x`, `y`, `b`, `h`, `zBase`, `zTop`, `design` {`barDia`, `barsAlongB`, `barsAlongH`, `linkDia`, `cover`, `fck`, `fyk`}. |
+| `columns[]` | Column members: `id`, `elementId`, `x`, `y`, `b`, `h`, `zBase`, `zTop`, optional `diameter` (round column: bars on a circle, shape 75 hoops), `design` {`barDia`, `barsAlongB`, `barsAlongH`, `barCount` (round columns, default 6, EC2 9.5.2(4) min 4), `linkDia`, `cover`, `fck`, `fyk`}. |
 | `beams[]` | Beam members: `id`, `elementId` (geometry comes from that element; span along its longer plan side), `design` {`bottom` {`count`,`dia`}, `top` {`count`,`dia`}, `linkDia`, `linkSpacing`, `cover`, `fck`, `fyk`}. |
 | `slabs[]` | Slab members: `id`, `elementId`, `design` {`b1`,`b2`,`t1`,`t2`: {`dia`,`spacing`} (spacing 0 = no layer; B1/T1 along X), `coverBottom`, `coverTop`, `freeEdgeUBars` (default true: U-bars on unsupported edges, EC2 9.3.1.4), `fck`, `fyk`}. |
 | `walls[]` | Wall members: `id`, `elementId`, `design` {`vertical`,`horizontal`: {`dia`,`spacing`} per face, `cover`, `fck`, `fyk`}. |

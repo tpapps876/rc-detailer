@@ -46,6 +46,8 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("barDia")] public int BarDia { get; set; } = 20;
         [JsonPropertyName("barsAlongB")] public int BarsAlongB { get; set; } = 2;
         [JsonPropertyName("barsAlongH")] public int BarsAlongH { get; set; } = 2;
+        /// <summary>Round columns: bars round the circle.</summary>
+        [JsonPropertyName("barCount")] public int BarCount { get; set; } = 6;
         [JsonPropertyName("linkDia")] public int LinkDia { get; set; } = 8;
         [JsonPropertyName("cover")] public double Cover { get; set; } = 40;
         [JsonPropertyName("fck")] public int Fck { get; set; } = 32;
@@ -62,6 +64,10 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("h")] public double H { get; set; }
         [JsonPropertyName("zBase")] public double ZBase { get; set; }
         [JsonPropertyName("zTop")] public double ZTop { get; set; }
+        /// <summary>Circular section diameter; 0 = rectangular b x h.</summary>
+        [JsonPropertyName("diameter")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public double Diameter { get; set; }
         [JsonPropertyName("design")] public ColumnDesignDto Design { get; set; } = new();
     }
 

@@ -66,6 +66,9 @@ double lapLength(const LapInput& in);
 // cl. 9.5.3 + UK NA: max transverse reinforcement spacing in columns.
 double columnLinkMaxSpacing(int minLongDia, double minColumnDim);
 
+// cl. 9.5.2(4): a circular column has at least 4 longitudinal bars.
+constexpr int kCircularColumnMinBars = 4;
+
 // cl. 9.5.3(4): spacing factor in lap zones / near beams and slabs.
 constexpr double kColumnLinkReductionFactor = 0.6;
 

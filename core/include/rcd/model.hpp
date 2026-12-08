@@ -81,12 +81,15 @@ struct Column {
     double h = 400;       // size along y (mm)
     double zBase = 0;     // top of the element it sits on (mm)
     double zTop = 3000;   // top of concrete (mm)
+    double diameter = 0;  // > 0: circular section of this diameter (b and h are then its bounds)
+    bool round() const { return diameter > 0; }
 };
 
 struct ColumnDesign {
     int barDia = 20;     // main bar diameter (mm)
     int barsAlongB = 2;  // bars on each face parallel to b, including corners
     int barsAlongH = 2;  // bars on each face parallel to h, including corners
+    int barCount = 6;    // round columns: bars equally spaced round the circle
     int linkDia = 8;
     double cover = 40;   // nominal cover to links (mm)
     int fck = 32;        // MPa

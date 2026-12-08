@@ -27,7 +27,7 @@ struct Layer {
     const char* name;
     BarMat mat;
     bool alongX;
-    double z;
+    double depth;  // from its face (soffit for B, top for T), square to the face
     bool principal;
 };
 
@@ -48,6 +48,30 @@ EdgeU edgeUFor(const SlabDesign& d, Axis normal) {
 }
 
 double areaPerMetre(const BarMat& m) { return std::numbers::pi * m.dia * m.dia / 4.0 * 1000.0 / m.spacing; }
+
+// Soffit and top of a slab as planes z(x, y): flat from the box, or the sloped cuts of the
+// element's shape (a ramp or sloped roof). `sec` = 1 / cos(slope): a depth d measured square
+// to the face is d * sec measured vertically.
+struct Face {
+    Plane plane;
+    double z(double x, double y) const { return (plane.offset - plane.normal.x * x - plane.normal.y * y) / plane.normal.z; }
+    double sec() const { return 1.0 / std::abs(plane.normal.z); }
+};
+struct SlabSurface {
+    Face soffit, top;
+    bool sloped = false;
+};
+
+SlabSurface slabSurface(const ConcreteElement& el) {
+    SlabSurface s{{{{0, 0, -1}, -el.box.min.z}}, {{{0, 0, 1}, el.box.max.z}}, false};
+    for (const auto& piece : el.shape.pieces())
+        for (const auto& c : piece.cuts()) {
+            if (c.normal.z < -1e-9) s.soffit = {c};
+            if (c.normal.z > 1e-9) s.top = {c};
+        }
+    s.sloped = std::abs(std::abs(s.soffit.plane.normal.z) - 1) > 1e-12 || std::abs(std::abs(s.top.plane.normal.z) - 1) > 1e-12;
+    return s;
+}
 
 }  // namespace
 
@@ -90,12 +114,24 @@ SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>&
     }
     const auto& d = slab.design;
     const Box3& box = el->box;
-    const double h = box.max.z - box.min.z;
-    const auto [zB1, zB2, zT1, zT2] = slabLevels(d, box);
-    const Layer layers[] = {{"B1", d.b1, true, zB1, true},
-                            {"B2", d.b2, false, zB2, false},
-                            {"T1", d.t1, true, zT1, true},
-                            {"T2", d.t2, false, zT2, false}};
+    const SlabSurface surf = slabSurface(*el);
+    const double cx = (box.min.x + box.max.x) / 2, cy = (box.min.y + box.max.y) / 2;
+    // Thickness square to the soffit (the box height for a flat slab).
+    const double h = (surf.top.z(cx, cy) - surf.soffit.z(cx, cy)) / surf.soffit.sec();
+    if (surf.sloped)
+        out.issues.push_back({Severity::Info, slab.id,
+                              "Sloped slab: mats follow the soffit and top, cover square to each face"});
+    // Layer depths from their face (square to it): bottom layers from the soffit, top from the top.
+    const double dB1 = d.coverBottom + d.b1.dia / 2.0, dB2 = d.coverBottom + d.b1.dia + d.b2.dia / 2.0;
+    const double dT1 = d.coverTop + d.t1.dia / 2.0, dT2 = d.coverTop + d.t1.dia + d.t2.dia / 2.0;
+    // z of a layer at a plan point: depth below the top (top layers) or above the soffit.
+    auto levelZ = [&](double x, double y, double depth, bool fromTop) {
+        return fromTop ? surf.top.z(x, y) - depth * surf.top.sec() : surf.soffit.z(x, y) + depth * surf.soffit.sec();
+    };
+    const Layer layers[] = {{"B1", d.b1, true, dB1, true},
+                            {"B2", d.b2, false, dB2, false},
+                            {"T1", d.t1, true, dT1, true},
+                            {"T2", d.t2, false, dT2, false}};
     const double side = d.coverBottom;
 
     // Free edges get U-bars; bars parallel to such an edge move in by the U-bar size so
@@ -121,13 +157,17 @@ SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>&
             out.issues.push_back({Severity::Warning, slab.id,
                                   std::string(L.name) + " spacing " + std::to_string(static_cast<int>(L.mat.spacing)) +
                                       " exceeds " + std::to_string(static_cast<int>(sMax)) + " (EC2 9.3.1.1(3))"});
+        const bool fromTop = L.name[0] == 'T';
+        const double heightAboveSoffit = fromTop ? h - L.depth : L.depth;
         const double lap = bs8666::roundUp(
-            ec2::lapLength({L.mat.dia, d.fck, d.fyk, ec2::goodBond(L.z - box.min.z, h), 100.0}), st.lapRounding);
+            ec2::lapLength({L.mat.dia, d.fck, d.fyk, ec2::goodBond(heightAboveSoffit, h), 100.0}), st.lapRounding);
 
         const double u0 = (L.alongX ? box.min.x : box.min.y) + side, u1 = (L.alongX ? box.max.x : box.max.y) - side;
         const auto [v0, v1] = vRange(L.alongX, L.mat.dia);
-        auto at = [&](double u, double v) { return L.alongX ? Vec3{u, v, L.z} : Vec3{v, u, L.z}; };
-        const Vec3 dir = L.alongX ? Vec3{1, 0, 0} : Vec3{0, 1, 0};
+        auto at = [&](double u, double v) {
+            const double x = L.alongX ? u : v, y = L.alongX ? v : u;
+            return Vec3{x, y, levelZ(x, y, L.depth, fromTop)};
+        };
 
         // Step off parallel beam bar lines (away from the line, staying inside the slab).
         auto clear = [&](double v) {
@@ -142,14 +182,18 @@ SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>&
         int k = 0;
         for (double nominal : positionsAtSpacing(v0, v1, L.mat.spacing)) {
             const double v = clear(nominal);
-            const auto segs = splitAtJoints(at(u0, v), dir, u1 - u0, pours, lap);
+            // Along the bar in 3D (it follows a sloped face); positions below are 3D distances.
+            const Vec3 a = at(u0, v), b = at(u1, v);
+            const double runLength = length(b - a);
+            const Vec3 dir = (b - a) * (1.0 / runLength);
+            const auto segs = splitAtJoints(a, dir, runLength, pours, lap);
             for (size_t s = 0; s < segs.size(); ++s) {
                 Bar bar;
                 bar.id = slab.id + "-" + L.name + "-" + std::to_string(s + 1) + "-" + std::to_string(++k);
                 bar.memberId = slab.id;
                 bar.role = BarRole::Main;
                 bar.dia = L.mat.dia;
-                bar.path = {at(u0 + segs[s].from, v), at(u0 + segs[s].to, v)};
+                bar.path = {a + dir * segs[s].from, a + dir * segs[s].to};
                 bar.shape = bs8666::straight(segs[s].to - segs[s].from);
                 out.bars.push_back(std::move(bar));
             }
@@ -163,15 +207,19 @@ SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>&
         if (u.spacing <= 0) continue;
         const bool nx = e.normal == Axis::X;
         // Legs in the perpendicular mats' layer: outermost for X edges (B1/T1), second for Y.
-        const double zLo = box.min.z + d.coverBottom + (nx ? 0.0 : d.b1.dia) + u.dia / 2.0;
-        const double zHi = box.max.z - d.coverTop - (nx ? 0.0 : d.t1.dia) - u.dia / 2.0;
+        const double depthLo = d.coverBottom + (nx ? 0.0 : d.b1.dia) + u.dia / 2.0;
+        const double depthHi = d.coverTop + (nx ? 0.0 : d.t1.dia) + u.dia / 2.0;
         const double leg = bs8666::roundUp(2.0 * h, st.lengthRounding);
         const double in = e.atMax ? -1.0 : 1.0;
         const double back = e.at + in * (side + u.dia / 2.0), tip = e.at + in * (side + leg);
         // Perpendicular bars run along the normal, so their positions vary along the edge.
         const auto [t0, t1] = vRange(nx, u.dia);
         const auto ts = positionsAtSpacing(t0, t1, u.spacing);
-        auto at = [&](double n, double t, double z) { return nx ? Vec3{n, t, z} : Vec3{t, n, z}; };
+        // Legs follow the faces; the back is vertical at the edge.
+        auto at = [&](double n, double t, bool upper) {
+            const double x = nx ? n : t, y = nx ? t : n;
+            return Vec3{x, y, upper ? levelZ(x, y, depthHi, true) : levelZ(x, y, depthLo, false)};
+        };
         const std::string edgeName = std::string(nx ? "X" : "Y") + (e.atMax ? "max" : "min");
         for (size_t i = 0; i + 1 < ts.size(); ++i) {
             const double t = (ts[i] + ts[i + 1]) / 2.0;
@@ -180,8 +228,10 @@ SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>&
             bar.memberId = slab.id;
             bar.role = BarRole::Main;
             bar.dia = u.dia;
-            bar.path = {at(tip, t, zLo), at(back, t, zLo), at(back, t, zHi), at(tip, t, zHi)};
-            bar.shape = bs8666::uBar(leg, zHi - zLo + u.dia, leg);
+            bar.path = {at(tip, t, false), at(back, t, false), at(back, t, true), at(tip, t, true)};
+            const double legLo = length(bar.path[1] - bar.path[0]) + u.dia / 2.0;
+            const double legHi = length(bar.path[3] - bar.path[2]) + u.dia / 2.0;
+            bar.shape = bs8666::uBar(bs8666::roundDim(legLo), bar.path[2].z - bar.path[1].z + u.dia, bs8666::roundDim(legHi));
             out.bars.push_back(std::move(bar));
         }
         out.issues.push_back({Severity::Info, slab.id,

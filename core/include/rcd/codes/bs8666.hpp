@@ -23,6 +23,8 @@ BarShape straight(double a);                       // 00
 BarShape lBar(double a, double b);                 // 11
 BarShape uBar(double a, double b, double c);       // 21: legs A and C, straight B
 BarShape closedLink(double a, double b, int dia);  // 51
+// 75: circular link / hoop. A = outside diameter, B = lap. L = pi (A - d) + B.
+BarShape circularLink(double outsideDia, double lap);
 // 99: any other shape, scheduled with a sketch. A = overall (developed) length; others unused.
 BarShape otherShape(double developedLength);       // 99
 
