@@ -20,6 +20,8 @@ inline Vec3 cross(Vec3 a, Vec3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a
 double length(Vec3 v);
 // Shortest distance between segments p0-p1 and q0-q1.
 double segmentDistance(Vec3 p0, Vec3 p1, Vec3 q0, Vec3 q1);
+// The closest points (on p, on q) of two segments.
+std::pair<Vec3, Vec3> segmentClosestPoints(Vec3 p0, Vec3 p1, Vec3 q0, Vec3 q1);
 double polylineLength(const std::vector<Vec3>& path);
 // Index i of the segment (path[i], path[i+1]) with the largest rise; 0 for paths under 2 points.
 std::size_t longestVerticalSegment(const std::vector<Vec3>& path);

@@ -77,9 +77,10 @@ void writePourViewSvg(std::ostream& os, const DetailingRun& run, const std::stri
         if (!isFocus && !context.count(b.hostPourId)) continue;
         painted.push_back({&b, isFocus ? kFocus : kContext, isFocus ? 1.0 : opt.contextOpacity, 0});
     }
-    detail::paintBars(
-        os, painted, [&](Vec3 p) { return std::pair{v.px(p.x), v.pz(p.z)}; }, scale,
-        [&](const Bar& b) { return resolveStyle(presentation, view, b.memberId); });
+    const detail::Projector project = [&](Vec3 p) { return std::pair{v.px(p.x), v.pz(p.z)}; };
+    detail::paintBars(os, painted, project, scale,
+                      [&](const Bar& b) { return resolveStyle(presentation, view, b.memberId); });
+    detail::paintIssueMarkers(os, run.issues, painted, project);
 
     for (const auto& c : run.castIns) {
         const bool isFocus = c.pourId == focusPourId;

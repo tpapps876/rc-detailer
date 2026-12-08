@@ -125,13 +125,12 @@ void writeSectionSvg(std::ostream& os, const DetailingRun& run, const SectionCut
 
     std::vector<detail::PaintedBar> painted;
     for (const auto* b : content.projected) painted.push_back({b, detail::pourColour(seqOf[b->hostPourId]), 1.0, 0});
-    detail::paintBars(
-        os, painted,
-        [&](Vec3 p) {
-            const auto [h, v] = f.map(p);
-            return std::pair{px(h), py(v)};
-        },
-        scale, [&](const Bar& b) { return resolveStyle(presentation, view, b.memberId); });
+    const detail::Projector project = [&](Vec3 p) {
+        const auto [h, v] = f.map(p);
+        return std::pair{px(h), py(v)};
+    };
+    detail::paintBars(os, painted, project, scale,
+                      [&](const Bar& b) { return resolveStyle(presentation, view, b.memberId); });
 
     for (const auto* b : content.crossing)
         for (const Vec3 p : crossings(*b, cut)) {
@@ -141,6 +140,14 @@ void writeSectionSvg(std::ostream& os, const DetailingRun& run, const SectionCut
                << std::max(1.5, b->dia / 2.0 * scale) << "' fill='" << detail::pourColour(seqOf[b->hostPourId])
                << "'><title>" << b->mark << " (" << b->id << ") host " << b->hostPourId << "</title></circle>\n";
         }
+
+    // Issues on the bars shown, where they lie in the slice (dots count as drawn).
+    std::vector<detail::PaintedBar> shown = painted;
+    for (const auto* b : content.crossing) shown.push_back({b, "", 1.0, 0});
+    detail::paintIssueMarkers(os, run.issues, shown, project, [&](Vec3 p) {
+        const double n = coord(p, cut.normal);
+        return n >= cut.sliceMin() - 50 && n <= cut.sliceMax() + 50 && inWindow(p, cut, f);
+    });
 
     std::vector<const Bar*> legendBars = content.crossing;
     legendBars.insert(legendBars.end(), content.projected.begin(), content.projected.end());

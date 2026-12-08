@@ -48,7 +48,7 @@ capi/                    rcd_capi: shared library with a C ABI (rcd_run) for P/I
 revit/RcDetailer.Revit/  C# Revit 2025+ add-in (.NET 8): thin host over rcd_capi
   Native/                P/Invoke wrapper
   Exchange/              DTOs mirroring the JSON schemas
-  RevitIO/               Revit → model (ConcreteExporter), result → Rebar (RebarWriter), drawing set → sheets/section views (SheetWriter), extensible storage (ProjectStore)
+  RevitIO/               Revit → model (ConcreteExporter), result → Rebar (RebarWriter), findings → `RCD Clashes` 3D view (ClashHighlighter), drawing set → sheets/section views (SheetWriter), extensible storage (ProjectStore)
   Commands/              Detail rebar, Load pours, Set junction, Make sheets, Export model
 tools/ifc2rcd/           IFC → rcd.model/1 importer (Python, IfcOpenShell), fixture builder and tests
 docs/exchange-format.md  the engine ↔ host contract
@@ -158,7 +158,8 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Integral clash detection (`checks/`, built into the workflow, not a separate step):
   - Runs on every detailing run and incrementally as pours, designs or junction overrides are edited, so clashes show while working.
   - Covers bar vs bar, bar vs cast-in and bar vs concrete (built: bars leaving the pours or entering openings are errors; cover below `ec2::minPlacedCover` = max(c_nom - 10, dia, 10) is a warning, one per mark), and bar vs other disciplines' models (MEP, steel, precast) imported from IFC/Revit links as clash envelopes.
-  - Clashes carry both objects, the pour and the location, and are highlighted in pour views, elevations and Revit (3D view filter); rules can auto-resolve the common ones (nudge links, step bars), with the rest listed for the user.
+  - Built: findings carry their bars and worst location (`Issue::barIds`, `Issue::at`; result `issues[].bars/at`), are ringed red in pour views, elevations and sections where their bars are drawn (`bar_painter::paintIssueMarkers`), and Revit's Detail rebar selects them and shows them red in an `RCD Clashes` 3D view with a section box round them (`ClashHighlighter`).
+  - Planned: rules to auto-resolve the common ones (nudge links, step bars), with the rest listed for the user.
   - Tolerances and ignore rules per project (company standard), with clash status (new/active/resolved/approved) kept between runs.
 - `project/` SQLite project file (pours, overrides, history).
 - Revit: pour editor UI, Parts-based hosting, update-in-place.

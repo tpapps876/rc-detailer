@@ -295,3 +295,23 @@ TEST_CASE("Drawings: slab bottom and top mat plans") {
     CHECK(back && back->sheets[0].views[0].mat == io::SlabMat::Top);
     CHECK(back->sheets[0].views[1].at && *back->sheets[0].views[1].at == 1200);
 }
+
+TEST_CASE("Drawings: located issues are ringed where their bars are drawn") {
+    const Model m = examples::beamFrame();
+    auto run = runDetailing(m);
+    const Bar* b1 = nullptr;
+    for (const auto& b : run.bars)
+        if (b.memberId == "B1" && b.role == BarRole::Main && !b1) b1 = &b;
+    CHECK(b1 != nullptr);
+    run.issues.push_back({Severity::Warning, "B1", "Bar clash: test", {b1->id}, io::barMidpoint(*b1)});
+
+    std::ostringstream el, col;
+    io::writeMemberElevationSvg(el, run, m, "B1");
+    io::writeColumnElevationSvg(col, run, m.columns[0].column);
+    CHECK(occurrences(el.str(), "class='issue'") == 1);
+    CHECK(occurrences(col.str(), "class='issue'") == 0);  // B1's bar is not drawn there
+
+    const auto j = nlohmann::json::parse(exchange::resultToJson(run, m));
+    const auto& last = j.at("issues").back();
+    CHECK(last.at("bars").at(0) == b1->id && last.at("at").size() == 3);
+}

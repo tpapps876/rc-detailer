@@ -459,8 +459,12 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
         j["castIns"].push_back({{"id", c.id}, {"type", toString(c.type)}, {"box", box(c.envelope)},
                                 {"description", c.description}, {"externalId", c.externalId}, {"pour", c.pourId}});
     j["issues"] = json::array();
-    for (const auto& i : run.issues)
-        j["issues"].push_back({{"severity", toString(i.severity)}, {"member", i.memberId}, {"message", i.message}});
+    for (const auto& i : run.issues) {
+        json ij = {{"severity", toString(i.severity)}, {"member", i.memberId}, {"message", i.message}};
+        if (!i.barIds.empty()) ij["bars"] = i.barIds;
+        if (i.at) ij["at"] = vec(*i.at);
+        j["issues"].push_back(std::move(ij));
+    }
     j["schedule"] = json::array();
     for (const auto& r : io::buildSchedule(run, model.standard.lengthRounding))
         j["schedule"].push_back({{"pourSequence", r.pourSequence}, {"pour", r.pourId}, {"member", r.memberId},

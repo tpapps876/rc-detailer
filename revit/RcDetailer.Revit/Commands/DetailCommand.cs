@@ -17,7 +17,8 @@ namespace RcDetailer.Revit.Commands
     {
         public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
         {
-            var doc = data.Application.ActiveUIDocument.Document;
+            var uidoc = data.Application.ActiveUIDocument;
+            var doc = uidoc.Document;
             try
             {
                 var warnings = new List<string>();
@@ -25,14 +26,20 @@ namespace RcDetailer.Revit.Commands
                 var result = Json.ReadResult(RcdNative.Run(Json.Write(model)));
 
                 var writer = new RebarWriter(doc);
+                var clashes = new ClashHighlighter(doc);
                 using (var tx = new Transaction(doc, "RC Detailer: create rebar"))
                 {
                     tx.Start();
                     writer.Write(result);
+                    clashes.Write(result);
                     tx.Commit();
                 }
+                if (clashes.Flagged.Count > 0) uidoc.Selection.SetElementIds(clashes.Flagged);
 
-                TaskDialog.Show("RC Detailer", Summary(result, writer, warnings));
+                var summary = Summary(result, writer, warnings);
+                if (clashes.Flagged.Count > 0)
+                    summary += $"{clashes.Flagged.Count} rebar in clash/cover findings: selected, and shown red in the 'RCD Clashes' 3D view.";
+                TaskDialog.Show("RC Detailer", summary);
                 return Result.Succeeded;
             }
             catch (Exception ex)

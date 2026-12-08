@@ -13,13 +13,13 @@ double polylineLength(const std::vector<Vec3>& path) {
     return sum;
 }
 
-double segmentDistance(Vec3 p0, Vec3 p1, Vec3 q0, Vec3 q1) {
+std::pair<Vec3, Vec3> segmentClosestPoints(Vec3 p0, Vec3 p1, Vec3 q0, Vec3 q1) {
     // Closest points of two segments (Ericson, Real-Time Collision Detection, 5.1.9).
     const Vec3 d1 = p1 - p0, d2 = q1 - q0, r = p0 - q0;
     const double a = dot(d1, d1), e = dot(d2, d2), f = dot(d2, r);
     constexpr double kEps = 1e-12;
     double s = 0, t = 0;
-    if (a <= kEps && e <= kEps) return length(r);
+    if (a <= kEps && e <= kEps) return {p0, q0};
     if (a <= kEps) {
         t = std::clamp(f / e, 0.0, 1.0);
     } else {
@@ -39,7 +39,12 @@ double segmentDistance(Vec3 p0, Vec3 p1, Vec3 q0, Vec3 q1) {
             }
         }
     }
-    return length((p0 + d1 * s) - (q0 + d2 * t));
+    return {p0 + d1 * s, q0 + d2 * t};
+}
+
+double segmentDistance(Vec3 p0, Vec3 p1, Vec3 q0, Vec3 q1) {
+    const auto [p, q] = segmentClosestPoints(p0, p1, q0, q1);
+    return length(p - q);
 }
 
 std::size_t longestVerticalSegment(const std::vector<Vec3>& path) {

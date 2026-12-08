@@ -33,4 +33,11 @@ using StyleOf = std::function<PresentationStyle(const Bar&)>;
 void paintBars(std::ostream& os, const std::vector<PaintedBar>& bars, const Projector& project, double scale,
                const StyleOf& styleOf);
 
+// Red rings marking located issues (clashes, cover; warnings and errors) that involve a bar
+// drawn in this view, with the message as a tooltip. `visible` can drop locations the view does
+// not show (e.g. away from a section's cut). Returns the number of markers drawn.
+using VisibleAt = std::function<bool(Vec3)>;
+int paintIssueMarkers(std::ostream& os, const std::vector<Issue>& issues, const std::vector<PaintedBar>& drawn,
+                      const Projector& project, const VisibleAt& visible = {});
+
 }  // namespace rcd::io::detail

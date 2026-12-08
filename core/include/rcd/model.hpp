@@ -158,6 +158,9 @@ struct Issue {
     Severity severity = Severity::Info;
     std::string memberId;
     std::string message;
+    // Where a check found it, so views and host apps can highlight it (clashes, cover):
+    std::vector<std::string> barIds{};  // the bars involved (a clash: both)
+    std::optional<Vec3> at{};           // the worst location (mm)
 };
 
 struct ColumnInput {

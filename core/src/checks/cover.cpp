@@ -98,6 +98,7 @@ struct Worst {
     int bars = 0;
     double value = 0;  // worst cover, or worst distance outside
     std::string barId;
+    Vec3 at;
 };
 
 }  // namespace
@@ -125,12 +126,19 @@ std::vector<Issue> concreteCover(const std::vector<Bar>& bars, const Concrete& c
         const auto nominal = nominalCover.find(bar.memberId);
         const double need = nominal == nominalCover.end() ? 0 : ec2::minPlacedCover(nominal->second, bar.dia);
         double worstOut = 0, worstCover = std::numeric_limits<double>::infinity();
+        Vec3 outAt, coverAt;
         auto check = [&](Vec3 p) {
             if (!concrete.contains(p)) {
-                worstOut = std::max(worstOut, std::max(distanceOutside(concrete, p), kCoverTolerance));
+                if (const double d = std::max(distanceOutside(concrete, p), kCoverTolerance); d > worstOut) {
+                    worstOut = d;
+                    outAt = p;
+                }
                 return;
             }
-            worstCover = std::min(worstCover, concrete.depth(p) - bar.dia / 2.0);
+            if (const double c = concrete.depth(p) - bar.dia / 2.0; c < worstCover) {
+                worstCover = c;
+                coverAt = p;
+            }
         };
         for (size_t i = 0; i + 1 < bar.path.size(); ++i) {
             const Vec3 a = bar.path[i], b = bar.path[i + 1];
@@ -146,12 +154,14 @@ std::vector<Issue> concreteCover(const std::vector<Bar>& bars, const Concrete& c
             if (++w.bars == 1 || worstOut > w.value) {
                 w.value = worstOut;
                 w.barId = bar.id;
+                w.at = outAt;
             }
         } else if (need > 0 && worstCover < need - kCoverTolerance) {
             auto& w = shortCover[key];
             if (++w.bars == 1 || worstCover < w.value) {
                 w.value = worstCover;
                 w.barId = bar.id;
+                w.at = coverAt;
             }
             required[key] = std::max(required[key], need);
         }
@@ -161,12 +171,14 @@ std::vector<Issue> concreteCover(const std::vector<Bar>& bars, const Concrete& c
     for (const auto& [key, w] : outside)
         issues.push_back({Severity::Error, key.first,
                           std::to_string(w.bars) + " bar(s) of mark " + key.second +
-                              " leave the concrete (worst " + w.barId + ", up to " + fmt(w.value) + " mm outside)"});
+                              " leave the concrete (worst " + w.barId + ", up to " + fmt(w.value) + " mm outside)",
+                          {w.barId}, w.at});
     for (const auto& [key, w] : shortCover)
         issues.push_back({Severity::Warning, key.first,
                           std::to_string(w.bars) + " bar(s) of mark " + key.second + " have " + fmt(w.value) +
                               " mm cover, below the " + fmt(required.at(key)) + " mm allowed (worst " + w.barId +
-                              "; EC2 4.4.1: c_nom - 10 mm, not below the bar diameter)"});
+                              "; EC2 4.4.1: c_nom - 10 mm, not below the bar diameter)",
+                          {w.barId}, w.at});
     return issues;
 }
 

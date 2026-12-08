@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <map>
 #include <ostream>
+#include <set>
 
 
 namespace rcd::io::detail {
@@ -76,6 +77,26 @@ void paintBars(std::ostream& os, const std::vector<PaintedBar>& bars, const Proj
            << "<text x='" << (x0 + x1) / 2 + 4 << "' y='" << (y0 + y1) / 2 - 4 << "' font-size='10' fill='"
            << rep.colour << "' fill-opacity='" << rep.opacity << "'>" << n << " x " << rep.bar->mark << "</text>\n";
     }
+}
+
+int paintIssueMarkers(std::ostream& os, const std::vector<Issue>& issues, const std::vector<PaintedBar>& drawn,
+                      const Projector& project, const VisibleAt& visible) {
+    std::set<std::string> ids;
+    for (const auto& pb : drawn) ids.insert(pb.bar->id);
+    int n = 0;
+    for (const auto& issue : issues) {
+        if (!issue.at || issue.severity == Severity::Info) continue;
+        if (std::none_of(issue.barIds.begin(), issue.barIds.end(), [&](const std::string& id) { return ids.count(id); }))
+            continue;
+        if (visible && !visible(*issue.at)) continue;
+        const auto [x, y] = project(*issue.at);
+        std::string tip;
+        for (char c : issue.message) tip += c == '<' ? std::string("&lt;") : c == '&' ? std::string("&amp;") : std::string(1, c);
+        os << "<circle class='issue' cx='" << x << "' cy='" << y << "' r='9' fill='none' stroke='#D62728' stroke-width='2'>"
+           << "<title>" << tip << "</title></circle>\n";
+        ++n;
+    }
+    return n;
 }
 
 }  // namespace rcd::io::detail

@@ -453,3 +453,16 @@ TEST_CASE("Checks: examples and junction models keep their bars in the concrete 
     CHECK(coverProblems(runDetailing(wallJunction(true))).empty());
     CHECK(coverProblems(runDetailing(withOpenings())).empty());
 }
+
+TEST_CASE("Checks: clash and cover issues carry their bars and location") {
+    // H20 along x at z=0 crossed by H16 at z=10: worst point midway, (500, 0, 5).
+    const auto clash = checks::barClashes({straightBar("A", "M1", 20, {0, 0, 0}, {1000, 0, 0}),
+                                           straightBar("B", "M2", 16, {500, -500, 10}, {500, 500, 10})});
+    CHECK(clash.size() == 1 && clash[0].barIds == std::vector<std::string>({"A", "B"}));
+    CHECK(clash[0].at && clash[0].at->x == 500 && clash[0].at->y == 0 && clash[0].at->z == 5);
+
+    // Cover: the bar's worst point is at its end, 100 mm past the block.
+    checks::Concrete c{{{{0, 0, 0}, {1000, 400, 400}}}, {}};
+    const auto out = checks::concreteCover({straightBar("A", "M", 20, {100, 200, 200}, {1100, 200, 200})}, c, {});
+    CHECK(out.size() == 1 && out[0].barIds == std::vector<std::string>({"A"}) && out[0].at->x == 1100);
+}

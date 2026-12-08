@@ -267,6 +267,9 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("severity")] public string Severity { get; set; } = "";
         [JsonPropertyName("member")] public string Member { get; set; } = "";
         [JsonPropertyName("message")] public string Message { get; set; } = "";
+        // Clash / cover findings: the bars involved and the worst location (mm).
+        [JsonPropertyName("bars")] public List<string> Bars { get; set; } = new();
+        [JsonPropertyName("at")] public double[]? At { get; set; }
     }
 
     public sealed class ResultDto

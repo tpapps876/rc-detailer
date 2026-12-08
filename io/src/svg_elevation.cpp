@@ -80,9 +80,10 @@ void writeColumnElevationSvg(std::ostream& os, const DetailingRun& run, const Co
         const double inward = b->path[longestVerticalSegment(b->path)].x < col.x ? 1.0 : -1.0;
         painted.push_back({b, c, 1.0, (liftIndex(b) % 2 == 1 ? 1.3 * b->dia : 0.0) * inward});
     }
-    detail::paintBars(
-        os, painted, [&](Vec3 p) { return std::pair{v.px(p.x), v.pz(p.z)}; }, v.scale,
-        [&](const Bar& b) { return resolveStyle(presentation, view, b.memberId); });
+    const detail::Projector project = [&](Vec3 p) { return std::pair{v.px(p.x), v.pz(p.z)}; };
+    detail::paintBars(os, painted, project, v.scale,
+                      [&](const Bar& b) { return resolveStyle(presentation, view, b.memberId); });
+    detail::paintIssueMarkers(os, run.issues, painted, project);
 
     detail::writePourLegend(os, run.pours, bars, v.px(v.x1) + 20);
     os << "</svg>\n";
@@ -159,9 +160,10 @@ void writeMemberElevationSvg(std::ostream& os, const DetailingRun& run, const Mo
     for (const auto& p : run.pours) seqOf[p.id] = p.sequence;
     std::vector<detail::PaintedBar> painted;
     for (const auto* b : bars) painted.push_back({b, colourFor(seqOf[b->hostPourId]), 1.0, 0});
-    detail::paintBars(
-        os, painted, [&](Vec3 p) { return std::pair{v.px(u(p)), v.pz(p.z)}; }, scale,
-        [&](const Bar& b) { return resolveStyle(presentation, view, b.memberId); });
+    const detail::Projector project = [&](Vec3 p) { return std::pair{v.px(u(p)), v.pz(p.z)}; };
+    detail::paintBars(os, painted, project, scale,
+                      [&](const Bar& b) { return resolveStyle(presentation, view, b.memberId); });
+    detail::paintIssueMarkers(os, run.issues, painted, project);
 
     detail::writePourLegend(os, run.pours, bars, v.px(x1) + 20);
     os << "</svg>\n";
