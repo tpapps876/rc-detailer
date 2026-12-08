@@ -147,6 +147,11 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Sheets: a sheet/view model so styles can be set per sheet and view from the UI; Revit: map styles to rebar presentation modes and view-level visibility.
 - More styles (e.g. schematic "bar range" only, section-only views).
 - `zones/` user detailing zones with rule priority.
+- Integral clash detection (`checks/`, built into the workflow, not a separate step):
+  - Runs on every detailing run and incrementally as pours, designs or junction overrides are edited, so clashes show while working.
+  - Covers bar vs bar (built), bar vs cast-in (built), bar vs concrete (cover and bars outside the pour solid), and bar vs other disciplines' models (MEP, steel, precast) imported from IFC/Revit links as clash envelopes.
+  - Clashes carry both objects, the pour and the location, and are highlighted in pour views, elevations and Revit (3D view filter); rules can auto-resolve the common ones (nudge links, step bars), with the rest listed for the user.
+  - Tolerances and ignore rules per project (company standard), with clash status (new/active/resolved/approved) kept between runs.
 - `project/` SQLite project file (pours, overrides, history).
 - Revit: pour editor UI, Parts-based hosting, update-in-place.
 
