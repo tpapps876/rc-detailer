@@ -220,7 +220,7 @@ def mats(eid, pset, fields, label, warnings) -> dict:
 def merge_recipe(model: dict, saved: dict) -> None:
     if saved.get("schema") != SCHEMA:
         raise ValueError(f"--recipe file is not {SCHEMA}")
-    for key in ("pourRecipe", "detailGroups", "standard", "junctions", "presentation", "drawings"):
+    for key in ("pourRecipe", "detailGroups", "standard", "junctions", "presentation", "drawings", "clashRules"):
         if saved.get(key) is not None:
             model[key] = saved[key]
     # Member designs saved by the user win over IFC property sets.

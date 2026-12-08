@@ -85,6 +85,7 @@ namespace RcDetailer.Revit.Commands
                 // User decisions that are not in the Revit geometry: junction overrides, drawing styles.
                 model.Junctions = saved.Junctions;
                 model.Presentation = saved.Presentation;
+                model.ClashRules = saved.ClashRules;
                 model.Drawings = saved.Drawings;
             }
             return model;

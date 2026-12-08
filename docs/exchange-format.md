@@ -23,6 +23,7 @@ Revit add-in ──rcd.model/1──► rcd_capi.dll (rcd_run) ──rcd.result/
 | `presentation` | Optional drawing styles: `project`, and maps `sheets`, `views`, `members` (id → style). Styles: `AllBars`, `SingleLine`, `Typical`. Resolution member > view > sheet > project. Does not change the result. |
 | `junctions[]` | User overrides at beam/beam and wall/wall junctions: `members` [a, b], `primary` (the primary beam, or the through wall). Replaces the automatic choice (deeper beam; at an L corner the longer wall). Stored with the pour recipe. |
 | `openings[]` | Holes through walls/slabs: `id`, `element` (the wall or slab element), `box`, `externalId`. Bars stop at cover from the opening; trimmers replace the cut bars (half each side, opening + 2 lbd long). |
+| `clashRules` | Optional: `barTolerance` (mm overlap counted as touching, default 0.5), `castInClearance` (mm, default 0), `approved[]` {`key`, `note`}: findings accepted by the engineer, reported as INFO "Approved: ..."; approvals matching nothing are reported. Kept with the pour recipe. |
 | `standard` | Optional company standard overrides (`lapRounding`, `lengthRounding`, `starterFootMin`, `openingDiagonals`, `autoResolveClashes` (default true), `maxLinkShift` (mm, default 50), ...). Missing/null = defaults. |
 
 ### Pour operations
@@ -43,7 +44,7 @@ Every element starts as its own pour (pour id = element id). Then, in order:
 | `pours[]` | `id`, `name`, `sequence`, `kind`, `sourceElements[]`, `boxes[]`, `interactions[]` {`pour`, `touches`, `barsOut`, `barsIn`}: the pours to show faded in this pour's views |
 | `castIns[]` | As in the model, with `pour` = the pour it is cast in (earliest pour it sits in or touches) |
 | `bars[]` | `id` (stable), `mark`, `member`, `role` (`main`/`starter`/`link`), `dia`, `count`, `shape` {`code`, `A`..`E`}, `length`, `path[]` (centreline points), `hostPour`, `pours[]`, `projections[]` {`pour`, `length`}, `exportHost` {`elementId`, `externalId`}, `typical` (the representative bar of its member/mark/pour set, drawn in Typical views) |
-| `issues[]` | `severity` (`INFO`/`WARNING`/`ERROR`), `member`, `message`; clash and cover findings add `bars[]` (bar ids involved; a clash: both) and `at` (worst location, mm) |
+| `issues[]` | `severity` (`INFO`/`WARNING`/`ERROR`), `member`, `message`; clash and cover findings add `bars[]` (bar ids involved; a clash: both), `at` (worst location, mm) and `key` (stable id to approve it: `bar:<mark>\|<mark>`, `castin:<item>\|<mark>`, `cover:<mark>`, `outside:<mark>`) |
 | `schedule[]` | BS 8666 rows grouped by pour |
 | `members` | Per member: `lapLength`, `spliceLevels` |
 | `drawings` | The model's drawing set (or the default) resolved for hosts: `sheets[]` {`id`, `title`, `style`, `views[]` {`id`, `kind`, `target`, `style` (resolved view/sheet/project), `lookAlong` (`X`/`Y`: view direction; `Z`: looking down, a plan), `box` {`min`, `max`}: the model region the view frames; for sections and plans its extent along `lookAlong` is the projected slice, the cut plane at its near face (its top for `Z`)}}. Views with unknown targets are left out. |

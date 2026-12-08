@@ -104,6 +104,7 @@ struct DetailingStandard {
     bool openingDiagonals = true;       // diagonal bars at opening corners (good practice, not EC2)
     bool autoResolveClashes = true;     // nudge links / step bars clear of clashes (detailing/clash_resolver)
     double maxLinkShift = 50;           // largest automatic link nudge (mm)
+    double maxCastInShift = 100;        // largest automatic move of a bar clear of a cast-in (mm)
 };
 
 struct BarShape {
@@ -163,6 +164,9 @@ struct Issue {
     // Where a check found it, so views and host apps can highlight it (clashes, cover):
     std::vector<std::string> barIds{};  // the bars involved (a clash: both)
     std::optional<Vec3> at{};           // the worst location (mm)
+    // Stable id of a clash / cover finding ("bar:<mark>|<mark>", "castin:<item>|<mark>",
+    // "cover:<mark>", "outside:<mark>"): what an approval refers to. Empty for other issues.
+    std::string key{};
 };
 
 struct ColumnInput {
@@ -256,6 +260,19 @@ struct JunctionOverride {
     std::string primary;  // a or b
 };
 
+// A finding the engineer has accepted (e.g. a bar touching a sleeve by design).
+struct ApprovedClash {
+    std::string key;   // Issue::key
+    std::string note;  // why, by whom
+};
+
+// Project clash rules: tolerances and approvals. Kept with the pour recipe.
+struct ClashRules {
+    double barTolerance = 0.5;     // overlap below which two bars count as touching (mm)
+    double castInClearance = 0;    // clearance from bar surface to cast-in items (mm)
+    std::vector<ApprovedClash> approved;
+};
+
 struct Model {
     std::vector<ConcreteElement> elements;
     std::vector<PourOp> pourRecipe;
@@ -267,6 +284,7 @@ struct Model {
     std::vector<CastInItem> castIns;
     std::vector<Opening> openings;
     std::vector<JunctionOverride> junctions;
+    ClashRules clashRules;
     DetailingStandard standard;
 };
 

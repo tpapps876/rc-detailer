@@ -30,6 +30,10 @@ namespace RcDetailer.Revit
             {
                 ToolTip = "Pick the primary beam (or through wall), then the other member at the junction.",
             });
+            panel.AddItem(new PushButtonData("rcd_approve", "Approve\nclashes", asm, typeof(ApproveClashesCommand).FullName)
+            {
+                ToolTip = "Approve the clash / cover findings of the selected rebar (kept with the recipe).",
+            });
             panel.AddItem(new PushButtonData("rcd_export", "Export\nmodel", asm, typeof(ExportModelCommand).FullName)
             {
                 ToolTip = "Write the model as rcd.model/1 JSON for the rcd CLI.",

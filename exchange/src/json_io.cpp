@@ -225,7 +225,8 @@ json standardToJson(const DetailingStandard& s) {
             {"stockLength", s.stockLength},
             {"openingDiagonals", s.openingDiagonals},
             {"autoResolveClashes", s.autoResolveClashes},
-            {"maxLinkShift", s.maxLinkShift}};
+            {"maxLinkShift", s.maxLinkShift},
+            {"maxCastInShift", s.maxCastInShift}};
 }
 
 DetailingStandard standardFromJson(const json& j) {
@@ -241,6 +242,7 @@ DetailingStandard standardFromJson(const json& j) {
     s.openingDiagonals = j.value("openingDiagonals", s.openingDiagonals);
     s.autoResolveClashes = j.value("autoResolveClashes", s.autoResolveClashes);
     s.maxLinkShift = j.value("maxLinkShift", s.maxLinkShift);
+    s.maxCastInShift = j.value("maxCastInShift", s.maxCastInShift);
     return s;
 }
 
@@ -280,6 +282,12 @@ Model modelFromJson(const std::string& text) {
         for (const auto& o : optional(j, "openings", json::array()))
             m.openings.push_back({o.at("id"), o.at("element"), boxFrom(o.at("box")), o.value("externalId", "")});
         m.standard = standardFromJson(optional(j, "standard", json::object()));
+        if (const json cr = optional(j, "clashRules", nullptr); !cr.is_null()) {
+            m.clashRules.barTolerance = cr.value("barTolerance", m.clashRules.barTolerance);
+            m.clashRules.castInClearance = cr.value("castInClearance", m.clashRules.castInClearance);
+            for (const auto& a : optional(cr, "approved", json::array()))
+                m.clashRules.approved.push_back({a.at("key"), a.value("note", "")});
+        }
         return m;
     } catch (const json::exception& e) {
         throw FormatError(std::string("Invalid model JSON: ") + e.what());
@@ -314,6 +322,11 @@ std::string modelToJson(const Model& m) {
     }
     j["junctions"] = json::array();
     for (const auto& o : m.junctions) j["junctions"].push_back({{"members", {o.a, o.b}}, {"primary", o.primary}});
+    json approved = json::array();
+    for (const auto& a : m.clashRules.approved) approved.push_back({{"key", a.key}, {"note", a.note}});
+    j["clashRules"] = {{"barTolerance", m.clashRules.barTolerance},
+                       {"castInClearance", m.clashRules.castInClearance},
+                       {"approved", approved}};
     j["openings"] = json::array();
     for (const auto& o : m.openings)
         j["openings"].push_back(
@@ -467,6 +480,7 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
         json ij = {{"severity", toString(i.severity)}, {"member", i.memberId}, {"message", i.message}};
         if (!i.barIds.empty()) ij["bars"] = i.barIds;
         if (i.at) ij["at"] = vec(*i.at);
+        if (!i.key.empty()) ij["key"] = i.key;
         j["issues"].push_back(std::move(ij));
     }
     j["schedule"] = json::array();

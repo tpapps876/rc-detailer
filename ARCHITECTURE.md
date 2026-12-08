@@ -50,7 +50,7 @@ revit/RcDetailer.Revit/  C# Revit 2025+ add-in (.NET 8): thin host over rcd_capi
   Native/                P/Invoke wrapper
   Exchange/              DTOs mirroring the JSON schemas
   RevitIO/               Revit → model (ConcreteExporter), result → Rebar (RebarWriter), findings → `RCD Clashes` 3D view (ClashHighlighter), drawing set → sheets/section views (SheetWriter), extensible storage (ProjectStore)
-  Commands/              Detail rebar, Load pours, Set junction, Make sheets, Export model
+  Commands/              Detail rebar, Make sheets, Load pours, Set junction, Approve clashes, Export model
 tools/ifc2rcd/           IFC → rcd.model/1 importer (Python, IfcOpenShell), fixture builder and tests
 docs/exchange-format.md  the engine ↔ host contract
 examples/                rcd_examples: sample models (stand-ins for IFC import)
@@ -161,8 +161,10 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
   - Covers bar vs bar, bar vs cast-in and bar vs concrete (built: bars leaving the pours or entering openings are errors; cover below `ec2::minPlacedCover` = max(c_nom - 10, dia, 10) is a warning, one per mark), and bar vs other disciplines' models (MEP, steel, precast) imported from IFC/Revit links as clash envelopes.
   - Built: findings carry their bars and worst location (`Issue::barIds`, `Issue::at`; result `issues[].bars/at`), are ringed red in pour views, elevations and sections where their bars are drawn (`bar_painter::paintIssueMarkers`), and Revit's Detail rebar selects them and shows them red in an `RCD Clashes` 3D view with a section box round them (`ClashHighlighter`).
   - Built: automatic fixes (`detailing::resolveClashes`, standard `autoResolveClashes`, `maxLinkShift`). A link clashing with any bar is nudged along its member (normal to its plane, smallest move first, either way, up to 50 mm); a bar clashing with a bar is stepped over/under (common normal) if its member ranks lower (column > wall > beam > slab). A move is kept only if the bar then clashes with nothing and keeps cover; each fix is an INFO issue with bars and location; what cannot be fixed is still reported by `barClashes`.
-  - Planned: local cranks instead of moving whole bars; resolving bar vs cast-in by moving bars round the item.
-  - Tolerances and ignore rules per project (company standard), with clash status (new/active/resolved/approved) kept between runs.
+  - Built: bar vs cast-in fixes: the bar moves sideways clear of the item (a link along its member; other bars across their own mat first, then vertically), up to `maxCastInShift` (100 mm), with the same clear-and-cover acceptance. Cast-ins are resolved before bar clashes.
+  - Planned: local cranks instead of moving whole bars.
+  - Built: project clash rules (`Model::clashRules`: `barTolerance`, `castInClearance`, `approved[]`). Each finding has a stable `key` (`bar:<mark>|<mark>`, `castin:<item>|<mark>`, `cover:<mark>`, `outside:<mark>`); approved keys are reported as INFO "Approved: ..." with the note (`checks::applyApprovals`), approvals that match nothing are reported. Kept with the pour recipe; Revit's Approve clashes command approves the selected rebar's findings.
+  - Planned: clash status between runs (new / active / resolved) by comparing keys with the previous result.
 - `project/` SQLite project file (pours, overrides, history).
 - Revit: pour editor UI, Parts-based hosting, update-in-place.
 

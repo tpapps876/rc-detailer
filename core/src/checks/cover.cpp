@@ -172,13 +172,13 @@ std::vector<Issue> concreteCover(const std::vector<Bar>& bars, const Concrete& c
         issues.push_back({Severity::Error, key.first,
                           std::to_string(w.bars) + " bar(s) of mark " + key.second +
                               " leave the concrete (worst " + w.barId + ", up to " + fmt(w.value) + " mm outside)",
-                          {w.barId}, w.at});
+                          {w.barId}, w.at, "outside:" + key.second});
     for (const auto& [key, w] : shortCover)
         issues.push_back({Severity::Warning, key.first,
                           std::to_string(w.bars) + " bar(s) of mark " + key.second + " have " + fmt(w.value) +
                               " mm cover, below the " + fmt(required.at(key)) + " mm allowed (worst " + w.barId +
                               "; EC2 4.4.1: c_nom - 10 mm, not below the bar diameter)",
-                          {w.barId}, w.at});
+                          {w.barId}, w.at, "cover:" + key.second});
     return issues;
 }
 

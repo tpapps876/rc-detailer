@@ -180,6 +180,8 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("standard")] public JsonObject? Standard { get; set; }
         // Drawing styles (project/sheets/views/members). Kept raw: the add-in stores and passes it through.
         [JsonPropertyName("presentation")] public JsonObject? Presentation { get; set; }
+        // Tolerances and approved findings: passed through, kept with the recipe.
+        [JsonPropertyName("clashRules")] public JsonObject? ClashRules { get; set; }
         // Sheets of views (kept raw, like presentation).
         [JsonPropertyName("drawings")] public JsonObject? Drawings { get; set; }
     }
@@ -270,6 +272,8 @@ namespace RcDetailer.Revit.Exchange
         // Clash / cover findings: the bars involved and the worst location (mm).
         [JsonPropertyName("bars")] public List<string> Bars { get; set; } = new();
         [JsonPropertyName("at")] public double[]? At { get; set; }
+        // Stable id of the finding, for approvals (clashRules.approved).
+        [JsonPropertyName("key")] public string? Key { get; set; }
     }
 
     public sealed class ResultDto

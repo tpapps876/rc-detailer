@@ -486,7 +486,7 @@ TEST_CASE("Clash resolver: nudges a link along its member") {
     std::vector<Bar> bars{linkAt(500), straightBar("S", "S1", 20, {505, 60, 45}, {505, 240, 45})};
     const std::map<std::string, double> covers{{"B", 30}, {"S1", 25}};
     const std::map<std::string, int> rank{{"B", 2}, {"S1", 1}};
-    const auto notes = detailing::resolveClashes(bars, c, covers, rank);
+    const auto notes = detailing::resolveClashes(bars, {}, c, covers, rank);
     // +5 (x 505) is right on top of it; -5 (x 495): sqrt(10^2 + 11^2) = 14.9 clears.
     CHECK(notes.size() == 1 && notes[0].message.find("link L") != std::string::npos);
     CHECK(notes[0].message.find("moved 5 mm") != std::string::npos);
@@ -502,7 +502,7 @@ TEST_CASE("Clash resolver: steps the lower-priority bar, keeping cover") {
         const checks::Concrete c{{{{0, 0, 0}, {1000, 300, top}}}, {}};
         std::vector<Bar> bars{straightBar("B", "B1", 20, {40, 150, 60}, {960, 150, 60}),
                               straightBar("S", "S1", 12, {500, 40, 70}, {500, 260, 70})};
-        const auto notes = detailing::resolveClashes(bars, c, covers, rank);
+        const auto notes = detailing::resolveClashes(bars, {}, c, covers, rank);
         return std::pair{notes, bars};
     };
     // Deep block: away first, +5 (z 75) gives 15 < 15.5; +10 (z 80) gives 20: stepped over.
@@ -521,4 +521,59 @@ TEST_CASE("Clash resolver: standard switch round-trips through the model JSON") 
     m.standard.maxLinkShift = 30;
     const Model back = exchange::modelFromJson(exchange::modelToJson(m));
     CHECK(!back.standard.autoResolveClashes && back.standard.maxLinkShift == 30);
+}
+
+TEST_CASE("Clash resolver: moves a bar across its mat clear of a cast-in") {
+    // 1000 x 1000 x 300 slab; H12 along x at y 500, z 40 runs through a sleeve
+    // x 400..600, y 480..560. Clear zone (sleeve + 6 radius): y 474..566.
+    const checks::Concrete c{{{{0, 0, 0}, {1000, 1000, 300}}}, {}};
+    CastInItem sleeve;
+    sleeve.id = "SL1";
+    sleeve.type = CastInType::Sleeve;
+    sleeve.envelope = {{400, 480, 0}, {600, 560, 300}};
+    std::vector<Bar> bars{straightBar("S", "S1", 12, {40, 500, 40}, {960, 500, 40})};
+    const auto notes = detailing::resolveClashes(bars, {sleeve}, c, {{"S1", 25}}, {});
+    // Smallest clear move in the mat (y, before z): -30 to y 470 (+70 the other way).
+    CHECK(notes.size() == 1 && notes[0].message.find("moved 30 mm clear of cast-in Sleeve SL1") != std::string::npos);
+    CHECK(bars[0].path[0].y == 470 && bars[0].path[0].z == 40);
+    CHECK(checks::castInClashes(bars, {sleeve}).empty());
+}
+
+TEST_CASE("Clash rules: keys, approvals and stale approvals") {
+    Bar a = straightBar("A", "M1", 20, {0, 0, 0}, {1000, 0, 0});
+    Bar b = straightBar("B", "M2", 16, {500, -500, 10}, {500, 500, 10});
+    a.mark = "M1/01";
+    b.mark = "M2/01";
+    auto issues = checks::barClashes({a, b});
+    CHECK(issues.size() == 1 && issues[0].key == "bar:M1/01|M2/01");
+
+    checks::applyApprovals(issues, {{"bar:M1/01|M2/01", "crossing by design, TP"}, {"cover:X/01", ""}});
+    CHECK(issues.size() == 2);
+    CHECK(issues[0].severity == Severity::Info && issues[0].message.rfind("Approved: Bar clash", 0) == 0);
+    CHECK(issues[0].message.find("(crossing by design, TP)") != std::string::npos);
+    CHECK(issues[1].message.find("cover:X/01 matches no finding") != std::string::npos);
+
+    // Cast-in findings: one per item and mark.
+    CastInItem sleeve;
+    sleeve.id = "SL1";
+    sleeve.envelope = {{400, -50, -50}, {600, 50, 50}};
+    Bar a2 = a;
+    a2.id = "A2";
+    const auto cast = checks::castInClashes({a, a2}, {sleeve});
+    CHECK(cast.size() == 1 && cast[0].key == "castin:SL1|M1/01" && cast[0].barIds.size() == 2);
+    CHECK(cast[0].message.find("2 bar(s) of mark M1/01") != std::string::npos);
+}
+
+TEST_CASE("Clash rules: round-trip through the model JSON; tolerance applies") {
+    Model m = examples::beamFrame();
+    m.clashRules.barTolerance = 2;
+    m.clashRules.castInClearance = 10;
+    m.clashRules.approved = {{"bar:X|Y", "ok"}};
+    const Model back = exchange::modelFromJson(exchange::modelToJson(m));
+    CHECK(back.clashRules.barTolerance == 2 && back.clashRules.castInClearance == 10);
+    CHECK(back.clashRules.approved.size() == 1 && back.clashRules.approved[0].note == "ok");
+    // The unmatched approval is reported by the engine.
+    const auto run = runDetailing(back);
+    CHECK(std::any_of(run.issues.begin(), run.issues.end(),
+                      [](const Issue& i) { return i.message.find("bar:X|Y matches no finding") != std::string::npos; }));
 }

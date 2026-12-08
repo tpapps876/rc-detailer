@@ -122,15 +122,19 @@ DetailingRun runDetailing(const Model& model) {
     if (model.standard.autoResolveClashes) {
         detailing::ClashResolveOptions opt;
         opt.maxLinkShift = model.standard.maxLinkShift;
-        auto fixes = detailing::resolveClashes(run.bars, concrete, covers, detailing::memberPriority(model), opt);
+        opt.maxCastInShift = model.standard.maxCastInShift;
+        opt.barTolerance = model.clashRules.barTolerance;
+        opt.castInClearance = model.clashRules.castInClearance;
+        auto fixes = detailing::resolveClashes(run.bars, run.castIns, concrete, covers, detailing::memberPriority(model), opt);
         run.issues.insert(run.issues.end(), fixes.begin(), fixes.end());
     }
-    auto clashes = checks::castInClashes(run.bars, run.castIns);
+    auto clashes = checks::castInClashes(run.bars, run.castIns, model.clashRules.castInClearance);
     run.issues.insert(run.issues.end(), clashes.begin(), clashes.end());
-    auto barClashes = checks::barClashes(run.bars);
+    auto barClashes = checks::barClashes(run.bars, model.clashRules.barTolerance);
     run.issues.insert(run.issues.end(), barClashes.begin(), barClashes.end());
     auto cover = checks::concreteCover(run.bars, concrete, covers);
     run.issues.insert(run.issues.end(), cover.begin(), cover.end());
+    checks::applyApprovals(run.issues, model.clashRules.approved);
     auto stock = checks::stockLength(run.bars, model.standard.stockLength);
     run.issues.insert(run.issues.end(), stock.begin(), stock.end());
     return run;

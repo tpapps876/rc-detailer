@@ -1,5 +1,6 @@
 #include "rcd/detailing/clash_resolver.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <sstream>
@@ -51,6 +52,34 @@ bool coverOk(const Bar& bar, const checks::Concrete& concrete, const std::map<st
     return checks::concreteCover({bar}, concrete, nominal).empty();
 }
 
+// Directions a bar may move clear of a cast-in: a link along its member; otherwise the axes
+// normal to its longest leg, horizontal first (stays in its mat / layer).
+std::vector<Vec3> sideways(const Bar& bar) {
+    if (bar.role == BarRole::Link) {
+        if (auto n = linkNormal(bar)) return {*n};
+        return {};
+    }
+    size_t longest = 0;
+    double best = -1;
+    for (size_t i = 0; i + 1 < bar.path.size(); ++i)
+        if (const double l = length(bar.path[i + 1] - bar.path[i]); l > best) {
+            best = l;
+            longest = i;
+        }
+    const auto u = unit(bar.path[longest + 1] - bar.path[longest]);
+    if (!u) return {};
+    std::vector<Vec3> horizontal, vertical;
+    for (const Vec3 axis : {Vec3{1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, 0, 1}})
+        if (std::abs(dot(axis, *u)) < 1e-6) (axis.z != 0 ? vertical : horizontal).push_back(axis);
+    horizontal.insert(horizontal.end(), vertical.begin(), vertical.end());
+    return horizontal;
+}
+
+bool hitsAnyCastIn(const Bar& bar, const std::vector<CastInItem>& castIns, double clearance) {
+    return std::any_of(castIns.begin(), castIns.end(),
+                       [&](const CastInItem& c) { return checks::barHitsCastIn(bar, c, clearance); });
+}
+
 }  // namespace
 
 std::map<std::string, int> memberPriority(const Model& model) {
@@ -62,19 +91,54 @@ std::map<std::string, int> memberPriority(const Model& model) {
     return rank;
 }
 
-std::vector<Issue> resolveClashes(std::vector<Bar>& bars, const checks::Concrete& concrete,
+std::vector<Issue> resolveClashes(std::vector<Bar>& bars, const std::vector<CastInItem>& castIns,
+                                  const checks::Concrete& concrete,
                                   const std::map<std::string, double>& nominalCover,
                                   const std::map<std::string, int>& priority, const ClashResolveOptions& opt) {
+    // A moved bar must be clear of every bar and cast-in and keep its cover.
+    auto clear = [&](size_t i) {
+        return !checks::clashesWithAny(bars, i, opt.barTolerance) && !hitsAnyCastIn(bars[i], castIns, opt.castInClearance) &&
+               coverOk(bars[i], concrete, nominalCover);
+    };
+    // Tries the moves in order (smallest first, both ways); keeps the first that is clear.
+    auto tryMoves = [&](size_t i, const std::vector<Vec3>& dirs, double limit) -> std::optional<Vec3> {
+        const Bar original = bars[i];
+        for (double s = opt.step; s <= limit + 1e-9; s += opt.step)
+            for (const Vec3 d : dirs)
+                for (double sign : {1.0, -1.0}) {
+                    const Vec3 by = d * (sign * s);
+                    translate(bars[i], by);
+                    if (clear(i)) return by;
+                    bars[i] = original;
+                }
+        return std::nullopt;
+    };
+    std::vector<Issue> notes;
+
+    // Cast-ins first: they cannot move, and bars moved clear of them then take part in the bar checks.
+    for (const auto& item : castIns)
+        for (size_t i = 0; i < bars.size(); ++i) {
+            if (!checks::barHitsCastIn(bars[i], item, opt.castInClearance)) continue;
+            const auto by = tryMoves(i, sideways(bars[i]), opt.maxCastInShift);
+            if (!by) continue;
+            std::ostringstream msg;
+            msg << "Clash resolved: " << (bars[i].role == BarRole::Link ? "link " : "bar ") << bars[i].id << " ("
+                << bars[i].mark << ") moved " << std::lround(length(*by)) << " mm clear of cast-in "
+                << toString(item.type) << " " << item.id;
+            notes.push_back({Severity::Info, bars[i].memberId, msg.str(), {bars[i].id},
+                             (item.envelope.min + item.envelope.max) * 0.5});
+        }
+
     auto rankOf = [&](const Bar& b) {
         const auto it = priority.find(b.memberId);
         return it == priority.end() ? 0 : it->second;
     };
-    std::vector<Issue> notes;
     for (int pass = 0; pass < opt.maxPasses; ++pass) {
         bool moved = false;
-        for (const auto& c : checks::findBarClashes(bars)) {
+        for (const auto& c : checks::findBarClashes(bars, opt.barTolerance)) {
             // Earlier moves in this pass may have cleared it already.
-            if (!checks::clashesWithAny(bars, c.a) || !checks::clashesWithAny(bars, c.b)) continue;
+            if (!checks::clashesWithAny(bars, c.a, opt.barTolerance) || !checks::clashesWithAny(bars, c.b, opt.barTolerance))
+                continue;
             const Bar& a = bars[c.a];
             const Bar& b = bars[c.b];
             const bool aLink = a.role == BarRole::Link, bLink = b.role == BarRole::Link;
@@ -87,24 +151,13 @@ std::vector<Issue> resolveClashes(std::vector<Bar>& bars, const checks::Concrete
 
             const auto dir = nudgeLink ? linkNormal(bars[mi]) : stepDirection(bars[mi], bars[oi]);
             if (!dir) continue;
-            // Candidate moves, smallest first, both ways (links), or away first (steps).
-            const double limit = nudgeLink ? opt.maxLinkShift : 2 * c.need + opt.step;
             const Bar original = bars[mi];
-            std::optional<double> kept;
-            for (double s = opt.step; s <= limit + 1e-9 && !kept; s += opt.step)
-                for (double sign : {1.0, -1.0}) {
-                    translate(bars[mi], *dir * (sign * s));
-                    if (!checks::clashesWithAny(bars, mi) && coverOk(bars[mi], concrete, nominalCover)) {
-                        kept = sign * s;
-                        break;
-                    }
-                    bars[mi] = original;
-                }
-            if (!kept) continue;
+            const auto by = tryMoves(mi, {*dir}, nudgeLink ? opt.maxLinkShift : 2 * c.need + opt.step);
+            if (!by) continue;
             moved = true;
             std::ostringstream msg;
             msg << "Clash resolved: " << (nudgeLink ? "link " : "bar ") << original.id << " (" << original.mark
-                << ") moved " << std::lround(std::abs(*kept)) << " mm " << (nudgeLink ? "along the member" : "over/under")
+                << ") moved " << std::lround(length(*by)) << " mm " << (nudgeLink ? "along the member" : "over/under")
                 << " clear of " << bars[oi].id;
             notes.push_back({Severity::Info, original.memberId, msg.str(), {original.id, bars[oi].id}, c.at});
         }

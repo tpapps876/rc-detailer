@@ -9,19 +9,28 @@
 
 namespace rcd::checks {
 
+bool barHitsCastIn(const Bar& bar, const CastInItem& item, double clearance) {
+    const double g = bar.dia / 2.0 + clearance;
+    const Solid zone({{item.envelope.min - Vec3{g, g, g}, item.envelope.max + Vec3{g, g, g}}});
+    return lengthInside(bar.path, zone) > 0;
+}
+
 std::vector<Issue> castInClashes(const std::vector<Bar>& bars, const std::vector<CastInItem>& items,
                                  double clearance) {
     std::vector<Issue> issues;
-    for (const auto& item : items)
-        for (const auto& bar : bars) {
-            const double g = bar.dia / 2.0 + clearance;
-            const Solid zone({{item.envelope.min - Vec3{g, g, g}, item.envelope.max + Vec3{g, g, g}}});
-            if (lengthInside(bar.path, zone) > 0)
-                issues.push_back({Severity::Warning, bar.memberId,
-                                  "Bar " + bar.id + " (" + bar.mark + ") clashes with cast-in " +
-                                      toString(item.type) + " " + item.id,
-                                  {bar.id}, (item.envelope.min + item.envelope.max) * 0.5});
+    for (const auto& item : items) {
+        std::map<std::string, std::vector<const Bar*>> byMark;
+        for (const auto& bar : bars)
+            if (barHitsCastIn(bar, item, clearance)) byMark[bar.mark].push_back(&bar);
+        for (const auto& [mark, hit] : byMark) {
+            std::vector<std::string> ids;
+            for (const auto* b : hit) ids.push_back(b->id);
+            issues.push_back({Severity::Warning, hit.front()->memberId,
+                              std::to_string(hit.size()) + " bar(s) of mark " + mark + " clash with cast-in " +
+                                  toString(item.type) + " " + item.id + " (first " + hit.front()->id + ")",
+                              ids, (item.envelope.min + item.envelope.max) * 0.5, "castin:" + item.id + "|" + mark});
         }
+    }
     return issues;
 }
 
@@ -137,9 +146,25 @@ std::vector<Issue> barClashes(const std::vector<Bar>& bars, double tolerance) {
         msg << "Bar clash: " << marks.first << " with " << marks.second << " (" << g.pairs << " bar pair"
             << (g.pairs == 1 ? "" : "s") << "; worst " << std::lround(g.worstGap) << " mm c/c, needs "
             << std::lround(g.need) << ")";
-        issues.push_back({Severity::Warning, g.memberA, msg.str(), {g.barA, g.barB}, g.at});
+        issues.push_back({Severity::Warning, g.memberA, msg.str(), {g.barA, g.barB}, g.at,
+                          "bar:" + marks.first + "|" + marks.second});
     }
     return issues;
+}
+
+void applyApprovals(std::vector<Issue>& issues, const std::vector<ApprovedClash>& approved) {
+    std::vector<Issue> stale;
+    for (const auto& a : approved) {
+        bool used = false;
+        for (auto& i : issues) {
+            if (i.key.empty() || i.key != a.key || i.severity == Severity::Info) continue;
+            i.severity = Severity::Info;
+            i.message = "Approved: " + i.message + (a.note.empty() ? "" : " (" + a.note + ")");
+            used = true;
+        }
+        if (!used) stale.push_back({Severity::Info, "", "Clash approval " + a.key + " matches no finding; remove it"});
+    }
+    issues.insert(issues.end(), stale.begin(), stale.end());
 }
 
 }  // namespace rcd::checks

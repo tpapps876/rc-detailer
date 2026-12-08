@@ -10,7 +10,11 @@ namespace rcd::checks {
 // Clearance required between a bar surface and a cast-in item (mm).
 constexpr double kCastInClearance = 0.0;
 
+// Whether a bar's surface (plus clearance) enters the item.
+bool barHitsCastIn(const Bar& bar, const CastInItem& item, double clearance = kCastInClearance);
+
 // A bar clashes if its centreline, grown by its radius plus clearance, enters the item.
+// One issue per item and mark, with the number of bars.
 std::vector<Issue> castInClashes(const std::vector<Bar>& bars, const std::vector<CastInItem>& items,
                                  double clearance = kCastInClearance);
 
@@ -34,5 +38,9 @@ bool clashesWithAny(const std::vector<Bar>& bars, std::size_t index, double tole
 // Coaxial parallel segments of the same member are laps (modelled coaxially) and skipped.
 // One issue per pair of marks, with the number of clashing bar pairs and the worst case.
 std::vector<Issue> barClashes(const std::vector<Bar>& bars, double tolerance = kBarContactTolerance);
+
+// Approved findings (matched by Issue::key) become INFO "Approved: ..." with the note; an
+// approval that matches nothing is reported (INFO) so stale ones can be removed.
+void applyApprovals(std::vector<Issue>& issues, const std::vector<ApprovedClash>& approved);
 
 }  // namespace rcd::checks
