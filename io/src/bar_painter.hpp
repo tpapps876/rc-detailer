@@ -18,6 +18,9 @@ struct PaintedBar {
     double dx = 0;  // drawing offset along x (mm), e.g. to separate lapped bars
 };
 
+// Colour of a pour by casting sequence (shared by the elevations so colours match).
+const char* pourColour(int sequence);
+
 using Projector = std::function<std::pair<double, double>(Vec3)>;  // model mm -> SVG px
 using StyleOf = std::function<PresentationStyle(const Bar&)>;
 

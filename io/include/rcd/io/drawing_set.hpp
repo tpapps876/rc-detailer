@@ -12,7 +12,7 @@
 
 namespace rcd::io {
 
-enum class ViewKind { PourView, ColumnElevation };
+enum class ViewKind { PourView, ColumnElevation, BeamElevation, WallElevation };
 
 const char* toString(ViewKind k);
 std::optional<ViewKind> parseViewKind(const std::string& s);
@@ -20,7 +20,7 @@ std::optional<ViewKind> parseViewKind(const std::string& s);
 struct ViewDef {
     std::string id;      // unique in the set; presentation.views is keyed by it
     ViewKind kind = ViewKind::PourView;
-    std::string target;  // pour id or column member id
+    std::string target;  // pour id, or the column / beam / wall member id
 };
 
 struct SheetDef {
@@ -33,8 +33,9 @@ struct DrawingSet {
     std::vector<SheetDef> sheets;
 };
 
-// One sheet per pour in casting order ("P<seq>", its pour view), then one sheet with every
-// column elevation ("COLUMNS"). View ids match the writers' defaults: "pour:<id>", "elevation:<id>".
+// One sheet per pour in casting order ("P<seq>", its pour view), then one sheet each for the
+// column, beam and wall elevations ("COLUMNS", "BEAMS", "WALLS"; omitted when empty).
+// View ids match the writers' defaults: "pour:<id>", "elevation:<id>".
 DrawingSet defaultDrawingSet(const DetailingRun& run, const Model& model);
 
 // Problems that would stop a view being drawn: unknown targets, duplicate ids.

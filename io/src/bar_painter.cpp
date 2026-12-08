@@ -6,6 +6,12 @@
 #include <tuple>
 
 namespace rcd::io::detail {
+
+const char* pourColour(int sequence) {
+    static const char* palette[] = {"#4C78A8", "#F58518", "#54A24B", "#E45756",
+                                    "#72B7B2", "#B279A2", "#EECA3B", "#9D755D"};
+    return palette[(std::max(sequence, 1) - 1) % 8];
+}
 namespace {
 
 void polyline(std::ostream& os, const PaintedBar& pb, const Projector& project, double width) {

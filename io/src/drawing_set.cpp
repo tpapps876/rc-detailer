@@ -13,7 +13,14 @@ namespace rcd::io {
 namespace {
 
 constexpr std::pair<const char*, ViewKind> kKinds[] = {{"PourView", ViewKind::PourView},
-                                                        {"ColumnElevation", ViewKind::ColumnElevation}};
+                                                        {"ColumnElevation", ViewKind::ColumnElevation},
+                                                        {"BeamElevation", ViewKind::BeamElevation},
+                                                        {"WallElevation", ViewKind::WallElevation}};
+
+template <typename Members>
+bool hasMember(const Members& members, const std::string& id) {
+    return std::any_of(members.begin(), members.end(), [&](const auto& m) { return m.id == id; });
+}
 
 const Column* columnOf(const Model& model, const std::string& id) {
     for (const auto& c : model.columns)
@@ -26,7 +33,23 @@ bool hasPour(const DetailingRun& run, const std::string& id) {
 }
 
 bool drawable(const ViewDef& v, const DetailingRun& run, const Model& model) {
-    return v.kind == ViewKind::PourView ? hasPour(run, v.target) : columnOf(model, v.target) != nullptr;
+    switch (v.kind) {
+        case ViewKind::PourView: return hasPour(run, v.target);
+        case ViewKind::ColumnElevation: return columnOf(model, v.target) != nullptr;
+        case ViewKind::BeamElevation: return hasMember(model.beams, v.target);
+        case ViewKind::WallElevation: return hasMember(model.walls, v.target);
+    }
+    return false;
+}
+
+const char* targetNoun(ViewKind k) {
+    switch (k) {
+        case ViewKind::PourView: return "pour";
+        case ViewKind::ColumnElevation: return "column";
+        case ViewKind::BeamElevation: return "beam";
+        case ViewKind::WallElevation: return "wall";
+    }
+    return "target";
 }
 
 // Width and height of an SVG written by this library (root attributes width='..' height='..').
@@ -67,12 +90,19 @@ DrawingSet defaultDrawingSet(const DetailingRun& run, const Model& model) {
     for (const auto& p : run.pours)
         set.sheets.push_back({"P" + std::to_string(p.sequence), "Pour " + std::to_string(p.sequence) + ": " + p.name,
                               {{"pour:" + p.id, ViewKind::PourView, p.id}}});
-    if (!model.columns.empty()) {
-        SheetDef cols{"COLUMNS", "Column elevations", {}};
-        for (const auto& c : model.columns)
-            cols.views.push_back({"elevation:" + c.column.id, ViewKind::ColumnElevation, c.column.id});
-        set.sheets.push_back(std::move(cols));
-    }
+    auto addSheet = [&](const char* id, const char* title, ViewKind kind, const std::vector<std::string>& ids) {
+        if (ids.empty()) return;
+        SheetDef sheet{id, title, {}};
+        for (const auto& m : ids) sheet.views.push_back({"elevation:" + m, kind, m});
+        set.sheets.push_back(std::move(sheet));
+    };
+    std::vector<std::string> cols, beams, walls;
+    for (const auto& c : model.columns) cols.push_back(c.column.id);
+    for (const auto& b : model.beams) beams.push_back(b.id);
+    for (const auto& w : model.walls) walls.push_back(w.id);
+    addSheet("COLUMNS", "Column elevations", ViewKind::ColumnElevation, cols);
+    addSheet("BEAMS", "Beam elevations", ViewKind::BeamElevation, beams);
+    addSheet("WALLS", "Wall elevations", ViewKind::WallElevation, walls);
     return set;
 }
 
@@ -84,8 +114,8 @@ std::vector<std::string> validateDrawingSet(const DrawingSet& set, const Detaili
         for (const auto& v : s.views) {
             if (!views.insert(v.id).second) problems.push_back("Duplicate view id " + v.id);
             if (!drawable(v, run, model))
-                problems.push_back("Sheet " + s.id + ", view " + v.id + ": unknown " +
-                                   (v.kind == ViewKind::PourView ? "pour " : "column ") + v.target);
+                problems.push_back("Sheet " + s.id + ", view " + v.id + ": unknown " + targetNoun(v.kind) + " " +
+                                   v.target);
         }
     }
     return problems;
@@ -103,8 +133,16 @@ void writeSheetSvg(std::ostream& os, const DetailingRun& run, const Model& model
         if (!drawable(v, run, model)) continue;
         std::ostringstream s;
         const ViewContext ctx{v.id, sheet.id};
-        if (v.kind == ViewKind::PourView) writePourViewSvg(s, run, v.target, {}, presentation, ctx);
-        else writeColumnElevationSvg(s, run, *columnOf(model, v.target), presentation, ctx);
+        switch (v.kind) {
+            case ViewKind::PourView: writePourViewSvg(s, run, v.target, {}, presentation, ctx); break;
+            case ViewKind::ColumnElevation:
+                writeColumnElevationSvg(s, run, *columnOf(model, v.target), presentation, ctx);
+                break;
+            case ViewKind::BeamElevation:
+            case ViewKind::WallElevation:
+                writeMemberElevationSvg(s, run, model, v.target, presentation, ctx);
+                break;
+        }
         const auto [w, h] = svgSize(s.str());
         placed.push_back({s.str(), w, h});
     }

@@ -119,3 +119,46 @@ TEST_CASE("Drawings: sheet and view styles, validation, JSON round trip") {
     CHECK(back && back->sheets.size() == 1 && back->sheets[0].views[1].kind == io::ViewKind::ColumnElevation);
     CHECK(!exchange::drawingSetFromJson(exchange::modelToJson(m)));  // absent -> default set
 }
+
+#include "rcd/examples/beam_frame.hpp"
+#include "rcd/io/svg_elevation.hpp"
+
+TEST_CASE("Drawings: beam and wall elevations") {
+    // Default sets gain BEAMS / WALLS sheets.
+    const Model beamModel = examples::beamFrame();
+    const auto beamRun = runDetailing(beamModel);
+    const auto beamSet = io::defaultDrawingSet(beamRun, beamModel);
+    CHECK(beamSet.sheets.back().id == "BEAMS" && beamSet.sheets.back().views[0].kind == io::ViewKind::BeamElevation);
+
+    const Model wallModel = examples::wallSlab();
+    const auto wallRun = runDetailing(wallModel);
+    const auto wallSet = io::defaultDrawingSet(wallRun, wallModel);
+    CHECK(wallSet.sheets.back().id == "WALLS" && wallSet.sheets.back().views[0].target == "W1");
+
+    // Every B1 bar is drawn; a wall shows its near face only (bars on the lower-y side).
+    std::ostringstream b;
+    io::writeMemberElevationSvg(b, beamRun, beamModel, "B1");
+    const auto b1 = std::count_if(beamRun.bars.begin(), beamRun.bars.end(), [](const Bar& x) { return x.memberId == "B1"; });
+    CHECK(b.str().find("Beam B1 elevation") != std::string::npos);
+    CHECK(occurrences(b.str(), "<polyline") == static_cast<size_t>(b1));
+
+    std::ostringstream w;
+    io::writeMemberElevationSvg(w, wallRun, wallModel, "W1");
+    const auto nearFace = std::count_if(wallRun.bars.begin(), wallRun.bars.end(), [](const Bar& x) {
+        return x.memberId == "W1" && x.path[longestVerticalSegment(x.path)].y < 0;
+    });
+    CHECK(nearFace > 0);
+    CHECK(occurrences(w.str(), "<polyline") == static_cast<size_t>(nearFace));
+
+    // Kind must match the member; a column is not a beam/wall elevation target.
+    io::DrawingSet bad{{{"S", "bad", {{"v", io::ViewKind::BeamElevation, "W1"}}}}};
+    CHECK(io::validateDrawingSet(bad, wallRun, wallModel).size() == 1);
+    bool threw = false;
+    try {
+        std::ostringstream o;
+        io::writeMemberElevationSvg(o, beamRun, beamModel, "C1");
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    CHECK(threw);
+}

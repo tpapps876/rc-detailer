@@ -361,7 +361,7 @@ std::optional<io::DrawingSet> drawingSetFromJson(const std::string& text) {
             for (const auto& vj : optional(sj, "views", json::array())) {
                 const std::string kind = vj.at("kind");
                 const auto k = io::parseViewKind(kind);
-                if (!k) throw FormatError("Unknown view kind: " + kind + " (PourView, ColumnElevation)");
+                if (!k) throw FormatError("Unknown view kind: " + kind + " (PourView, ColumnElevation, BeamElevation, WallElevation)");
                 sheet.views.push_back({vj.at("id"), *k, vj.at("target")});
             }
             set.sheets.push_back(std::move(sheet));

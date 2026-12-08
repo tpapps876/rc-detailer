@@ -41,7 +41,7 @@ core/                    rcd_core: the engine (no I/O)
     detailing/marking.hpp      bar marks, shared across detail groups
 io/                      rcd_io: outputs (BBS CSV, pour cards, column elevation, pour views with faded context)
   presentation.hpp       detailing styles (AllBars, SingleLine, Typical) and style resolution
-  drawing_set.hpp        sheets of views (pour views, column elevations), one SVG per sheet
+  drawing_set.hpp        sheets of views (pour views, column/beam/wall elevations), one SVG per sheet
   src/bar_painter        internal: draws bars in the resolved style, shared by every drawing writer
 exchange/                rcd_exchange: rcd.model/1 and rcd.result/1 JSON (nlohmann/json)
 capi/                    rcd_capi: shared library with a C ABI (rcd_run) for P/Invoke
@@ -116,7 +116,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Presentation only: the engine, the BBS and the Revit rebar are unchanged by style. Lives in `io/`, never `core/`.
 - Every drawing writer paints bars through `bar_painter`, so a new style is added in one place.
 - Stored in the model JSON as `presentation` (see exchange format); CLI `--style` sets the project default.
-- Sheets and views (`io/drawing_set`): a drawing set is sheets, each holding views (`PourView` of a pour, `ColumnElevation` of a column). Sheet and view ids are the keys styles are set on. Stored as `drawings` in the model JSON; without one the default is a sheet per pour plus a column sheet. Each sheet is one SVG with its views placed side by side under a title block; unknown targets are reported and skipped.
+- Sheets and views (`io/drawing_set`): a drawing set is sheets, each holding views (`PourView` of a pour, `ColumnElevation` / `BeamElevation` / `WallElevation` of a member; wall elevations show the near face). Sheet and view ids are the keys styles are set on. Stored as `drawings` in the model JSON; without one the default is a sheet per pour plus COLUMNS, BEAMS and WALLS elevation sheets. Each sheet is one SVG with its views placed side by side under a title block; unknown targets are reported and skipped.
 
 ### Junction hierarchy (so far)
 - Column > beam: column bars and links run through the beam-column node; beam links stop at column faces; beam longitudinal bars run through.
@@ -150,7 +150,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 ## Planned modules (not built yet)
 - C++ IFC import (IfcOpenShell + Open CASCADE) replacing the Python importer once real solids are needed.
 - More junction rules: U-bars round wall openings, corner U-bar option for wall corners; Revit UI for opening/standard switches.
-- Sheets: more view kinds (beam/wall elevations, sections, plans), sheet sizes and title blocks, PDF output; UI to arrange sheets; Revit: map sheets/views and styles to Revit sheets, rebar presentation modes and view-level visibility.
+- Sheets: more view kinds (sections, slab plans, far-face wall elevations), sheet sizes and title blocks, PDF output; UI to arrange sheets; Revit: map sheets/views and styles to Revit sheets, rebar presentation modes and view-level visibility.
 - More styles (e.g. schematic "bar range" only, section-only views).
 - `zones/` user detailing zones with rule priority.
 - Integral clash detection (`checks/`, built into the workflow, not a separate step):
