@@ -72,7 +72,12 @@ class Ifc2RcdTest(unittest.TestCase):
         subprocess.run([rcd, "--write-example", str(d / "example.json")], check=True, capture_output=True)
         ifc2rcd.main([self.ifc, "-o", str(d / "model.json"), "--ids", "name", "--recipe", str(d / "example.json")])
         subprocess.run([rcd, "--model", str(d / "model.json"), "--out", str(d / "from_ifc")], check=True, capture_output=True)
-        subprocess.run([rcd, "--out", str(d / "builtin")], check=True, capture_output=True)
+        # The IFC also designs its slabs, and slab designs shape the column head (bobs under
+        # the roof slab top mat), so give the built-in example the same slab members.
+        example = json.loads((d / "example.json").read_text())
+        example["slabs"] = json.loads((d / "model.json").read_text())["slabs"]
+        (d / "builtin.json").write_text(json.dumps(example))
+        subprocess.run([rcd, "--model", str(d / "builtin.json"), "--out", str(d / "builtin")], check=True, capture_output=True)
         # Same column + same pours => identical column schedule (the IFC also has a beam).
         column_rows = lambda p: [r for r in p.read_text().splitlines() if ",C1," in r]
         self.assertEqual(column_rows(d / "from_ifc" / "schedule.csv"), column_rows(d / "builtin" / "schedule.csv"))
