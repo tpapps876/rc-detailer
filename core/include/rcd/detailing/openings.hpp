@@ -24,6 +24,7 @@ struct OpeningsInput {
     double cover = 0;  // cover to the opening faces and member edges
     int fck = 32, fyk = 500;
     Box3 member;       // the member's element box
+    bool uBars = false;  // U-bars round the opening (walls, standard.wallOpeningUBars)
 };
 
 // Cuts `bars` (one member's) at the openings in that member and appends trimmers.
@@ -35,6 +36,11 @@ struct OpeningsInput {
 // in the plane just inside the innermost layer of each face (clear of the mats and trimmers).
 // Corners on a member edge (a door at the wall base) get none; diagonals are clipped to the
 // member less cover and dropped if under lbd long.
+// U-bars (in.uBars): wherever a bar is cut on both faces, a U across the thickness closes the
+// cut ends at the opening face (cover + U radius from it), legs a tension lap back along the
+// faces, coaxial with the cut bars (modelled as laps). Bars then stop, and trimmers start,
+// 2 x the largest bar dia further from the opening, so the U fits between, and corner
+// diagonals clear the U-bars by the same amount.
 void applyOpenings(std::vector<Bar>& bars, const std::vector<Opening>& openings, const OpeningsInput& in,
                    const DetailingStandard& st, std::vector<Issue>& issues);
 

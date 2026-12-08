@@ -1,6 +1,7 @@
 #include "rcd/detailing/wall_detailer.hpp"
 
 #include <algorithm>
+#include <set>
 #include <cmath>
 #include <tuple>
 #include <numbers>
@@ -264,6 +265,7 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
     const WallEnd* endEnd = nullptr;
     for (const auto& e : ctx.ends) (e.atStart ? startEnd : endEnd) = &e;
     k = 0;
+    std::set<const WallEnd*> uCornerEnds;
     for (double z : wallHorizontalLevels(wall, el->box, st, head, ctx.keepOutZ)) {
         const double lap = bs8666::roundUp(
             ec2::lapLength({H.dia, d.fck, d.fyk, ec2::goodBond(z - f.z0, height), 100.0}), st.lapRounding);
@@ -281,10 +283,21 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
             const double s = e.atStart ? 1.0 : -1.0;
             return e.barU + (crossed ? s * H.dia : 0.0) - s * H.dia / 2.0;  // outer face of the turn
         };
+        // Corner U-bar option: at an L corner (both faces' legs turn the same way) the faces run
+        // straight to 2 dia short of the turn and one U per level closes the end, its legs
+        // lapping the faces (coaxial: modelled as laps).
+        auto uCorner = [&](const WallEnd* e) {
+            return st.wallCornerUBars && e && legDir(*e, hFaces[0]) == legDir(*e, hFaces[1]);
+        };
+        const bool uStart = uCorner(startEnd), uEnd = uCorner(endEnd);
         for (int face = 0; face < 2; ++face) {
             const double v = hFaces[face], other = hFaces[1 - face];
-            const double ua = startEnd ? turnU(*startEnd, v, other) : f.u0 + d.cover;
-            const double ub = endEnd ? turnU(*endEnd, v, other) : f.u1 - d.cover;
+            const double ua = uStart ? startEnd->barU + 2.0 * H.dia
+                              : startEnd ? turnU(*startEnd, v, other)
+                                         : f.u0 + d.cover;
+            const double ub = uEnd ? endEnd->barU - 2.0 * H.dia
+                              : endEnd ? turnU(*endEnd, v, other)
+                                       : f.u1 - d.cover;
             const auto segs = splitAtJoints(f.at(ua, v, z), f.dir(), ub - ua, pours, lap);
             for (size_t s = 0; s < segs.size(); ++s) {
                 Bar bar;
@@ -293,7 +306,8 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
                 bar.role = BarRole::Main;
                 bar.dia = H.dia;
                 const double a = ua + segs[s].from, b = ua + segs[s].to;
-                const bool turnA = startEnd && segs[s].atRunStart, turnB = endEnd && segs[s].atRunEnd;
+                const bool turnA = startEnd && !uStart && segs[s].atRunStart;
+                const bool turnB = endEnd && !uEnd && segs[s].atRunEnd;
                 const double ca = turnA ? a + H.dia / 2.0 : a, cb = turnB ? b - H.dia / 2.0 : b;
                 const double legLen = lap - H.dia / 2.0;
                 if (turnA) bar.path.push_back(f.at(ca, v + legDir(*startEnd, v) * legLen, z));
@@ -306,12 +320,29 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
                 out.bars.push_back(std::move(bar));
             }
         }
+        for (const WallEnd* e : {uStart ? startEnd : nullptr, uEnd ? endEnd : nullptr}) {
+            if (!e) continue;
+            uCornerEnds.insert(e);
+            const double into = e->atStart ? 1.0 : -1.0;  // from the end into the wall
+            const double tip = e->barU + into * lap;
+            Bar bar;
+            bar.id = wall.id + "-HU-" + std::to_string(++k);
+            bar.memberId = wall.id;
+            bar.role = BarRole::Main;
+            bar.dia = H.dia;
+            bar.path = {f.at(tip, hFaces[0], z), f.at(e->barU, hFaces[0], z), f.at(e->barU, hFaces[1], z),
+                        f.at(tip, hFaces[1], z)};
+            bar.shape = bs8666::uBar(lap, std::abs(hFaces[1] - hFaces[0]), lap);
+            out.bars.push_back(std::move(bar));
+        }
     }
-    applyOpenings(out.bars, ctx.openings, {f.alongX ? Axis::Y : Axis::X, d.cover, d.fck, d.fyk, el->box}, st,
-                  out.issues);
+    applyOpenings(out.bars, ctx.openings,
+                  {f.alongX ? Axis::Y : Axis::X, d.cover, d.fck, d.fyk, el->box, st.wallOpeningUBars}, st, out.issues);
     for (const auto& e : ctx.ends)
         out.issues.push_back({Severity::Info, wall.id,
-                              "Horizontals run into " + e.throughId + " and turn along its far face (lap length)"});
+                              uCornerEnds.count(&e)
+                                  ? "Horizontals run into " + e.throughId + " and are closed by U-bars at the corner"
+                                  : "Horizontals run into " + e.throughId + " and turn along its far face (lap length)"});
     return out;
 }
 

@@ -102,6 +102,8 @@ struct DetailingStandard {
     double firstLinkOffset = 50;        // first link above a joint (mm)
     double stockLength = 12000;         // max bar length before a warning (mm)
     bool openingDiagonals = true;       // diagonal bars at opening corners (good practice, not EC2)
+    bool wallOpeningUBars = true;       // U-bars round wall openings, lapping the cut bars (good practice)
+    bool wallCornerUBars = false;       // L corners: straight horizontals + a U-bar per level, not L-bars
     bool autoResolveClashes = true;     // nudge links / step bars clear of clashes (detailing/clash_resolver)
     double maxLinkShift = 50;           // largest automatic link nudge (mm)
     double maxCastInShift = 100;        // largest automatic move of a bar clear of a cast-in (mm)

@@ -225,6 +225,8 @@ json standardToJson(const DetailingStandard& s) {
             {"firstLinkOffset", s.firstLinkOffset},
             {"stockLength", s.stockLength},
             {"openingDiagonals", s.openingDiagonals},
+            {"wallOpeningUBars", s.wallOpeningUBars},
+            {"wallCornerUBars", s.wallCornerUBars},
             {"autoResolveClashes", s.autoResolveClashes},
             {"maxLinkShift", s.maxLinkShift},
             {"maxCastInShift", s.maxCastInShift}};
@@ -241,6 +243,8 @@ DetailingStandard standardFromJson(const json& j) {
     s.firstLinkOffset = j.value("firstLinkOffset", s.firstLinkOffset);
     s.stockLength = j.value("stockLength", s.stockLength);
     s.openingDiagonals = j.value("openingDiagonals", s.openingDiagonals);
+    s.wallOpeningUBars = j.value("wallOpeningUBars", s.wallOpeningUBars);
+    s.wallCornerUBars = j.value("wallCornerUBars", s.wallCornerUBars);
     s.autoResolveClashes = j.value("autoResolveClashes", s.autoResolveClashes);
     s.maxLinkShift = j.value("maxLinkShift", s.maxLinkShift);
     s.maxCastInShift = j.value("maxCastInShift", s.maxCastInShift);

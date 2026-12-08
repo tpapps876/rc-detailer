@@ -609,3 +609,55 @@ TEST_CASE("Clash status: new, active and resolved against the last run") {
     CHECK(exchange::openFindingKeysFromResult(result).empty());  // the examples are clean
     CHECK(exchange::modelFromJson(exchange::modelToJson(m)).clashRules.previousKeys == m.clashRules.previousKeys);
 }
+
+TEST_CASE("Openings: U-bars round wall openings") {
+    const auto run = runDetailing(withOpenings());
+    const auto ub = barsWith(run, "W1-UB-D1-");
+    // Door to the wall base: horizontal U-bars at both jambs, vertical ones over the head only.
+    CHECK(!ub.empty());
+    // Jamb at x 2000: H10 U across the wall at 2000 - 30 - 5 = 1965, legs a lap (525) back.
+    CHECK(std::any_of(ub.begin(), ub.end(), [](const Bar* b) {
+        return b->dia == 10 && b->path[1].x == 1965 && b->shape.code == "21" && b->shape.dims[0] == 525;
+    }));
+    // Head at z 2100: H12 U at 2100 + 30 + 6 = 2136, legs 625 up.
+    CHECK(std::any_of(ub.begin(), ub.end(), [](const Bar* b) {
+        return b->dia == 12 && b->path[1].z == 2136 && b->path[0].z == 2136 + 625;
+    }));
+    CHECK(std::none_of(ub.begin(), ub.end(), [](const Bar* b) { return b->path[1].z < 1; }));  // none at the base
+    CHECK(clashCount(run) == 0 && coverProblems(run).empty());
+
+    Model off = withOpenings();
+    off.standard.wallOpeningUBars = false;
+    CHECK(barsWith(runDetailing(off), "-UB-").empty());
+}
+
+TEST_CASE("Walls: corner U-bar option at an L corner") {
+    Model m = wallJunction(true);
+    m.standard.wallCornerUBars = true;
+    const auto run = runDetailing(m);
+    const auto hu = barsWith(run, "SW-HU-");
+    CHECK(!hu.empty());
+    // One U per level closing SW's end: shape 21, legs a lap, across SW's faces (+-65 for H10).
+    for (const auto* b : hu) {
+        CHECK(b->shape.code == "21" && b->path.size() == 4);
+        CHECK_NEAR(std::abs(b->path[2].x - b->path[1].x), 130, 1e-9);
+        CHECK_NEAR(b->path[1].y, b->path[2].y, 1e-9);
+    }
+    // No L-bars left on SW's horizontals; same number of levels as U-bars per end.
+    const auto sh = barsWith(run, "SW-H-");
+    CHECK(std::none_of(sh.begin(), sh.end(), [](const Bar* b) { return b->shape.code == "11"; }));
+    CHECK(hasIssue(run, "SW", "closed by U-bars"));
+    CHECK(clashCount(run) == 0 && coverProblems(run).empty());
+
+    // At a T the option does not apply: faces turn opposite ways.
+    Model t = wallJunction(false);
+    t.standard.wallCornerUBars = true;
+    CHECK(barsWith(runDetailing(t), "-HU-").empty());
+}
+
+TEST_CASE("Walls: corner U-bars and opening U-bars need no clash fixes") {
+    Model m = wallJunction(true);
+    m.standard.wallCornerUBars = true;
+    CHECK(!hasIssue(runDetailing(m), "SW", "Clash resolved"));
+    CHECK(!hasIssue(runDetailing(withOpenings()), "W1", "Clash resolved"));
+}

@@ -8,11 +8,11 @@ Host-independent reinforced concrete detailing engine (C++20). UK: EC2 + UK NA, 
 - Users build pours: one per element, then **combine** and **split** with break planes (levels and plan lines).
 - Beams: bottom/top bars with end bobs, lapped across pour joints (poor-bond laps for top bars where EC2 requires), links at 0.75d max stopping at column faces, As,min and shear-link minimum checks.
 - Slabs: B1/B2/T1/T2 mats lapped across bay joints (bond per EC2 Fig. 8.2), EC2 spacing and As,min checks.
-- Walls: starters in the foundation, vertical lifts spliced at slab pours, horizontal bars outside the verticals lapped at joints, EC2 9.6 min/max steel and spacing checks.
+- Walls: starters in the foundation, vertical lifts spliced at slab pours, horizontal bars outside the verticals lapped at joints, L-bars or (option) U-bars at corners, EC2 9.6 min/max steel and spacing checks.
 - Columns: starter bars in the base, one lift of bars per slab pour, EC2 laps, links at EC2 9.5.3 spacings (reduced in lap and slab zones).
 - Integral checks on every run: bar vs bar, bar vs cast-in, and bar vs concrete (bars outside the concrete or in openings; cover below EC2 4.4.1 c_nom - 10 mm). Common clashes are fixed automatically (links nudged along the member, lower-priority bars stepped over/under, bars moved clear of cast-ins, keeping cover), each fix reported. Remaining findings are ringed red in the drawings and can be approved (`clashRules` in the model); each run marks findings new, still open or resolved since the last run (Revit remembers the last run; CLI `--previous result.json`).
 - Every bar hosted in its pour; projections into later pours recorded; sequencing checks.
-- Outputs: BS 8666 schedule CSV grouped by pour, pour cards, SVG elevations, sections and slab mat plans coloured by host pour.
+- Outputs: BS 8666 schedule CSV grouped by pour, pour cards, SVG elevations (both wall faces), sections and slab mat plans coloured by host pour.
 - **Pours vs detail groups:** pours can hold several separate elements (pads cast together); detail groups share marks across identical members whether or not they're cast together.
 - **Cast-in items** (base plates, HD bolts, anchors, sleeves, ducts) placed in pours, on pour cards, clash-checked against bars.
 - **Pour views:** each pour drawn with the pours it interacts with, and their bars, faded.
@@ -54,7 +54,7 @@ python tools/ifc2rcd/ifc2rcd.py model.ifc -o model.json --recipe my-pours.json
 
 - Footings, columns, walls, beams and slabs (concrete or no material) become elements; columns become members (design from the `RCD_ColumnDesign` property set).
 - Anchor bolts, anchor plates, base plates and anything with `RCD_CastIn.Type` become cast-ins.
-- Openings (`IfcOpeningElement` voiding a wall or slab) become openings: bars stop at them and trimmers are added.
+- Openings (`IfcOpeningElement` voiding a wall or slab) become openings: bars stop at them and trimmers, corner diagonals and (walls) U-bars are added.
 - `--recipe` re-applies your saved pours, detail groups and standard to the fresh geometry. `--ids name` uses element names as ids (readable recipes); the default is GlobalIds.
 
 ## Revit add-in (Revit 2025+)

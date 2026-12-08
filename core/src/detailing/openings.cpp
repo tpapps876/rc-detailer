@@ -44,6 +44,65 @@ Axis third(Axis a, Axis b) {
     return Axis::X;
 }
 
+// A layer of parallel bars: bar direction, level through the member (rounded), dia.
+using Layer = std::tuple<Axis, long, int>;
+struct LayerInfo {
+    std::set<long> cutAt;            // positions of cut bars (lapped lifts count once)
+    std::map<long, double> cutExact;  // rounded -> exact position
+    double level = 0;                // exact level through the member
+    std::vector<double> positions;   // across, in-plane
+    double from = 1e18, to = -1e18;  // extent along the bars
+};
+
+// U-bars closing the cut ends: for each bar direction, positions cut in both the lowest and
+// the highest layer (the two faces), at each side of the opening off the member edge.
+int addOpeningUBars(std::vector<Bar>& bars, const Opening& o, const std::map<Layer, LayerInfo>& layers,
+                    const OpeningsInput& in, const DetailingStandard& st, const std::string& member) {
+    int added = 0;
+    for (Axis dir : {Axis::X, Axis::Y, Axis::Z}) {
+        const std::pair<const Layer, LayerInfo>* lowFace = nullptr;
+        const std::pair<const Layer, LayerInfo>* highFace = nullptr;
+        for (const auto& entry : layers) {
+            if (std::get<0>(entry.first) != dir || entry.second.cutAt.empty()) continue;
+            if (!lowFace || entry.second.level < lowFace->second.level) lowFace = &entry;
+            if (!highFace || entry.second.level > highFace->second.level) highFace = &entry;
+        }
+        if (!lowFace || lowFace == highFace) continue;
+        const int dia = std::max(std::get<2>(lowFace->first), std::get<2>(highFace->first));
+        const Axis across = third(dir, in.normal);
+        // Tension lap of the cut bars (good bond, 100% lapped: EC2 8.7.3).
+        const double leg = bs8666::roundUp(ec2::lapLength({dia, in.fck, in.fyk, true, 100.0}), st.lapRounding);
+        for (const long c : lowFace->second.cutAt) {
+            if (!highFace->second.cutAt.count(c)) continue;
+            for (const double side : {-1.0, 1.0}) {
+                const double edge = side < 0 ? lo(o.box, dir) : hi(o.box, dir);
+                // None where the opening runs to the member edge (a door at the wall base).
+                if (edge <= lo(in.member, dir) + in.cover || edge >= hi(in.member, dir) - in.cover) continue;
+                const double uc = edge + side * (in.cover + dia / 2.0);
+                const double limit = side < 0 ? lo(in.member, dir) + in.cover : hi(in.member, dir) - in.cover;
+                const double tip = side < 0 ? std::max(uc - leg, limit) : std::min(uc + leg, limit);
+                auto at = [&](double u, double level) {
+                    Vec3 p;
+                    coord(p, dir) = u;
+                    coord(p, in.normal) = level;
+                    coord(p, across) = lowFace->second.cutExact.at(c);
+                    return p;
+                };
+                Bar u;
+                u.id = member + "-UB-" + o.id + "-" + std::to_string(++added);
+                u.memberId = member;
+                u.role = BarRole::Main;
+                u.dia = dia;
+                const double v0 = lowFace->second.level, v1 = highFace->second.level;
+                u.path = {at(tip, v0), at(uc, v0), at(uc, v1), at(tip, v1)};
+                u.shape = bs8666::uBar(std::abs(tip - uc), v1 - v0, std::abs(tip - uc));
+                bars.push_back(std::move(u));
+            }
+        }
+    }
+    return added;
+}
+
 }  // namespace
 
 std::vector<Bar> cutBar(const Bar& bar, const Box3& zone) {
@@ -98,6 +157,11 @@ void applyOpenings(std::vector<Bar>& bars, const std::vector<Opening>& openings,
                    const DetailingStandard& st, std::vector<Issue>& issues) {
     if (openings.empty() || bars.empty()) return;
     const std::string member = bars.front().memberId;
+    int maxDia = 0;
+    for (const auto& b : bars)
+        if (b.role != BarRole::Link) maxDia = std::max(maxDia, b.dia);
+    // Room between the opening (less cover) and the bars for the U-bars.
+    const double uRoom = in.uBars ? 2.0 * maxDia : 0.0;
 
     for (const auto& o : openings) {
         // Zone: the opening grown by cover in-plane, right through the member's thickness.
@@ -107,19 +171,11 @@ void applyOpenings(std::vector<Bar>& bars, const std::vector<Opening>& openings,
                 coord(zone.min, a) = lo(in.member, a) - 1;
                 coord(zone.max, a) = hi(in.member, a) + 1;
             } else {
-                coord(zone.min, a) -= in.cover;
-                coord(zone.max, a) += in.cover;
+                coord(zone.min, a) -= in.cover + uRoom;
+                coord(zone.max, a) += in.cover + uRoom;
             }
         }
 
-        // Layer: bar direction, level through the member (rounded), dia.
-        using Layer = std::tuple<Axis, long, int>;
-        struct LayerInfo {
-            std::set<long> cutAt;           // positions of cut bars (lapped lifts count once)
-            double level = 0;               // exact level through the member
-            std::vector<double> positions;  // across, in-plane
-            double from = 1e18, to = -1e18;  // extent along the bars
-        };
         std::map<Layer, LayerInfo> layers;
         std::vector<Bar> kept;
         for (const auto& bar : bars) {
@@ -140,7 +196,10 @@ void applyOpenings(std::vector<Bar>& bars, const std::vector<Opening>& openings,
             L.from = std::min({L.from, coord(bar.path[i], *dir), coord(bar.path[i + 1], *dir)});
             L.to = std::max({L.to, coord(bar.path[i], *dir), coord(bar.path[i + 1], *dir)});
             auto pieces = cutBar(bar, zone);
-            if (pieces.size() != 1 || pieces.front().id != bar.id) L.cutAt.insert(std::lround(L.positions.back()));
+            if (pieces.size() != 1 || pieces.front().id != bar.id) {
+                L.cutAt.insert(std::lround(L.positions.back()));
+                L.cutExact[std::lround(L.positions.back())] = L.positions.back();
+            }
             kept.insert(kept.end(), pieces.begin(), pieces.end());
         }
         bars = std::move(kept);
@@ -162,8 +221,8 @@ void applyOpenings(std::vector<Bar>& bars, const std::vector<Opening>& openings,
             const double edgeHi = hi(in.member, across) - in.cover - dia / 2.0;
             const int perSide = (cut + 1) / 2;
             for (const double outward : {-1.0, 1.0}) {
-                const double start = outward < 0 ? lo(o.box, across) - in.cover - dia / 2.0
-                                                 : hi(o.box, across) + in.cover + dia / 2.0;
+                const double start = outward < 0 ? lo(o.box, across) - in.cover - uRoom - dia / 2.0
+                                                 : hi(o.box, across) + in.cover + uRoom + dia / 2.0;
                 if (start < edgeLo || start > edgeHi) continue;  // the opening runs to the member edge
                 const auto pos = trimmerPositions(perSide, start, outward, dia, L.positions, edgeLo, edgeHi);
                 if (static_cast<int>(pos.size()) < perSide)
@@ -188,6 +247,7 @@ void applyOpenings(std::vector<Bar>& bars, const std::vector<Opening>& openings,
                 }
             }
         }
+        const int uBars = in.uBars ? addOpeningUBars(bars, o, layers, in, st, member) : 0;
         int diagonals = 0;
         if (st.openingDiagonals && !layers.empty()) {
             // Size: the largest bar in the member's layers; levels: just inside each face's
@@ -216,7 +276,8 @@ void applyOpenings(std::vector<Bar>& bars, const std::vector<Opening>& openings,
                 coord(inner.max, a) -= in.cover;
             }
             // Centre offset per in-plane axis: the bar clears the corner of the opening grown by cover.
-            const double off = in.cover + dia / (2.0 * std::sqrt(2.0)), half = lbd / std::sqrt(2.0);
+            // With U-bars round the opening the bar also clears them (uRoom).
+            const double off = in.cover + uRoom + dia / (2.0 * std::sqrt(2.0)), half = lbd / std::sqrt(2.0);
             for (const double sp : {-1.0, 1.0})
                 for (const double sq : {-1.0, 1.0}) {
                     const double cp = sp < 0 ? lo(o.box, p) : hi(o.box, p);
@@ -251,7 +312,8 @@ void applyOpenings(std::vector<Bar>& bars, const std::vector<Opening>& openings,
         }
         issues.push_back({Severity::Info, member,
                           "Opening " + o.id + ": bars stopped at cover, " + std::to_string(added) +
-                              " trimmer bars, " + std::to_string(diagonals) + " corner diagonals"});
+                              " trimmer bars, " + std::to_string(uBars) + " U-bars, " + std::to_string(diagonals) +
+                              " corner diagonals"});
     }
 }
 
