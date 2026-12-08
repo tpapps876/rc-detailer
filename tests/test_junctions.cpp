@@ -115,3 +115,62 @@ TEST_CASE("EC2 9.3.1.4: free-edge U-bars") {
     const Model back = exchange::modelFromJson(exchange::modelToJson(off));
     CHECK(!back.slabs[0].design.freeEdgeUBars);
 }
+
+namespace {
+
+// Primary PB (600 deep, along X) with secondary SB (450 deep, along Y) framing into its side.
+Model primarySecondary() {
+    Model m;
+    m.elements = {
+        {"PB", ElementKind::Beam, {{0, -150, 2400}, {6000, 150, 3000}}, ""},
+        {"SB", ElementKind::Beam, {{2850, 150, 2550}, {3150, 5000, 3000}}, ""},
+    };
+    m.pourRecipe = {CombineOp{{"PB", "SB"}, "L1", std::nullopt}};
+    for (const char* id : {"PB", "SB"}) {
+        BeamInput b;
+        b.id = b.elementId = id;
+        m.beams.push_back(b);  // defaults: 3H20 bottom, 2H16 top, H8 links, cover 30
+    }
+    return m;
+}
+
+}  // namespace
+
+TEST_CASE("Junctions: wall head bobs into the slab under its top mat") {
+    const auto run = runDetailing(examples::wallSlab());
+    // Slab extends to +Y, so both faces bob that way. H12, C32: 0.7 lb,rqd = 287.6.
+    const auto v = barsWith(run, "W1-V1-");
+    const Bar* outer = v.front();  // Y- face, away from the slab: under the T2 mat at 3000-45-6
+    const Bar* inner = v.back();   // slab-side face, one bar lower
+    CHECK_NEAR(outer->path[1].z, 2949, 1e-9);
+    CHECK_NEAR(inner->path[1].z, 2937, 1e-9);
+    CHECK(outer->path[2].y > outer->path[1].y && inner->path[2].y > inner->path[1].y);
+    CHECK_NEAR(outer->shape.dims[1], 100, 1e-9);  // 287.6 - 199 = 88.6 < min 96 -> 100
+    CHECK_NEAR(inner->shape.dims[1], 125, 1e-9);  // 287.6 - 187 = 100.6 -> 125
+    // Horizontals stay below the lower bob: top one at 2850 (50 + 14 x 200).
+    double zH = 0;
+    for (const auto* b : barsWith(run, "W1-H-")) zH = std::max(zH, b->path[0].z);
+    CHECK_NEAR(zH, 2850, 1e-9);
+}
+
+TEST_CASE("Junctions: secondary beam bars pass inside the primary's and anchor into it") {
+    const auto run = runDetailing(primarySecondary());
+    // PB top bars at 3000 - 30 - 8 - 8 = 2954; SB top bars one H16 lower: 2938.
+    const auto sbTop = barsWith(run, "SB-T");
+    CHECK(!sbTop.empty());
+    CHECK_NEAR(sbTop[0]->path[1].z, 2938, 1e-9);
+    CHECK_NEAR(barsWith(run, "PB-T")[0]->path[1].z, 2954, 1e-9);
+    // SB bottom bars already sit above PB's (2598 > 2448 + 20): unchanged.
+    const auto sbBot = barsWith(run, "SB-B");
+    CHECK_NEAR(sbBot[0]->path[1].z, 2598, 1e-9);
+    // Start anchored inside PB's bars: -150 + 30 + 8 + 20 = -92; end at cover: 4970.
+    // Straight 4970 + 92 = 5062 -> 5060; bob legs 2920 - 2598 + 20 = 342 -> 340.
+    CHECK(sbBot[0]->shape.code == "21");
+    CHECK_NEAR(sbBot[0]->shape.dims[1], 5060, 1e-9);
+    CHECK_NEAR(sbBot[0]->shape.dims[0], 340, 1e-9);
+    CHECK_NEAR(sbBot[0]->path.front().y, -82, 1e-9);  // bob leg centreline: -92 + 10
+    // SB links wrap the moved bars: 2584 to 2950 centrelines -> B = 374 -> 375.
+    CHECK_NEAR(barsWith(run, "SB-K-")[0]->shape.dims[1], 375, 1e-9);
+    CHECK(hasIssue(run, "SB", "Secondary to PB"));
+    CHECK(!hasIssue(run, "PB", "Secondary"));
+}

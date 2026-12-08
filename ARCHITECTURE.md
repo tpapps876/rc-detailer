@@ -119,8 +119,10 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Slab > beam top bars: where a designed slab is flush with a beam top, the slab top mat passes over and the beam top bars and links drop below it (top cover = slab cover + T1 + T2).
 - Column head into slab: under a flush designed slab, the top lift stops below the slab top mat and bobs inwards (shape 11). Leg from EC2 8.4.4 (alpha1 = 0.7 x lb,rqd at fyd, less the embedment), at least r + 6 dia.
 - Slab free edges (EC2 9.3.1.4): an edge with no element touching it over half its length gets U-bars, legs 2h, between the perpendicular bars; edge-parallel bars move inside the U. Switch off per slab with `freeEdgeUBars`.
+- Wall head into slab: both faces stop under the slab top mat and bob towards the side the slab extends; the face away from the slab bobs over the other (one bar higher). Same EC2 8.4.4 leg rule as columns. Horizontals stop below the bobs.
+- Primary > secondary beam: of two perpendicular beams that meet, the deeper is primary (then longer span, then id). The secondary's bottom bars sit on the primary's, its top bars under the primary's, its links shrink to wrap them, and an end framing into the primary anchors inside the primary's bars (cover + link + bar from its far face). Built by `beamContext`.
 - `detailing/junctions` answers the geometric questions; the engine passes the answers to each detailer, so detailers never look at other members.
-- Not yet: secondary under primary beams, wall heads into slabs, corner bars, openings.
+- Not yet: wall corners and T-junctions, openings, bar-to-bar clash checking, user override of which beam is primary.
 
 ### Laps follow pours, not elements
 - Column splice levels = the column base + the top of every Foundation/Horizontal pour the column passes through, where that pour actually casts the concrete at the column (a ground slab poured later round the column is not a splice).
@@ -134,7 +136,8 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 
 ## Planned modules (not built yet)
 - C++ IFC import (IfcOpenShell + Open CASCADE) replacing the Python importer once real solids are needed.
-- More junction rules: secondary/primary beam layering, wall heads, corner bars, openings, user junction overrides.
+- More junction rules: wall corners/T-junctions, openings, user junction overrides (e.g. which beam is primary).
+- Bar-to-bar clash check across members (today only bars vs cast-ins are checked).
 - Sheets: a sheet/view model so styles can be set per sheet and view from the UI; Revit: map styles to rebar presentation modes and view-level visibility.
 - More styles (e.g. schematic "bar range" only, section-only views).
 - `zones/` user detailing zones with rule priority.

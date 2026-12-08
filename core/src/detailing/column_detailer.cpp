@@ -101,13 +101,6 @@ std::vector<double> spliceLevels(const Column& col, const std::vector<Pour>& pou
     return spliceLevelsAt(col.x, col.y, col.zBase, col.zTop, pours);
 }
 
-double headBobLeg(int dia, int fck, int fyk, double embed, bool goodBond) {
-    constexpr double kAlpha1Bend = 0.7;  // EC2 Table 8.2, bent bar with cd > 3 dia
-    const double lbEq = kAlpha1Bend * ec2::lbRqd(dia, fck, fyk / ec2::kGammaS, goodBond);
-    const double minLeg = bs8666::minRadius(dia) + dia + 5.0 * dia;
-    return std::max(lbEq - embed, minLeg);
-}
-
 ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::vector<Pour>& pours,
                           const DetailingStandard& st, const std::optional<SlabTopMat>& head) {
     ColumnDetail out;

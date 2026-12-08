@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cmath>
 
+#include "rcd/codes/bs8666.hpp"
+#include "rcd/codes/ec2.hpp"
+
 namespace rcd::detailing {
 namespace {
 
@@ -28,9 +31,21 @@ std::optional<SlabTopMat> slabTopMatAt(double x, double y, double topZ, const st
         const Box3& b = el->box;
         if (std::abs(b.max.z - topZ) > kTol) continue;
         if (x < b.min.x - kTol || x > b.max.x + kTol || y < b.min.y - kTol || y > b.max.y + kTol) continue;
-        return SlabTopMat{s.id, b.max.z, b.min.z, topMatDepth(s.design)};
+        return SlabTopMat{s.id, b.max.z, b.min.z, topMatDepth(s.design), b};
     }
     return std::nullopt;
+}
+
+std::optional<SlabTopMat> slabTopMatOver(const Box3& m, const std::vector<SlabInput>& slabs,
+                                         const std::vector<ConcreteElement>& elements) {
+    return slabTopMatAt((m.min.x + m.max.x) / 2, (m.min.y + m.max.y) / 2, m.max.z, slabs, elements);
+}
+
+double headBobLeg(int dia, int fck, int fyk, double embed, bool goodBond) {
+    constexpr double kAlpha1Bend = 0.7;  // EC2 Table 8.2, bent bar with cd > 3 dia
+    const double lbEq = kAlpha1Bend * ec2::lbRqd(dia, fck, fyk / ec2::kGammaS, goodBond);
+    const double minLeg = bs8666::minRadius(dia) + dia + 5.0 * dia;
+    return std::max(lbEq - embed, minLeg);
 }
 
 std::vector<FreeEdge> freeEdges(const ConcreteElement& slab, const std::vector<ConcreteElement>& elements) {

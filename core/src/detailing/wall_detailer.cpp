@@ -32,7 +32,8 @@ double area(int dia) { return std::numbers::pi * dia * dia / 4.0; }
 }  // namespace
 
 WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>& elements,
-                      const std::vector<Pour>& pours, const DetailingStandard& st) {
+                      const std::vector<Pour>& pours, const DetailingStandard& st,
+                      const std::optional<SlabTopMat>& head) {
     WallDetail out;
     const auto el = std::find_if(elements.begin(), elements.end(),
                                  [&](const ConcreteElement& e) { return e.id == wall.elementId; });
@@ -91,12 +92,37 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
     } else {
         out.issues.push_back({Severity::Info, wall.id, "No foundation/slab pour below the wall; no starters"});
     }
+    // Head: under a flush slab both faces bob towards the side the slab extends. The face
+    // away from the slab bobs just under the top mat; the slab-side face one bar lower.
+    const bool bobbed = head && std::abs(head->topZ - f.z1) < 1.0;
+    double bobDir = 1.0;
+    if (bobbed) {
+        const double s0 = f.alongX ? head->box.min.y : head->box.min.x;
+        const double s1 = f.alongX ? head->box.max.y : head->box.max.x;
+        bobDir = (s1 - f.v1) >= (f.v0 - s0) ? 1.0 : -1.0;
+    }
+    auto headZ = [&](double v) {
+        if (!bobbed) return f.z1 - d.cover;
+        const double zTopBob = head->topZ - head->depth - V.dia / 2.0;
+        const bool awayFromSlab = (v < vm) == (bobDir > 0);
+        return awayFromSlab ? zTopBob : zTopBob - V.dia;
+    };
+    auto bobLeg = [&](double z) {
+        const double embed = z - head->soffitZ;
+        const bool good = ec2::goodBond(embed, head->topZ - head->soffitZ);
+        return bs8666::roundUp(headBobLeg(V.dia, d.fck, d.fyk, embed, good), st.lapRounding);
+    };
+    if (bobbed)
+        out.issues.push_back({Severity::Info, wall.id,
+                              "Vertical bars bobbed into " + head->slabId + " under its top mat (EC2 8.4.4)"});
+
     const auto& lv = out.spliceLevels;
     for (size_t i = 0; i < lv.size(); ++i) {
-        const double z0 = lv[i], z1 = i + 1 == lv.size() ? f.z1 - d.cover : lv[i + 1] + out.lapVertical;
+        const bool last = i + 1 == lv.size();
         k = 0;
         for (double v : faces)
             for (double u : uPositions) {
+                const double z0 = lv[i], z1 = last ? headZ(v) : lv[i + 1] + out.lapVertical;
                 Bar bar;
                 bar.id = wall.id + "-V" + std::to_string(i + 1) + "-" + std::to_string(++k);
                 bar.memberId = wall.id;
@@ -104,6 +130,11 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
                 bar.dia = V.dia;
                 bar.path = {f.at(u, v, z0), f.at(u, v, z1)};
                 bar.shape = bs8666::straight(z1 - z0);
+                if (last && bobbed) {
+                    const double leg = bobLeg(z1);
+                    bar.path.push_back(f.at(u, v + bobDir * (leg - V.dia / 2.0), z1));
+                    bar.shape = bs8666::lBar(z1 + V.dia / 2.0 - z0, leg);
+                }
                 out.bars.push_back(std::move(bar));
             }
     }
@@ -112,8 +143,10 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
     const double hInset = d.cover + H.dia / 2.0;
     const double hFaces[] = {f.v0 + hInset, f.v1 - hInset};
     const double ua = f.u0 + d.cover, ub = f.u1 - d.cover;
+    // Horizontals stay below the head bobs, which cross both faces.
+    const double zHMax = bobbed ? std::min(headZ(faces[0]), headZ(faces[1])) - (V.dia + H.dia) / 2.0 : f.z1 - d.cover;
     k = 0;
-    for (double z = f.z0 + st.firstLinkOffset; z <= f.z1 - d.cover; z += H.spacing) {
+    for (double z = f.z0 + st.firstLinkOffset; z <= zHMax; z += H.spacing) {
         const double lap = bs8666::roundUp(
             ec2::lapLength({H.dia, d.fck, d.fyk, ec2::goodBond(z - f.z0, height), 100.0}), st.lapRounding);
         for (double v : hFaces) {

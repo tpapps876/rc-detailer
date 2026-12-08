@@ -18,11 +18,22 @@ struct SlabTopMat {
     double topZ = 0;     // slab top face
     double soffitZ = 0;  // slab soffit
     double depth = 0;    // topMatDepth of the slab
+    Box3 box;            // the slab element's box
 };
 
 // Only slabs with a design are considered: the mat depth needs their bar sizes.
 std::optional<SlabTopMat> slabTopMatAt(double x, double y, double topZ, const std::vector<SlabInput>& slabs,
                                        const std::vector<ConcreteElement>& elements);
+
+// Horizontal leg (BS 8666 dim B, before rounding) of a column or wall bar bobbed at its head into a slab.
+// EC2 8.4.4(2) / Table 8.2: a bend gives lb,eq = alpha1 * lb,rqd with alpha1 = 0.7 (cd > 3 dia),
+// lb,rqd at fyd (EC2 8.4.3). The leg makes up what the vertical embedment `embed` (from the
+// slab soffit) does not provide, and is at least bend radius + dia + 5 dia (EC2 8.4.1, Fig. 8.1).
+double headBobLeg(int dia, int fck, int fyk, double embed, bool goodBond);
+
+// The slab flush with the top of a member's box, taken at the box's plan centre.
+std::optional<SlabTopMat> slabTopMatOver(const Box3& member, const std::vector<SlabInput>& slabs,
+                                         const std::vector<ConcreteElement>& elements);
 
 // A vertical edge face of a slab with nothing cast against or under it.
 struct FreeEdge {
