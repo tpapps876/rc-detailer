@@ -40,7 +40,7 @@ std::vector<Vec3> crossings(const Bar& b, const SectionCut& c) {
     std::vector<Vec3> out;
     for (size_t i = 0; i + 1 < b.path.size(); ++i) {
         const Vec3 p = b.path[i], q = b.path[i + 1];
-        const double a = coord(p, c.normal) - c.at, d = coord(q, c.normal) - c.at;
+        const double a = c.level(p) - c.at, d = c.level(q) - c.at;
         if (a * d >= 0) continue;
         const double t = a / (a - d);
         out.push_back({p.x + t * (q.x - p.x), p.y + t * (q.y - p.y), p.z + t * (q.z - p.z)});
@@ -49,6 +49,18 @@ std::vector<Vec3> crossings(const Bar& b, const SectionCut& c) {
 }
 
 }  // namespace
+
+double SectionCut::level(Vec3 p) const {
+    if (!datum || normal != Axis::Z) return coord(p, normal);
+    const Plane& d = *datum;
+    return p.z - (d.offset - d.normal.x * p.x - d.normal.y * p.y) / d.normal.z;
+}
+
+Plane SectionCut::planeAt(double lv) const {
+    if (!datum || normal != Axis::Z) return BreakPlane{normal, lv}.plane();
+    // z = datumZ(x, y) + lv: same normal, offset shifted by normal.z x lv.
+    return {datum->normal, datum->offset + datum->normal.z * lv};
+}
 
 SectionContent sectionContent(const DetailingRun& run, const SectionCut& cut) {
     constexpr double kTol = 1.0;
@@ -64,7 +76,7 @@ SectionContent sectionContent(const DetailingRun& run, const SectionCut& cut) {
         }
         if (!cut.onlyMember.empty() && b.memberId != cut.onlyMember) continue;
         const bool inSlice = std::all_of(b.path.begin(), b.path.end(), [&](Vec3 p) {
-            const double n = coord(p, cut.normal);
+            const double n = cut.level(p);
             return n >= cut.sliceMin() - kTol && n <= cut.sliceMax() + kTol;
         });
         if (!inSlice || std::none_of(b.path.begin(), b.path.end(), [&](Vec3 p) { return inWindow(p, cut, f); }))
@@ -74,7 +86,7 @@ SectionContent sectionContent(const DetailingRun& run, const SectionCut& cut) {
             continue;
         }
         double mean = 0;
-        for (const auto& p : b.path) mean += coord(p, cut.normal);
+        for (const auto& p : b.path) mean += cut.level(p);
         const double dist = std::abs(mean / static_cast<double>(b.path.size()) - cut.at);
         auto& best = nearest[{b.memberId, b.mark}];
         if (!best.second || dist < best.first) best = {dist, &b};
@@ -110,11 +122,11 @@ void writeSectionSvg(std::ostream& os, const DetailingRun& run, const SectionCut
     for (const auto& p : run.pours)
         for (const auto& piece : p.solid.pieces()) {
             const Box3& b = piece.bounds();
-            if (outlineAt < lo(b, cut.normal) || outlineAt > hi(b, cut.normal)) continue;
-            if (!piece.isBox()) {
+            if (!cut.datum && (outlineAt < lo(b, cut.normal) || outlineAt > hi(b, cut.normal))) continue;
+            if (!piece.isBox() || cut.datum) {
                 const char* colour = detail::pourColour(p.sequence);
                 os << "<polygon points='";
-                for (const auto& q : piece.section(BreakPlane{cut.normal, outlineAt}.plane())) {
+                for (const auto& q : piece.section(cut.planeAt(outlineAt))) {
                     const auto [qh, qv] = f.map(q);
                     os << px(qh) << "," << py(qv) << " ";
                 }
@@ -156,7 +168,7 @@ void writeSectionSvg(std::ostream& os, const DetailingRun& run, const SectionCut
     std::vector<detail::PaintedBar> shown = painted;
     for (const auto* b : content.crossing) shown.push_back({b, "", 1.0, 0});
     detail::paintIssueMarkers(os, run.issues, shown, project, [&](Vec3 p) {
-        const double n = coord(p, cut.normal);
+        const double n = cut.level(p);
         return n >= cut.sliceMin() - 50 && n <= cut.sliceMax() + 50 && inWindow(p, cut, f);
     });
 

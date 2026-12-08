@@ -7,6 +7,7 @@
 // Drawing frame: looking along +X, right is -Y; along +Y, right is +X; looking down (-Z), a plan
 // with +X right and +Y up. Matches the Revit view the add-in makes from the same cut.
 #include <iosfwd>
+#include <optional>
 #include <string>
 
 #include "rcd/engine.hpp"
@@ -23,6 +24,14 @@ struct SectionCut {
     bool nearestPerMark = true;  // project one bar per member/mark (the nearest), else every bar
     std::string onlyMember;    // project only this member's bars (dots are always drawn); empty = all
     std::string title;
+    // Plans of sloped slabs (normal Z): levels (`at`, the slice) are heights above this plane
+    // (its z at the point), so the cut follows the slope. Unset = absolute z.
+    std::optional<Plane> datum{};
+
+    // The cut's coordinate of a point: along the normal, or above the datum.
+    double level(Vec3 p) const;
+    // The plane at a level (horizontal, or parallel to the datum).
+    Plane planeAt(double level) const;
 
     // Normal range of the projected slice: [at, at + depth], or [at - depth, at] looking down.
     double sliceMin() const { return lookDown ? at - depth : at; }

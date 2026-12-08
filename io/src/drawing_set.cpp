@@ -45,6 +45,22 @@ const Box3* memberBox(const Members& members, const DetailingRun& run, const std
     return nullptr;
 }
 
+const ConcreteElement* slabElement(const DetailingRun& run, const Model& model, const std::string& slabId) {
+    for (const auto& s : model.slabs)
+        if (s.id == slabId)
+            for (const auto& e : run.elements)
+                if (e.id == s.elementId) return &e;
+    return nullptr;
+}
+
+// The sloped soffit of a slab element (a cut facing down that is not horizontal), if any.
+std::optional<Plane> slopedSoffit(const ConcreteElement& e) {
+    for (const auto& piece : e.shape.pieces())
+        for (const auto& c : piece.cuts())
+            if (c.normal.z < -1e-9 && c.normal.z > -1 + 1e-12) return c;
+    return std::nullopt;
+}
+
 bool alongX(const Box3& b) { return (b.max.x - b.min.x) >= (b.max.y - b.min.y); }
 
 std::string formatMm(double v) { return std::to_string(std::lround(v)); }
@@ -129,6 +145,18 @@ std::optional<SectionCut> sectionCut(const ViewDef& v, const DetailingRun& run, 
         c.nearestPerMark = false;
         c.onlyMember = v.target;
         c.title = "Slab " + v.target + " " + (top ? "top" : "bottom") + " mat plan";
+        const ConcreteElement* el = slabElement(run, model, v.target);
+        if (const auto soffit = el ? slopedSoffit(*el) : std::nullopt) {
+            // Sloped slab: levels above the soffit, so the slices follow the mats.
+            c.datum = soffit;
+            const double cx = (box->min.x + box->max.x) / 2, cy = (box->min.y + box->max.y) / 2;
+            const Solid solid = el->solid();
+            const double thick = solid.topAt(cx, cy).value_or(0) - solid.bottomAt(cx, cy).value_or(0);  // vertical
+            c.at = top ? thick + 50 : thick / 2;
+            c.depth = top ? thick / 2 + 50 : thick / 2 + 50;
+            c.window.min.z = box->min.z - 1e5;  // the window's z is not used for plans
+            c.window.max.z = box->max.z + 1e5;
+        }
         return c;
     }
     if (v.kind != ViewKind::Section) return std::nullopt;

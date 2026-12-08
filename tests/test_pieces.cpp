@@ -9,6 +9,8 @@
 #include "rcd/geometry.hpp"
 #include "rcd/hosting/export_host.hpp"
 #include "rcd/hosting/pour_builder.hpp"
+#include "rcd/io/drawing_set.hpp"
+#include "rcd/io/section_svg.hpp"
 #include "test_framework.hpp"
 
 using namespace rcd;
@@ -225,5 +227,40 @@ TEST_CASE("L-shaped wall element: one wall member per straight leg, detailed cle
     for (const auto& i : run.issues) {
         CHECK(i.severity != Severity::Error);
         CHECK(i.key.empty());
+    }
+}
+
+TEST_CASE("Sloped slab plans slice parallel to the soffit: each plan shows its whole mat") {
+    const double sec = std::sqrt(1.01);
+    ConcreteElement el{"S1", ElementKind::Slab, {{0, 0, 3000}, {6000, 4000, 3600 + 250 * sec}}, ""};
+    el.shape = Solid({*Piece::clipped(el.box, {Plane::through({0, 0, 3000}, {0.1, 0, -1}),
+                                               Plane::through({0, 0, 3000 + 250 * sec}, {-0.1, 0, 1})})});
+    Model m;
+    m.elements = {el};
+    SlabInput s;
+    s.id = "S1";
+    s.elementId = "S1";
+    s.design.freeEdgeUBars = false;
+    m.slabs = {s};
+    const auto run = runDetailing(m);
+    int bottomBars = 0, topBars = 0;
+    for (const auto& b : run.bars) (b.id.find("-B") != std::string::npos ? bottomBars : topBars)++;
+
+    for (const auto mat : {io::SlabMat::Bottom, io::SlabMat::Top}) {
+        io::ViewDef v;
+        v.kind = io::ViewKind::SlabPlan;
+        v.target = "S1";
+        v.mat = mat;
+        const auto cut = io::sectionCut(v, run, m);
+        CHECK(cut && cut->datum.has_value());
+        if (!cut) continue;
+        // A bar 600 higher at the far end is still at the same height above the soffit.
+        CHECK_NEAR(cut->level({6000, 0, 3600}), 0, 1e-9);
+        const auto content = io::sectionContent(run, *cut);
+        int bottom = 0, top = 0;
+        for (const auto* b : content.projected) (b->id.find("-B") != std::string::npos ? bottom : top)++;
+        CHECK(content.crossing.empty());
+        if (mat == io::SlabMat::Bottom) CHECK(bottom == bottomBars && top == 0);
+        else CHECK(top == topBars && bottom == 0);
     }
 }
