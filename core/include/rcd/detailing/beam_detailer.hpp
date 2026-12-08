@@ -39,10 +39,8 @@ struct BeamContext {
 };
 
 // Builds the context from the model. Of two perpendicular beams that meet, the deeper is
-// primary; equal depths: the longer span, then the lower id.
-BeamContext beamContext(const BeamInput& beam, const std::vector<BeamInput>& beams,
-                        const std::vector<ColumnInput>& columns, const std::vector<SlabInput>& slabs,
-                        const std::vector<ConcreteElement>& elements);
+// primary; equal depths: the longer span, then the lower id. A junction override wins.
+BeamContext beamContext(const BeamInput& beam, const Model& model);
 
 // Plan line of a longitudinal bar, so members crossing the beam can keep clear of it.
 struct BarLine {

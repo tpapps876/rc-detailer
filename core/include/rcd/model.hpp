@@ -101,6 +101,7 @@ struct DetailingStandard {
     double starterFootFactor = 12;      // x bar diameter
     double firstLinkOffset = 50;        // first link above a joint (mm)
     double stockLength = 12000;         // max bar length before a warning (mm)
+    bool openingDiagonals = true;       // diagonal bars at opening corners (good practice, not EC2)
 };
 
 struct BarShape {
@@ -243,6 +244,13 @@ struct Opening {
     std::string externalId;  // Revit UniqueId / IFC GlobalId
 };
 
+// User override at a junction of two members: which one is primary (beams: the primary
+// beam; walls: the through wall, the other being the stem). Replaces the automatic choice.
+struct JunctionOverride {
+    std::string a, b;     // member ids
+    std::string primary;  // a or b
+};
+
 struct Model {
     std::vector<ConcreteElement> elements;
     std::vector<PourOp> pourRecipe;
@@ -253,6 +261,7 @@ struct Model {
     std::vector<DetailGroup> detailGroups;
     std::vector<CastInItem> castIns;
     std::vector<Opening> openings;
+    std::vector<JunctionOverride> junctions;
     DetailingStandard standard;
 };
 

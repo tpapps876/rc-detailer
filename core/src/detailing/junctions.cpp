@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 #include "rcd/codes/bs8666.hpp"
 #include "rcd/codes/ec2.hpp"
@@ -34,6 +35,31 @@ std::optional<SlabTopMat> slabTopMatAt(double x, double y, double topZ, const st
         return SlabTopMat{s.id, b.max.z, b.min.z, topMatDepth(s.design), b};
     }
     return std::nullopt;
+}
+
+std::optional<bool> primaryOverride(const std::vector<JunctionOverride>& overrides, const std::string& me,
+                                    const std::string& other) {
+    for (const auto& o : overrides)
+        if ((o.a == me && o.b == other) || (o.a == other && o.b == me)) {
+            if (o.primary == me) return true;
+            if (o.primary == other) return false;
+        }
+    return std::nullopt;
+}
+
+std::vector<Issue> checkJunctionOverrides(const Model& model) {
+    std::set<std::string> members;
+    for (const auto& b : model.beams) members.insert(b.id);
+    for (const auto& w : model.walls) members.insert(w.id);
+    std::vector<Issue> issues;
+    for (const auto& o : model.junctions) {
+        const std::string pair = o.a + "/" + o.b;
+        if (!members.count(o.a) || !members.count(o.b))
+            issues.push_back({Severity::Warning, o.a, "Junction override " + pair + " names an unknown beam or wall"});
+        else if (o.primary != o.a && o.primary != o.b)
+            issues.push_back({Severity::Warning, o.a, "Junction override " + pair + ": primary must be one of the pair"});
+    }
+    return issues;
 }
 
 std::optional<SlabTopMat> slabTopMatOver(const Box3& m, const std::vector<SlabInput>& slabs,

@@ -35,6 +35,14 @@ double headBobLeg(int dia, int fck, int fyk, double embed, bool goodBond);
 std::optional<SlabTopMat> slabTopMatOver(const Box3& member, const std::vector<SlabInput>& slabs,
                                          const std::vector<ConcreteElement>& elements);
 
+// The user's choice at the junction of members `me` and `other`: true if `me` is primary,
+// false if `other` is, nullopt when no override names the pair.
+std::optional<bool> primaryOverride(const std::vector<JunctionOverride>& overrides, const std::string& me,
+                                    const std::string& other);
+
+// Overrides that name unknown members or a primary outside the pair.
+std::vector<Issue> checkJunctionOverrides(const Model& model);
+
 // A vertical edge face of a slab with nothing cast against or under it.
 struct FreeEdge {
     Axis normal;  // X: edge face at x = at; Y: edge face at y = at

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <map>
 #include <sstream>
 
@@ -110,9 +111,8 @@ std::vector<double> spliceLevels(const Column& col, const std::vector<Pour>& pou
     return spliceLevelsAt(col.x, col.y, col.zBase, col.zTop, pours);
 }
 
-ColumnContext columnContext(const ColumnInput& column, const std::vector<ColumnInput>& columns,
-                            const std::vector<BeamInput>& beams, const std::vector<SlabInput>& slabs,
-                            const std::vector<ConcreteElement>& elements) {
+ColumnContext columnContext(const ColumnInput& column, const Model& model) {
+    const auto& [elements, beams, slabs] = std::tie(model.elements, model.beams, model.slabs);
     const Column& col = column.column;
     ColumnContext ctx;
     ctx.head = slabTopMatAt(col.x, col.y, col.zTop, slabs, elements);
@@ -129,7 +129,7 @@ ColumnContext columnContext(const ColumnInput& column, const std::vector<ColumnI
     for (const auto& beam : beams) {
         const Box3* b = box(beam.elementId);
         if (!b || !throughColumn(*b)) continue;
-        const BeamLevels lv = resolvedLevels(beam, *b, beamContext(beam, beams, columns, slabs, elements));
+        const BeamLevels lv = resolvedLevels(beam, *b, beamContext(beam, model));
         band(lv.zBot, beam.design.bottom.dia);
         band(lv.zTop, beam.design.top.dia);
     }

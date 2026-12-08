@@ -50,9 +50,9 @@ struct WallContext {
 
 // Of two perpendicular walls that meet: a wall whose end meets the other's side is the stem
 // (T-junction). At an L corner (both ends meet), the shorter wall is the stem (then higher id).
-WallContext wallContext(const WallInput& wall, const std::vector<WallInput>& walls,
-                        const std::vector<SlabInput>& slabs, const std::vector<Opening>& openings,
-                        const std::vector<ConcreteElement>& elements, const DetailingStandard& st);
+// A junction override naming the through wall wins (at a T it can only confirm the geometry:
+// a wall whose end does not meet the other's side cannot be the stem).
+WallContext wallContext(const WallInput& wall, const Model& model);
 
 // Horizontal bar levels: from firstLinkOffset at the bar spacing, below any head bobs, moved
 // up off the keep-out bands.

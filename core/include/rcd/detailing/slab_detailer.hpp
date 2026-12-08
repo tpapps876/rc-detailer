@@ -24,8 +24,7 @@ struct SlabContext {
     std::vector<BarLine> avoid;
     std::vector<Opening> openings;  // in this slab: bars stop, trimmers added
 };
-SlabContext slabContext(const SlabInput& slab, const std::vector<BeamInput>& beams,
-                        const std::vector<Opening>& openings, const std::vector<ConcreteElement>& elements);
+SlabContext slabContext(const SlabInput& slab, const Model& model);
 
 SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>& elements,
                       const std::vector<Pour>& pours, const DetailingStandard& st, const SlabContext& ctx = {});

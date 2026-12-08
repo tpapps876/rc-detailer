@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <numbers>
 #include <sstream>
 
@@ -125,9 +126,8 @@ BeamLevels resolvedLevels(const BeamInput& beam, const Box3& box, const BeamCont
     return l;
 }
 
-BeamContext beamContext(const BeamInput& beam, const std::vector<BeamInput>& beams,
-                        const std::vector<ColumnInput>& columns, const std::vector<SlabInput>& slabs,
-                        const std::vector<ConcreteElement>& elements) {
+BeamContext beamContext(const BeamInput& beam, const Model& model) {
+    const auto& [elements, beams, columns, slabs] = std::tie(model.elements, model.beams, model.columns, model.slabs);
     BeamContext ctx;
     const ConcreteElement* el = elementOf(beam.elementId, elements);
     if (!el) return ctx;
@@ -155,7 +155,9 @@ BeamContext beamContext(const BeamInput& beam, const std::vector<BeamInput>& bea
                           b.min.y <= a.max.y + kTol && a.min.z < b.max.z && b.min.z < a.max.z;
         if (!meet) continue;
         const double spanF = f.u1 - f.u0, spanG = g.u1 - g.u0;
-        const bool otherIsPrimary = g.depth() != f.depth() ? g.depth() > f.depth()
+        const auto chosen = primaryOverride(model.junctions, beam.id, other.id);
+        const bool otherIsPrimary = chosen                  ? !*chosen
+                                    : g.depth() != f.depth() ? g.depth() > f.depth()
                                     : spanG != spanF        ? spanG > spanF
                                                             : other.id < beam.id;
         if (!otherIsPrimary) continue;

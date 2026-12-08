@@ -20,8 +20,9 @@ Revit add-in ──rcd.model/1──► rcd_capi.dll (rcd_run) ──rcd.result/
 | `detailGroups[]` | `id` (mark prefix), `name`, `members[]`. Members detailed as one: shared marks, "No. of mbrs" on the BBS. Independent of pours. A member is in at most one group. |
 | `castIns[]` | Cast-in items: `id`, `type` (`BasePlate`, `HoldingDownBolt`, `Anchor`, `Sleeve`, `Duct`, `Other`), `box`, `description`, `externalId`, optional `pour` (user override; otherwise the engine places it). |
 | `presentation` | Optional drawing styles: `project`, and maps `sheets`, `views`, `members` (id → style). Styles: `AllBars`, `SingleLine`, `Typical`. Resolution member > view > sheet > project. Does not change the result. |
+| `junctions[]` | User overrides at beam/beam and wall/wall junctions: `members` [a, b], `primary` (the primary beam, or the through wall). Replaces the automatic choice (deeper beam; at an L corner the longer wall). Stored with the pour recipe. |
 | `openings[]` | Holes through walls/slabs: `id`, `element` (the wall or slab element), `box`, `externalId`. Bars stop at cover from the opening; trimmers replace the cut bars (half each side, opening + 2 lbd long). |
-| `standard` | Optional company standard overrides (`lapRounding`, `lengthRounding`, `starterFootMin`, ...). Missing/null = defaults. |
+| `standard` | Optional company standard overrides (`lapRounding`, `lengthRounding`, `starterFootMin`, `openingDiagonals`, ...). Missing/null = defaults. |
 
 ### Pour operations
 Every element starts as its own pour (pour id = element id). Then, in order:

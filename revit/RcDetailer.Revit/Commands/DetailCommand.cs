@@ -75,6 +75,9 @@ namespace RcDetailer.Revit.Commands
                 model.PourRecipe = saved.PourRecipe;
                 model.Standard = saved.Standard;
                 model.DetailGroups = saved.DetailGroups;
+                // User decisions that are not in the Revit geometry: junction overrides, drawing styles.
+                model.Junctions = saved.Junctions;
+                model.Presentation = saved.Presentation;
             }
             return model;
         }

@@ -30,9 +30,7 @@ struct ColumnContext {
     std::vector<Span> keepOut;
 };
 
-ColumnContext columnContext(const ColumnInput& column, const std::vector<ColumnInput>& columns,
-                            const std::vector<BeamInput>& beams, const std::vector<SlabInput>& slabs,
-                            const std::vector<ConcreteElement>& elements);
+ColumnContext columnContext(const ColumnInput& column, const Model& model);
 
 ColumnDetail detailColumn(const Column& col, const ColumnDesign& design,
                           const std::vector<Pour>& pours, const DetailingStandard& std,

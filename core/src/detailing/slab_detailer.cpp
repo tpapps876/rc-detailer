@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <numbers>
 
 #include "rcd/codes/bs8666.hpp"
@@ -55,8 +56,8 @@ SlabLevels slabLevels(const SlabDesign& d, const Box3& box) {
             box.max.z - d.coverTop - d.t1.dia / 2.0, box.max.z - d.coverTop - d.t1.dia - d.t2.dia / 2.0};
 }
 
-SlabContext slabContext(const SlabInput& slab, const std::vector<BeamInput>& beams,
-                        const std::vector<Opening>& openings, const std::vector<ConcreteElement>& elements) {
+SlabContext slabContext(const SlabInput& slab, const Model& model) {
+    const auto& [elements, beams, openings] = std::tie(model.elements, model.beams, model.openings);
     SlabContext ctx;
     for (const auto& o : openings)
         if (o.elementId == slab.elementId) ctx.openings.push_back(o);

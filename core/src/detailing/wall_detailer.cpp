@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <numbers>
 
 #include "rcd/codes/bs8666.hpp"
@@ -79,9 +80,9 @@ std::vector<double> wallHorizontalLevels(const WallInput& wall, const Box3& box,
     return out;
 }
 
-WallContext wallContext(const WallInput& wall, const std::vector<WallInput>& walls,
-                        const std::vector<SlabInput>& slabs, const std::vector<Opening>& openings,
-                        const std::vector<ConcreteElement>& elements, const DetailingStandard& st) {
+WallContext wallContext(const WallInput& wall, const Model& model) {
+    const auto& [elements, walls, slabs, openings] = std::tie(model.elements, model.walls, model.slabs, model.openings);
+    const DetailingStandard& st = model.standard;
     WallContext ctx;
     for (const auto& o : openings)
         if (o.elementId == wall.elementId) ctx.openings.push_back(o);
@@ -113,9 +114,11 @@ WallContext wallContext(const WallInput& wall, const std::vector<WallInput>& wal
         if (!mine && !theirs) continue;
         // Stem: the wall whose end meets the other's side; at an L corner, the shorter (then higher id).
         const bool corner = mine && theirs;
-        const bool iAmStem = corner ? ((f.u1 - f.u0) != (g.u1 - g.u0) ? (f.u1 - f.u0) < (g.u1 - g.u0)
+        const auto chosen = primaryOverride(model.junctions, wall.id, other.id);  // true: this is the through wall
+        const bool iAmStem = corner && chosen ? !*chosen
+                             : corner ? ((f.u1 - f.u0) != (g.u1 - g.u0) ? (f.u1 - f.u0) < (g.u1 - g.u0)
                                                                          : wall.id > other.id)
-                                    : mine.has_value();
+                                      : mine.has_value();
         const auto& od = other.design;
         if (iAmStem) {
             const bool atStart = *mine;

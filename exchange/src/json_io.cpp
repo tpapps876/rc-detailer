@@ -219,7 +219,8 @@ json standardToJson(const DetailingStandard& s) {
             {"starterFootMin", s.starterFootMin},
             {"starterFootFactor", s.starterFootFactor},
             {"firstLinkOffset", s.firstLinkOffset},
-            {"stockLength", s.stockLength}};
+            {"stockLength", s.stockLength},
+            {"openingDiagonals", s.openingDiagonals}};
 }
 
 DetailingStandard standardFromJson(const json& j) {
@@ -232,6 +233,7 @@ DetailingStandard standardFromJson(const json& j) {
     s.starterFootFactor = j.value("starterFootFactor", s.starterFootFactor);
     s.firstLinkOffset = j.value("firstLinkOffset", s.firstLinkOffset);
     s.stockLength = j.value("stockLength", s.stockLength);
+    s.openingDiagonals = j.value("openingDiagonals", s.openingDiagonals);
     return s;
 }
 
@@ -262,6 +264,11 @@ Model modelFromJson(const std::string& text) {
                 item.pourOverridden = true;
             }
             m.castIns.push_back(std::move(item));
+        }
+        for (const auto& o : optional(j, "junctions", json::array())) {
+            const auto ids = o.at("members").get<std::vector<std::string>>();
+            if (ids.size() != 2) throw FormatError("A junction override needs exactly two members");
+            m.junctions.push_back({ids[0], ids[1], o.at("primary")});
         }
         for (const auto& o : optional(j, "openings", json::array()))
             m.openings.push_back({o.at("id"), o.at("element"), boxFrom(o.at("box")), o.value("externalId", "")});
@@ -298,6 +305,8 @@ std::string modelToJson(const Model& m) {
         if (c.pourOverridden) cj["pour"] = c.pourId;
         j["castIns"].push_back(cj);
     }
+    j["junctions"] = json::array();
+    for (const auto& o : m.junctions) j["junctions"].push_back({{"members", {o.a, o.b}}, {"primary", o.primary}});
     j["openings"] = json::array();
     for (const auto& o : m.openings)
         j["openings"].push_back(

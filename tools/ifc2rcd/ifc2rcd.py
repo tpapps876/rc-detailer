@@ -6,7 +6,7 @@
 * Columns -> `columns`, design from the `RCD_ColumnDesign` property set if present.
 * Cast-ins (anchor bolts, anchor plates, base plates, anything with `RCD_CastIn.Type`) -> `castIns`.
 * Openings (IfcOpeningElement voiding a concrete element) -> `openings`.
-* `--recipe` merges the user's pour recipe, detail groups and standard from a saved
+* `--recipe` merges the user's pour recipe, detail groups, junction overrides, drawing styles and standard from a saved
   rcd.model/1 file, so pours are re-applied to the fresh geometry (same as the Revit add-in).
 
 Prototype limits: bounding boxes only, rectangular columns. A C++ importer replaces this
@@ -220,7 +220,7 @@ def mats(eid, pset, fields, label, warnings) -> dict:
 def merge_recipe(model: dict, saved: dict) -> None:
     if saved.get("schema") != SCHEMA:
         raise ValueError(f"--recipe file is not {SCHEMA}")
-    for key in ("pourRecipe", "detailGroups", "standard"):
+    for key in ("pourRecipe", "detailGroups", "standard", "junctions", "presentation"):
         if saved.get(key) is not None:
             model[key] = saved[key]
     # Member designs saved by the user win over IFC property sets.

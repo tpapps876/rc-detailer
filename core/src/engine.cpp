@@ -29,30 +29,35 @@ DetailingRun runDetailing(const Model& model) {
         run.issues = pb.overlaps();
     }
 
+    {
+        auto overrideIssues = detailing::checkJunctionOverrides(model);
+        run.issues.insert(run.issues.end(), overrideIssues.begin(), overrideIssues.end());
+    }
+
     // 1. Generate bars per member (rules only; no hosting yet).
     for (const auto& c : model.columns) {
         const auto& [col, design] = c;
-        const auto ctx = detailing::columnContext(c, model.columns, model.beams, model.slabs, model.elements);
+        const auto ctx = detailing::columnContext(c, model);
         auto detail = detailing::detailColumn(col, design, run.pours, model.standard, ctx);
         run.members[col.id] = {detail.lapLength, detail.spliceLevels};
         std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
         run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
     }
     for (const auto& slab : model.slabs) {
-        const auto ctx = detailing::slabContext(slab, model.beams, model.openings, model.elements);
+        const auto ctx = detailing::slabContext(slab, model);
         auto detail = detailing::detailSlab(slab, model.elements, run.pours, model.standard, ctx);
         std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
         run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
     }
     for (const auto& wall : model.walls) {
-        const auto ctx = detailing::wallContext(wall, model.walls, model.slabs, model.openings, model.elements, model.standard);
+        const auto ctx = detailing::wallContext(wall, model);
         auto detail = detailing::detailWall(wall, model.elements, run.pours, model.standard, ctx);
         run.members[wall.id] = {detail.lapVertical, detail.spliceLevels};
         std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
         run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
     }
     for (const auto& beam : model.beams) {
-        const auto ctx = detailing::beamContext(beam, model.beams, model.columns, model.slabs, model.elements);
+        const auto ctx = detailing::beamContext(beam, model);
         auto detail = detailing::detailBeam(beam, model.elements, run.pours, model.standard, ctx);
         run.members[beam.id] = {detail.lapBottom, {}};
         std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));

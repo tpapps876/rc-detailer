@@ -188,9 +188,70 @@ void applyOpenings(std::vector<Bar>& bars, const std::vector<Opening>& openings,
                 }
             }
         }
+        int diagonals = 0;
+        if (st.openingDiagonals && !layers.empty()) {
+            // Size: the largest bar in the member's layers; levels: just inside each face's
+            // innermost layer.
+            int dia = 0;
+            for (const auto& [key, L] : layers) dia = std::max(dia, std::get<2>(key));
+            const double mid = (lo(in.member, in.normal) + hi(in.member, in.normal)) / 2;
+            std::optional<double> lowFace, highFace;
+            for (const auto& [key, L] : layers) {
+                const double half = std::get<2>(key) / 2.0;
+                if (L.level < mid) lowFace = std::max(lowFace.value_or(-1e18), L.level + half + dia / 2.0);
+                else highFace = std::min(highFace.value_or(1e18), L.level - half - dia / 2.0);
+            }
+            std::vector<double> levels;
+            if (lowFace && *lowFace + dia / 2.0 <= mid) levels.push_back(*lowFace);
+            if (highFace && *highFace - dia / 2.0 >= mid) levels.push_back(*highFace);
+
+            std::vector<Axis> plane;
+            for (Axis a : {Axis::X, Axis::Y, Axis::Z})
+                if (a != in.normal) plane.push_back(a);
+            const Axis p = plane[0], q = plane[1];
+            const double lbd = bs8666::roundUp(ec2::lbRqd(dia, in.fck, in.fyk / ec2::kGammaS, true), st.lapRounding);
+            Box3 inner = in.member;  // the member less cover, in-plane
+            for (Axis a : plane) {
+                coord(inner.min, a) += in.cover;
+                coord(inner.max, a) -= in.cover;
+            }
+            // Centre offset per in-plane axis: the bar clears the corner of the opening grown by cover.
+            const double off = in.cover + dia / (2.0 * std::sqrt(2.0)), half = lbd / std::sqrt(2.0);
+            for (const double sp : {-1.0, 1.0})
+                for (const double sq : {-1.0, 1.0}) {
+                    const double cp = sp < 0 ? lo(o.box, p) : hi(o.box, p);
+                    const double cq = sq < 0 ? lo(o.box, q) : hi(o.box, q);
+                    const bool onEdge = cp <= lo(in.member, p) + in.cover || cp >= hi(in.member, p) - in.cover ||
+                                        cq <= lo(in.member, q) + in.cover || cq >= hi(in.member, q) - in.cover;
+                    if (onEdge) continue;
+                    for (double level : levels) {
+                        // Centre out from the corner on its bisector; the bar runs across the
+                        // bisector, lbd each way.
+                        Vec3 c0, c1;
+                        coord(c0, in.normal) = coord(c1, in.normal) = level;
+                        const double mp = cp + sp * off, mq = cq + sq * off;
+                        coord(c0, p) = mp + half;
+                        coord(c0, q) = mq - sp * sq * half;
+                        coord(c1, p) = mp - half;
+                        coord(c1, q) = mq + sp * sq * half;
+                        const auto span = clip(c0, c1, inner);
+                        if (!span) continue;
+                        const Vec3 a0 = c0 + (c1 - c0) * span->t0, a1 = c0 + (c1 - c0) * span->t1;
+                        if (length(a1 - a0) < lbd) continue;
+                        Bar t;
+                        t.id = member + "-DG-" + o.id + "-" + std::to_string(++diagonals);
+                        t.memberId = member;
+                        t.role = BarRole::Main;
+                        t.dia = dia;
+                        t.path = {a0, a1};
+                        t.shape = bs8666::straight(length(a1 - a0));
+                        bars.push_back(std::move(t));
+                    }
+                }
+        }
         issues.push_back({Severity::Info, member,
                           "Opening " + o.id + ": bars stopped at cover, " + std::to_string(added) +
-                              " trimmer bars added"});
+                              " trimmer bars, " + std::to_string(diagonals) + " corner diagonals"});
     }
 }
 

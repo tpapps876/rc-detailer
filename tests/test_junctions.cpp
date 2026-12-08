@@ -335,3 +335,62 @@ TEST_CASE("Openings: slab riser and wall door get trimmers, no clashes") {
     const Model back = exchange::modelFromJson(exchange::modelToJson(withOpenings()));
     CHECK(back.openings.size() == 2 && back.openings[1].elementId == "S1");
 }
+
+TEST_CASE("Junctions: user override of the primary beam") {
+    Model m = primarySecondary();
+    m.junctions = {{"PB", "SB", "SB"}};  // make the shallower SB primary
+    const auto run = runDetailing(m);
+    CHECK(hasIssue(run, "PB", "Secondary to SB"));
+    CHECK(!hasIssue(run, "SB", "Secondary"));
+    // PB's top bars now pass under SB's: 2954 - 16 = 2938. SB keeps its own: 2954, ends at cover.
+    CHECK_NEAR(barsWith(run, "PB-T")[0]->path[1].z, 2938, 1e-9);
+    CHECK_NEAR(barsWith(run, "SB-T")[0]->path[1].z, 2954, 1e-9);
+    CHECK(clashCount(run) == 0);
+}
+
+TEST_CASE("Junctions: user override of the through wall at an L corner") {
+    Model m = wallJunction(true);
+    m.junctions = {{"TW", "SW", "SW"}};  // SW runs through, TW becomes the stem
+    const auto run = runDetailing(m);
+    CHECK(hasIssue(run, "TW", "Horizontals run into SW"));
+    CHECK(!hasIssue(run, "SW", "Horizontals run into"));
+    // TW turns just inside SW's far verticals: -100 + 30 + 10 + 12 + 5 = -43.
+    const auto tw = barsWith(run, "TW-H-");
+    CHECK(std::any_of(tw.begin(), tw.end(), [](const Bar* b) { return std::abs(b->path[1].x + 43) < 1e-9; }));
+    CHECK(clashCount(run) == 0);
+}
+
+TEST_CASE("Junctions: bad overrides are reported and round-trip through JSON") {
+    Model m = primarySecondary();
+    m.junctions = {{"PB", "XX", "PB"}, {"PB", "SB", "ZZ"}};
+    const auto run = runDetailing(m);
+    CHECK(hasIssue(run, "PB", "unknown beam or wall"));
+    CHECK(hasIssue(run, "PB", "primary must be one of the pair"));
+    const Model back = exchange::modelFromJson(exchange::modelToJson(m));
+    CHECK(back.junctions.size() == 2 && back.junctions[1].primary == "ZZ");
+}
+
+TEST_CASE("Openings: diagonal bars at the corners") {
+    const auto run = runDetailing(withOpenings());
+    // Riser: 4 corners x 2 faces. Door to the wall base: only its 2 top corners x 2 faces.
+    const auto sd = barsWith(run, "S1-DG-R1-");
+    const auto wd = barsWith(run, "W1-DG-D1-");
+    CHECK(sd.size() == 8);
+    CHECK(wd.size() == 4);
+    // H12 (largest bar in the member), 2 x lbd = 2 x 425 = 850, at 45 degrees.
+    for (const auto* b : wd) {
+        CHECK(b->dia == 12);
+        CHECK_NEAR(b->shape.dims[0], 850, 1e-9);
+        CHECK_NEAR(std::abs(b->path[1].x - b->path[0].x), std::abs(b->path[1].z - b->path[0].z), 1e-6);
+        CHECK(b->path[0].z > 1500);  // top corners only
+        // Just inside the verticals (+-54, H12): +-42.
+        CHECK_NEAR(std::abs(b->path[0].y), 42, 1e-9);
+    }
+    // Slab: above B2 (2792 + 5 + 6 = 2803) and below T2 (2960 - 5 - 6 = 2949).
+    CHECK(std::any_of(sd.begin(), sd.end(), [](const Bar* b) { return std::abs(b->path[0].z - 2803) < 1e-9; }));
+    CHECK(std::any_of(sd.begin(), sd.end(), [](const Bar* b) { return std::abs(b->path[0].z - 2949) < 1e-9; }));
+
+    Model off = withOpenings();
+    off.standard.openingDiagonals = false;
+    CHECK(barsWith(runDetailing(off), "-DG-").empty());
+}

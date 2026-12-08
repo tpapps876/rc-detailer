@@ -30,6 +30,11 @@ struct OpeningsInput {
 // Trimmers: per layer (bar direction, level through the member, dia), ceil(n/2) each side
 // for n cut bars; length = opening + 2 x lbd, lbd = lb,rqd at fyd, good bond (EC2 8.4.3),
 // rounded up like laps; clamped to the layer's extent.
+// Diagonal bars at the opening corners, when the standard asks for them (openingDiagonals):
+// one per face per corner, at 45 deg across the corner, clear of the opening grown by cover, 2 x lbd long,
+// in the plane just inside the innermost layer of each face (clear of the mats and trimmers).
+// Corners on a member edge (a door at the wall base) get none; diagonals are clipped to the
+// member less cover and dropped if under lbd long.
 void applyOpenings(std::vector<Bar>& bars, const std::vector<Opening>& openings, const OpeningsInput& in,
                    const DetailingStandard& st, std::vector<Issue>& issues);
 

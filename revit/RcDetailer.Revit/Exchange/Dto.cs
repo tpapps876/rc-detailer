@@ -118,6 +118,14 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("members")] public List<string> Members { get; set; } = new();
     }
 
+    /// <summary>User override at a beam/beam or wall/wall junction: which member is primary
+    /// (the primary beam, or the through wall).</summary>
+    public sealed class JunctionDto
+    {
+        [JsonPropertyName("members")] public List<string> Members { get; set; } = new();
+        [JsonPropertyName("primary")] public string Primary { get; set; } = "";
+    }
+
     public sealed class OpeningDto
     {
         [JsonPropertyName("id")] public string Id { get; set; } = "";
@@ -152,6 +160,7 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("detailGroups")] public List<DetailGroupDto> DetailGroups { get; set; } = new();
         [JsonPropertyName("castIns")] public List<CastInDto> CastIns { get; set; } = new();
         [JsonPropertyName("openings")] public List<OpeningDto> Openings { get; set; } = new();
+        [JsonPropertyName("junctions")] public List<JunctionDto> Junctions { get; set; } = new();
         [JsonPropertyName("standard")] public JsonObject? Standard { get; set; }
         // Drawing styles (project/sheets/views/members). Kept raw: the add-in stores and passes it through.
         [JsonPropertyName("presentation")] public JsonObject? Presentation { get; set; }
