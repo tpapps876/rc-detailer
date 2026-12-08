@@ -28,6 +28,18 @@ namespace RcDetailer.Revit.RevitIO
         public const string ParamCover = "RCD Cover";
         public const string ParamFck = "RCD fck";
 
+        // Generic models / specialty equipment with this text parameter are exported as cast-ins.
+        // Value: BasePlate, HoldingDownBolt, Anchor, Sleeve, Duct or Other.
+        public const string ParamCastIn = "RCD Cast In";
+
+        private static readonly (BuiltInCategory Category, string Type)[] CastInCategories =
+        {
+            (BuiltInCategory.OST_StructConnectionPlates, "BasePlate"),
+            (BuiltInCategory.OST_StructConnectionAnchors, "HoldingDownBolt"),
+            (BuiltInCategory.OST_GenericModel, ""),
+            (BuiltInCategory.OST_SpecialityEquipment, ""),
+        };
+
         public static ModelDto Export(Document doc, List<string> warnings)
         {
             var model = new ModelDto();
@@ -49,7 +61,32 @@ namespace RcDetailer.Revit.RevitIO
                     if (kind == "Column") model.Columns.Add(ToColumn(e, dto, warnings));
                 }
             }
+            ExportCastIns(doc, model);
             return model;
+        }
+
+        private static void ExportCastIns(Document doc, ModelDto model)
+        {
+            foreach (var (category, defaultType) in CastInCategories)
+            {
+                var collector = new FilteredElementCollector(doc).OfCategory(category).WhereElementIsNotElementType();
+                foreach (var e in collector)
+                {
+                    var tagged = e.LookupParameter(ParamCastIn)?.AsString();
+                    var type = string.IsNullOrWhiteSpace(tagged) ? defaultType : tagged!;
+                    if (string.IsNullOrEmpty(type)) continue;  // untagged generic model: not a cast-in
+                    var bb = e.get_BoundingBox(null);
+                    if (bb == null) continue;
+                    model.CastIns.Add(new CastInDto
+                    {
+                        Id = e.UniqueId,
+                        Type = type,
+                        Description = e.Name,
+                        ExternalId = e.UniqueId,
+                        Box = new BoxDto { Min = Units.ToMm(bb.Min), Max = Units.ToMm(bb.Max) },
+                    });
+                }
+            }
         }
 
         private static ColumnDto ToColumn(Element e, ElementDto el, List<string> warnings)

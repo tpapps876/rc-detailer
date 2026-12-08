@@ -133,6 +133,23 @@ struct Bar {
     std::string mark;
 };
 
+// Items cast into the concrete (not rebar): base plates, holding-down bolts, anchors,
+// sleeves, ducts. Like bars, each belongs to the pour it is cast in.
+enum class CastInType { BasePlate, HoldingDownBolt, Anchor, Sleeve, Duct, Other };
+const char* toString(CastInType t);
+
+struct CastInItem {
+    std::string id;
+    CastInType type = CastInType::Other;
+    Box3 envelope;               // bounding volume (mm)
+    std::string description;
+    std::string externalId;      // Revit UniqueId / IFC GlobalId
+
+    // Filled by hosting (or set by the user with pourOverridden):
+    std::string pourId;
+    bool pourOverridden = false;
+};
+
 enum class Severity { Info, Warning, Error };
 const char* toString(Severity s);
 
@@ -163,6 +180,7 @@ struct Model {
     std::vector<PourOp> pourRecipe;
     std::vector<ColumnInput> columns;
     std::vector<DetailGroup> detailGroups;
+    std::vector<CastInItem> castIns;
     DetailingStandard standard;
 };
 

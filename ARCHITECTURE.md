@@ -26,9 +26,11 @@ core/                    rcd_core: the engine (no I/O)
     hosting/pour_builder.hpp   users make hosts: combine elements, split with break planes
     hosting/pour_hosting.hpp   assign each bar to its pour; sequencing checks
     hosting/export_host.hpp    pick one source element per bar for Revit/IFC export
+    hosting/pour_relations.hpp cast-in items placed in pours; how pours interact (joints, shared bars)
+    checks/clash.hpp           bar vs cast-in clash checks
     detailing/column_detailer.hpp  column bars: starters, lifts, laps, links
-    detailing/marking.hpp      bar marks
-io/                      rcd_io: outputs (BBS CSV, pour cards, SVG elevation)
+    detailing/marking.hpp      bar marks, shared across detail groups
+io/                      rcd_io: outputs (BBS CSV, pour cards, column elevation, pour views with faded context)
 exchange/                rcd_exchange: rcd.model/1 and rcd.result/1 JSON (nlohmann/json)
 capi/                    rcd_capi: shared library with a C ABI (rcd_run) for P/Invoke
 revit/RcDetailer.Revit/  C# Revit 2025+ add-in (.NET 8): thin host over rcd_capi
@@ -83,8 +85,20 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Length in later pours is recorded as **projections** (starters / lap lengths), per pour.
 - `checkSequencing` flags any bar whose host is later than a pour it passes through (only possible via manual override).
 
+### Pours vs detail groups (two separate descriptors)
+- **Pour** = physical: what is cast together, when. Drives hosting, starters, laps, BBS batches. Can hold several separate elements (e.g. pads cast in one go).
+- **Detail group** = logical: members detailed as one (shared marks, "No. of mbrs" on the BBS), whether or not they are cast together. A member that differs from its group is flagged and keeps its own marks.
+- An element is in exactly one pour and at most one detail group.
+
+### Cast-in items
+- Base plates, HD bolts, anchors, sleeves, ducts. Placed in the earliest pour they sit in or touch (overridable), listed on pour cards, checked for clashes with bars.
+
+### Pour interactions and views
+- `hosting::interactions` finds the pours a pour meets (joints) or shares bars with.
+- Pour views draw the focus pour solid and those pours, their bars and cast-ins faded (e.g. pad with the column lift and ground slab above).
+
 ### Laps follow pours, not elements
-- Column splice levels = the column base + the top of every Foundation/Horizontal pour the column passes through.
+- Column splice levels = the column base + the top of every Foundation/Horizontal pour the column passes through, where that pour actually casts the concrete at the column (a ground slab poured later round the column is not a splice).
 - Edit the pours and the laps, starters and BBS batches move with them.
 
 ## Geometry kernel

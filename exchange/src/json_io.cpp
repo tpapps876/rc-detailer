@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include "rcd/codes/bs8666.hpp"
+#include "rcd/hosting/pour_relations.hpp"
 #include "rcd/io/schedule.hpp"
 
 namespace rcd::exchange {
@@ -31,6 +32,10 @@ constexpr std::pair<const char*, ElementKind> kElementKinds[] = {
     {"Beam", ElementKind::Beam}, {"Slab", ElementKind::Slab}};
 constexpr std::pair<const char*, PourKind> kPourKinds[] = {
     {"Foundation", PourKind::Foundation}, {"Vertical", PourKind::Vertical}, {"Horizontal", PourKind::Horizontal}};
+constexpr std::pair<const char*, CastInType> kCastInTypes[] = {
+    {"BasePlate", CastInType::BasePlate}, {"HoldingDownBolt", CastInType::HoldingDownBolt},
+    {"Anchor", CastInType::Anchor}, {"Sleeve", CastInType::Sleeve}, {"Duct", CastInType::Duct},
+    {"Other", CastInType::Other}};
 constexpr std::pair<const char*, Axis> kAxes[] = {{"X", Axis::X}, {"Y", Axis::Y}, {"Z", Axis::Z}};
 
 const char* axisName(Axis a) { return a == Axis::X ? "X" : a == Axis::Y ? "Y" : "Z"; }
@@ -163,6 +168,15 @@ Model modelFromJson(const std::string& text) {
         for (const auto& g : optional(j, "detailGroups", json::array()))
             m.detailGroups.push_back({g.at("id"), g.value("name", g.at("id").get<std::string>()),
                                       g.at("members").get<std::vector<std::string>>()});
+        for (const auto& c : optional(j, "castIns", json::array())) {
+            CastInItem item{c.at("id"), parseEnum(c.at("type"), "cast-in type", kCastInTypes), boxFrom(c.at("box")),
+                            c.value("description", ""), c.value("externalId", ""), "", false};
+            if (const auto pour = optional(c, "pour", nullptr); !pour.is_null()) {
+                item.pourId = pour.get<std::string>();
+                item.pourOverridden = true;
+            }
+            m.castIns.push_back(std::move(item));
+        }
         m.standard = standardFromJson(optional(j, "standard", json::object()));
         return m;
     } catch (const json::exception& e) {
@@ -183,6 +197,13 @@ std::string modelToJson(const Model& m) {
     j["detailGroups"] = json::array();
     for (const auto& g : m.detailGroups)
         j["detailGroups"].push_back({{"id", g.id}, {"name", g.name}, {"members", g.memberIds}});
+    j["castIns"] = json::array();
+    for (const auto& c : m.castIns) {
+        json cj{{"id", c.id}, {"type", toString(c.type)}, {"box", box(c.envelope)},
+                {"description", c.description}, {"externalId", c.externalId}};
+        if (c.pourOverridden) cj["pour"] = c.pourId;
+        j["castIns"].push_back(cj);
+    }
     j["standard"] = standardToJson(m.standard);
     return j.dump(2);
 }
@@ -196,9 +217,13 @@ std::string resultToJson(const DetailingRun& run, const Model& model) {
     for (const auto& p : run.pours) {
         json boxes = json::array();
         for (const auto& b : p.solid.boxes()) boxes.push_back(box(b));
+        json inter = json::array();
+        for (const auto& pi : hosting::interactions(p.id, run.pours, run.bars))
+            inter.push_back({{"pour", pi.pourId}, {"touches", pi.touches}, {"barsOut", pi.barsOut},
+                             {"barsIn", pi.barsIn}});
         j["pours"].push_back({{"id", p.id}, {"name", p.name}, {"sequence", p.sequence},
                               {"kind", toString(p.kind)}, {"sourceElements", p.sourceElements},
-                              {"boxes", boxes}});
+                              {"boxes", boxes}, {"interactions", inter}});
     }
     j["bars"] = json::array();
     for (const auto& b : run.bars) {
@@ -223,6 +248,10 @@ std::string resultToJson(const DetailingRun& run, const Model& model) {
             {"exportHost", {{"elementId", b.sourceElementId}, {"externalId", externalOf[b.sourceElementId]}}},
         });
     }
+    j["castIns"] = json::array();
+    for (const auto& c : run.castIns)
+        j["castIns"].push_back({{"id", c.id}, {"type", toString(c.type)}, {"box", box(c.envelope)},
+                                {"description", c.description}, {"externalId", c.externalId}, {"pour", c.pourId}});
     j["issues"] = json::array();
     for (const auto& i : run.issues)
         j["issues"].push_back({{"severity", toString(i.severity)}, {"member", i.memberId}, {"message", i.message}});

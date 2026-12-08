@@ -10,6 +10,14 @@ Model twoStoreyColumn() {
         {"C1", ElementKind::Column, {{-200, -200, 0}, {200, 200, 6250}}, ""},
         {"S1", ElementKind::Slab, {{-4000, -4000, 2750}, {6000, 4000, 3000}}, ""},
         {"S2", ElementKind::Slab, {{-4000, -4000, 6000}, {6000, 4000, 6250}}, ""},
+        {"GF", ElementKind::Slab, {{-4000, -4000, 0}, {6000, 4000, 200}}, ""},  // ground slab, cast round C1 later
+    };
+
+    // Cast-in items, placed in pours automatically.
+    m.castIns = {
+        {"SL1", CastInType::Sleeve, {{2950, -50, 2750}, {3050, 50, 3000}}, "100 dia drainage sleeve", "", "", false},
+        {"AP1", CastInType::Anchor, {{-1500, -150, 6230}, {-1200, 150, 6250}}, "roof plant anchor plate", "", "", false},
+        {"D1", CastInType::Duct, {{1500, -50, 50}, {3500, 50, 150}}, "ground slab cable duct", "", "", false},
     };
 
     // The user's pour recipe, replayed on every re-import.
@@ -30,6 +38,7 @@ Model twoStoreyColumn() {
         RenameOp{"L1-bayB", "L1 slab bay B"},
         RenameOp{"C1-lift2", "C1 lift L1-Roof"},
         RenameOp{"Roof-slab", "Roof slab (incl. C1 head)"},
+        RenameOp{"GF", "Ground slab"},
 
         SequenceOp{"F1", 1},
         SequenceOp{"C1-lift1", 2},
@@ -37,6 +46,7 @@ Model twoStoreyColumn() {
         SequenceOp{"L1-bayB", 4},
         SequenceOp{"C1-lift2", 5},
         SequenceOp{"Roof-slab", 6},
+        SequenceOp{"GF", 7},  // ground slab poured late, round the column
     };
 
     ColumnInput c1;

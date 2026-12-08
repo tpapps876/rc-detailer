@@ -9,6 +9,7 @@
 #include <tuple>
 
 #include "rcd/codes/bs8666.hpp"
+#include "rcd/hosting/pour_relations.hpp"
 
 namespace rcd::io {
 namespace {
@@ -113,6 +114,19 @@ void writePourCards(std::ostream& os, const DetailingRun& run, const std::vector
                 os << sep << mm(len) << " in " << pid;
                 sep = ", ";
             }
+            os << "\n";
+        }
+        for (const auto& c : run.castIns)
+            if (c.pourId == pour.id)
+                os << "  cast in " << toString(c.type) << " " << c.id
+                   << (c.description.empty() ? "" : " (" + c.description + ")") << "\n";
+        for (const auto& pi : hosting::interactions(pour.id, run.pours, run.bars)) {
+            std::vector<std::string> parts;
+            if (pi.touches) parts.push_back("joint");
+            if (pi.barsOut) parts.push_back(std::to_string(pi.barsOut) + " bars out");
+            if (pi.barsIn) parts.push_back(std::to_string(pi.barsIn) + " bars in");
+            os << "  interface with " << pi.pourId << ":";
+            for (size_t i = 0; i < parts.size(); ++i) os << (i ? ", " : " ") << parts[i];
             os << "\n";
         }
         os << "  steel: " << kg(total) << " kg\n\n";

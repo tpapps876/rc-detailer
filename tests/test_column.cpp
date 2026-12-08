@@ -29,7 +29,7 @@ bool hasErrors(const DetailingRun& run) {
 TEST_CASE("Example: pours built from break planes and combines") {
     const Model m = examples::twoStoreyColumn();
     const auto pours = hosting::buildPours(m.elements, m.pourRecipe);
-    CHECK(pours.size() == 6);
+    CHECK(pours.size() == 7);
     CHECK(pours.front().id == "F1");
     CHECK(std::any_of(pours.begin(), pours.end(), [](const Pour& p) {
         return p.id == "L1-bayA" && p.kind == PourKind::Horizontal;

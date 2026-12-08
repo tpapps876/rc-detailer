@@ -9,6 +9,9 @@ Host-independent reinforced concrete detailing engine (C++20). UK: EC2 + UK NA, 
 - Columns: starter bars in the base, one lift of bars per slab pour, EC2 laps, links at EC2 9.5.3 spacings (reduced in lap and slab zones).
 - Every bar hosted in its pour; projections into later pours recorded; sequencing checks.
 - Outputs: BS 8666 schedule CSV grouped by pour, pour cards, SVG elevation coloured by host pour.
+- **Pours vs detail groups:** pours can hold several separate elements (pads cast together); detail groups share marks across identical members whether or not they're cast together.
+- **Cast-in items** (base plates, HD bolts, anchors, sleeves, ducts) placed in pours, on pour cards, clash-checked against bars.
+- **Pour views:** each pour drawn with the pours it interacts with, and their bars, faded.
 - **Revit exchange:** JSON model/result format, a C API DLL (`rcd_capi`), and a Revit 2025+ add-in that exports concrete, runs the engine and creates native Rebar hosted per pour. See [docs/exchange-format.md](docs/exchange-format.md).
 
 See [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -31,7 +34,7 @@ ctest --test-dir build -C Release --output-on-failure
 ./build/rcd --model model.json --out out       # run any model file
 ```
 
-Writes `result.json`, `schedule.csv`, `pour_cards.txt` and `<column>_elevation.svg`.
+Writes `result.json`, `schedule.csv`, `pour_cards.txt`, `<column>_elevation.svg` and `pour_views/<seq>_<pour>.svg`.
 
 ## Revit add-in (Revit 2025+)
 
@@ -46,6 +49,8 @@ Ribbon tab **RC Detailer**:
 - **Detail rebar:** exports concrete, runs the engine, creates Rebar (replaces rebar it made before).
 - **Load pours:** stores a pour recipe from an `rcd.model/1` file (pour ids = Revit UniqueIds).
 - **Export model:** writes the model as JSON for the CLI.
+
+Cast-ins come from structural connection plates/anchors, and from generic models or specialty equipment with a text parameter `RCD Cast In` (`BasePlate`, `HoldingDownBolt`, `Anchor`, `Sleeve`, `Duct`, `Other`).
 
 Column design comes from optional instance parameters `RCD Bar Dia`, `RCD Bars Along B`, `RCD Bars Along H`, `RCD Link Dia`, `RCD Cover`, `RCD fck`.
 

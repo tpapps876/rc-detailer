@@ -45,6 +45,24 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("design")] public ColumnDesignDto Design { get; set; } = new();
     }
 
+    public sealed class DetailGroupDto
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("name")] public string Name { get; set; } = "";
+        [JsonPropertyName("members")] public List<string> Members { get; set; } = new();
+    }
+
+    public sealed class CastInDto
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("type")] public string Type { get; set; } = "Other";
+        [JsonPropertyName("box")] public BoxDto Box { get; set; } = new();
+        [JsonPropertyName("description")] public string Description { get; set; } = "";
+        [JsonPropertyName("externalId")] public string ExternalId { get; set; } = "";
+        // In the model: optional user override. In the result: the pour it is cast in.
+        [JsonPropertyName("pour")] public string? Pour { get; set; }
+    }
+
     public sealed class ModelDto
     {
         [JsonPropertyName("schema")] public string Schema { get; set; } = "rcd.model/1";
@@ -53,6 +71,8 @@ namespace RcDetailer.Revit.Exchange
         // Kept as raw JSON: the add-in stores and replays the user's recipe without interpreting it.
         [JsonPropertyName("pourRecipe")] public JsonArray PourRecipe { get; set; } = new();
         [JsonPropertyName("columns")] public List<ColumnDto> Columns { get; set; } = new();
+        [JsonPropertyName("detailGroups")] public List<DetailGroupDto> DetailGroups { get; set; } = new();
+        [JsonPropertyName("castIns")] public List<CastInDto> CastIns { get; set; } = new();
         [JsonPropertyName("standard")] public JsonObject? Standard { get; set; }
     }
 
@@ -96,6 +116,15 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("kind")] public string Kind { get; set; } = "";
         [JsonPropertyName("sourceElements")] public List<string> SourceElements { get; set; } = new();
         [JsonPropertyName("boxes")] public List<BoxDto> Boxes { get; set; } = new();
+        [JsonPropertyName("interactions")] public List<PourInteractionDto> Interactions { get; set; } = new();
+    }
+
+    public sealed class PourInteractionDto
+    {
+        [JsonPropertyName("pour")] public string Pour { get; set; } = "";
+        [JsonPropertyName("touches")] public bool Touches { get; set; }
+        [JsonPropertyName("barsOut")] public int BarsOut { get; set; }
+        [JsonPropertyName("barsIn")] public int BarsIn { get; set; }
     }
 
     public sealed class IssueDto
@@ -110,6 +139,7 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("schema")] public string Schema { get; set; } = "";
         [JsonPropertyName("pours")] public List<PourDto> Pours { get; set; } = new();
         [JsonPropertyName("bars")] public List<BarDto> Bars { get; set; } = new();
+        [JsonPropertyName("castIns")] public List<CastInDto> CastIns { get; set; } = new();
         [JsonPropertyName("issues")] public List<IssueDto> Issues { get; set; } = new();
     }
 

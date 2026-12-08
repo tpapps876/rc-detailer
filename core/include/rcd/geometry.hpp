@@ -57,6 +57,7 @@ public:
 
     SpanSet spans(Vec3 a, Vec3 b) const;  // parts of segment a-b inside
     bool containsPlanPoint(double x, double y) const;
+    bool contains(Vec3 p) const;
     std::optional<double> topAt(double x, double y) const;     // highest z over the point
     std::optional<double> bottomAt(double x, double y) const;  // lowest z under the point
     Box3 bounds() const;

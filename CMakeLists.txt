@@ -24,7 +24,9 @@ add_library(rcd_core
   core/src/engine.cpp
   core/src/codes/ec2.cpp
   core/src/codes/bs8666.cpp
+  core/src/checks/clash.cpp
   core/src/hosting/export_host.cpp
+  core/src/hosting/pour_relations.cpp
   core/src/hosting/pour_builder.cpp
   core/src/hosting/pour_hosting.cpp
   core/src/detailing/column_detailer.cpp
@@ -37,6 +39,7 @@ rcd_set_warnings(rcd_core)
 add_library(rcd_io
   io/src/schedule.cpp
   io/src/svg_elevation.cpp
+  io/src/pour_view_svg.cpp
 )
 target_include_directories(rcd_io PUBLIC io/include)
 target_link_libraries(rcd_io PUBLIC rcd_core)
@@ -86,6 +89,7 @@ if(BUILD_TESTING)
     tests/test_column.cpp
     tests/test_exchange.cpp
     tests/test_grouping.cpp
+    tests/test_castin_views.cpp
   )
   target_include_directories(rcd_tests PRIVATE tests)
   target_link_libraries(rcd_tests PRIVATE rcd_exchange rcd_examples rcd_capi nlohmann_json::nlohmann_json)

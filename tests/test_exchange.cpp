@@ -26,7 +26,7 @@ TEST_CASE("Exchange: result has pours, hosted bars, export hosts and BBS") {
     for (auto& e : m.elements) e.externalId = "uid-" + e.id;
     const json r = json::parse(exchange::resultToJson(runDetailing(m), m));
     CHECK(r["schema"] == exchange::kResultSchema);
-    CHECK(r["pours"].size() == 6);
+    CHECK(r["pours"].size() == 7);
     CHECK(!r["bars"].empty());
     const auto& bar = r["bars"][0];
     CHECK(bar.contains("hostPour"));

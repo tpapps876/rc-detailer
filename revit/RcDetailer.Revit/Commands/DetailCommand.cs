@@ -47,7 +47,8 @@ namespace RcDetailer.Revit.Commands
             var sb = new StringBuilder();
             sb.AppendLine($"Rebar created: {writer.Created} (replaced {writer.Deleted})");
             foreach (var p in result.Pours)
-                sb.AppendLine($"  {p.Sequence}. {p.Name}: {result.Bars.Count(b => b.HostPour == p.Id)} bars");
+                sb.AppendLine($"  {p.Sequence}. {p.Name}: {result.Bars.Count(b => b.HostPour == p.Id)} bars, " +
+                              $"{result.CastIns.Count(c => c.Pour == p.Id)} cast-ins");
             foreach (var i in result.Issues.Where(i => i.Severity != "INFO"))
                 sb.AppendLine($"[{i.Severity}] {i.Member}: {i.Message}");
             foreach (var w in warnings) sb.AppendLine($"[WARNING] {w}");
@@ -73,6 +74,7 @@ namespace RcDetailer.Revit.Commands
             {
                 model.PourRecipe = saved.PourRecipe;
                 model.Standard = saved.Standard;
+                model.DetailGroups = saved.DetailGroups;
             }
             return model;
         }

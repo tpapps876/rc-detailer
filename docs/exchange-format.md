@@ -11,9 +11,11 @@ Revit add-in ──rcd.model/1──► rcd_capi.dll (rcd_run) ──rcd.result/
 
 | Field | Meaning |
 |---|---|
-| `elements[]` | Concrete elements: `id`, `kind` (`Foundation`, `Column`, `Wall`, `Beam`, `Slab`), `box` {`min`,`max`}, `externalId` (Revit UniqueId / IFC GlobalId). From Revit, `id` = UniqueId. |
+| `elements[]` | Concrete elements: `id`, `kind` (`Foundation`, `Pad`, `Column`, `Wall`, `Beam`, `Slab`), `box` {`min`,`max`}, `externalId` (Revit UniqueId / IFC GlobalId). From Revit, `id` = UniqueId. |
 | `pourRecipe[]` | The user's hosts, as replayable operations (below). Stored in the Revit project, replayed on every run so pours survive model edits. |
 | `columns[]` | Column members: `id`, `elementId`, `x`, `y`, `b`, `h`, `zBase`, `zTop`, `design` {`barDia`, `barsAlongB`, `barsAlongH`, `linkDia`, `cover`, `fck`, `fyk`}. |
+| `detailGroups[]` | `id` (mark prefix), `name`, `members[]`. Members detailed as one: shared marks, "No. of mbrs" on the BBS. Independent of pours. A member is in at most one group. |
+| `castIns[]` | Cast-in items: `id`, `type` (`BasePlate`, `HoldingDownBolt`, `Anchor`, `Sleeve`, `Duct`, `Other`), `box`, `description`, `externalId`, optional `pour` (user override; otherwise the engine places it). |
 | `standard` | Optional company standard overrides (`lapRounding`, `lengthRounding`, `starterFootMin`, ...). Missing/null = defaults. |
 
 ### Pour operations
@@ -31,7 +33,8 @@ Every element starts as its own pour (pour id = element id). Then, in order:
 
 | Field | Meaning |
 |---|---|
-| `pours[]` | `id`, `name`, `sequence`, `kind`, `sourceElements[]`, `boxes[]` |
+| `pours[]` | `id`, `name`, `sequence`, `kind`, `sourceElements[]`, `boxes[]`, `interactions[]` {`pour`, `touches`, `barsOut`, `barsIn`}: the pours to show faded in this pour's views |
+| `castIns[]` | As in the model, with `pour` = the pour it is cast in (earliest pour it sits in or touches) |
 | `bars[]` | `id` (stable), `mark`, `member`, `role` (`main`/`starter`/`link`), `dia`, `count`, `shape` {`code`, `A`..`E`}, `length`, `path[]` (centreline points), `hostPour`, `pours[]`, `projections[]` {`pour`, `length`}, `exportHost` {`elementId`, `externalId`} |
 | `issues[]` | `severity` (`INFO`/`WARNING`/`ERROR`), `member`, `message` |
 | `schedule[]` | BS 8666 rows grouped by pour |

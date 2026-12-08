@@ -110,7 +110,14 @@ std::vector<double> spliceLevels(const Column& col, const std::vector<Pour>& pou
     for (const auto& p : pours) {
         if (!isSupportPour(p)) continue;
         const auto top = p.solid.topAt(col.x, col.y);
-        if (top && *top > col.zBase + kEps && *top < col.zTop - kEps) levels.push_back(*top);
+        if (!top || *top <= col.zBase + kEps || *top >= col.zTop - kEps) continue;
+        // Only where this pour really casts the concrete at the column: a slab cast
+        // AFTER the column lift (e.g. a ground slab poured round it) is not a splice level.
+        const Vec3 justBelow{col.x, col.y, *top - 2 * kEps};
+        const bool ownedEarlier = std::any_of(pours.begin(), pours.end(), [&](const Pour& q) {
+            return q.sequence < p.sequence && q.solid.contains(justBelow);
+        });
+        if (!ownedEarlier) levels.push_back(*top);
     }
     std::sort(levels.begin(), levels.end());
     levels.erase(std::unique(levels.begin(), levels.end(),

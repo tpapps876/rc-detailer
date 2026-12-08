@@ -44,6 +44,18 @@ const char* toString(BarRole r) {
     return "?";
 }
 
+const char* toString(CastInType t) {
+    switch (t) {
+        case CastInType::BasePlate: return "BasePlate";
+        case CastInType::HoldingDownBolt: return "HoldingDownBolt";
+        case CastInType::Anchor: return "Anchor";
+        case CastInType::Sleeve: return "Sleeve";
+        case CastInType::Duct: return "Duct";
+        case CastInType::Other: return "Other";
+    }
+    return "?";
+}
+
 const char* toString(Severity s) {
     switch (s) {
         case Severity::Info: return "INFO";

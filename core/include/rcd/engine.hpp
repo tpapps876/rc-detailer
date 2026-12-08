@@ -18,6 +18,7 @@ struct DetailingRun {
     std::vector<ConcreteElement> elements;
     std::vector<Pour> pours;  // in casting order, built from the model's recipe
     std::vector<Bar> bars;
+    std::vector<CastInItem> castIns;  // with their pour assigned
     std::vector<Issue> issues;
     std::map<std::string, MemberSummary> members;
 };

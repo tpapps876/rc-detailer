@@ -11,6 +11,7 @@
 #include "rcd/engine.hpp"
 #include "rcd/examples/two_storey_column.hpp"
 #include "rcd/exchange/json_io.hpp"
+#include "rcd/io/pour_view_svg.hpp"
 #include "rcd/io/schedule.hpp"
 #include "rcd/io/svg_elevation.hpp"
 
@@ -81,9 +82,16 @@ int main(int argc, char** argv) {
             writeFile(outDir / (c.column.id + "_elevation.svg"), s.str());
         }
 
+        fs::create_directories(outDir / "pour_views");
+        for (const auto& p : run.pours) {
+            std::ostringstream s;
+            rcd::io::writePourViewSvg(s, run, p.id);
+            writeFile(outDir / "pour_views" / (std::to_string(p.sequence) + "_" + p.id + ".svg"), s.str());
+        }
+
         rcd::io::writePourCards(std::cout, run, rows);
         rcd::io::writeIssues(std::cout, run.issues);
-        std::cout << "\nWrote result.json, schedule.csv, pour_cards.txt and elevation SVGs to " << outDir << "\n";
+        std::cout << "\nWrote result.json, schedule.csv, pour_cards.txt, elevation and pour view SVGs to " << outDir << "\n";
 
         const bool errors = std::any_of(run.issues.begin(), run.issues.end(),
                                         [](const rcd::Issue& i) { return i.severity == rcd::Severity::Error; });

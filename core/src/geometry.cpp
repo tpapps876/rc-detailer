@@ -92,6 +92,13 @@ bool Solid::containsPlanPoint(double x, double y) const {
                        [&](const Box3& b) { return b.containsPlanPoint(x, y); });
 }
 
+bool Solid::contains(Vec3 p) const {
+    return std::any_of(boxes_.begin(), boxes_.end(), [&](const Box3& b) {
+        return p.x >= b.min.x && p.x <= b.max.x && p.y >= b.min.y && p.y <= b.max.y && p.z >= b.min.z &&
+               p.z <= b.max.z;
+    });
+}
+
 std::optional<double> Solid::topAt(double x, double y) const {
     std::optional<double> z;
     for (const auto& b : boxes_)

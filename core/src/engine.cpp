@@ -3,11 +3,13 @@
 #include <algorithm>
 #include <iterator>
 
+#include "rcd/checks/clash.hpp"
 #include "rcd/detailing/column_detailer.hpp"
 #include "rcd/detailing/marking.hpp"
 #include "rcd/hosting/export_host.hpp"
 #include "rcd/hosting/pour_builder.hpp"
 #include "rcd/hosting/pour_hosting.hpp"
+#include "rcd/hosting/pour_relations.hpp"
 
 namespace rcd {
 
@@ -34,7 +36,12 @@ DetailingRun runDetailing(const Model& model) {
     auto seq = hosting::checkSequencing(run.bars, run.pours);
     run.issues.insert(run.issues.end(), seq.begin(), seq.end());
 
-    // 3. Export host (one source element per bar, for Revit/IFC).
+    // 3. Cast-in items: place in pours, check against bars.
+    run.castIns = model.castIns;
+    auto castIssues = hosting::assignCastInPours(run.castIns, run.pours);
+    run.issues.insert(run.issues.end(), castIssues.begin(), castIssues.end());
+
+    // 4. Export host (one source element per bar, for Revit/IFC).
     for (auto& bar : run.bars) {
         std::string preferred;
         for (const auto& c : model.columns)
@@ -45,9 +52,11 @@ DetailingRun runDetailing(const Model& model) {
         bar.sourceElementId = hosting::sourceElementHost(bar, model.elements, candidates, preferred);
     }
 
-    // 4. Marks.
+    // 5. Marks, then clash checks (messages quote marks).
     auto markIssues = detailing::assignMarks(run.bars, model.detailGroups);
     run.issues.insert(run.issues.end(), markIssues.begin(), markIssues.end());
+    auto clashes = checks::castInClashes(run.bars, run.castIns);
+    run.issues.insert(run.issues.end(), clashes.begin(), clashes.end());
     return run;
 }
 
