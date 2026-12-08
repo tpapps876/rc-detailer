@@ -15,6 +15,7 @@ namespace rcd::io {
 
 enum class ViewKind { PourView, ColumnElevation, BeamElevation, WallElevation, Section, SlabPlan };
 enum class SlabMat { Bottom, Top };
+enum class WallFace { Near, Far };
 
 const char* toString(ViewKind k);
 std::optional<ViewKind> parseViewKind(const std::string& s);
@@ -27,10 +28,13 @@ struct ViewDef {
     // Absent: mid-span / mid-height.
     std::optional<double> at{};
     SlabMat mat = SlabMat::Bottom;  // SlabPlan: which mat
+    WallFace face = WallFace::Near;  // WallElevation: near (low x / y) face, or far face seen from its side
 };
 
 const char* toString(SlabMat m);
 std::optional<SlabMat> parseSlabMat(const std::string& s);
+const char* toString(WallFace f);
+std::optional<WallFace> parseWallFace(const std::string& s);
 
 struct SheetDef {
     std::string id;  // presentation.sheets is keyed by it
@@ -43,7 +47,8 @@ struct DrawingSet {
 };
 
 // One sheet per pour in casting order ("P<seq>", its pour view), then one sheet each for the
-// column, beam and wall elevations ("COLUMNS", "BEAMS", "WALLS"; omitted when empty).
+// column, beam and wall elevations ("COLUMNS", "BEAMS", "WALLS" with both faces of each wall;
+// omitted when empty).
 // Then SECTIONS (mid-span of each beam, mid-height of each column) and SLABS (bottom and top
 // mat plans of each slab). View ids match the writers' defaults: "pour:<id>", "elevation:<id>",
 // "section:<id>", "plan:<slab>:B" / ":T".
@@ -64,6 +69,7 @@ std::optional<SectionCut> sectionCut(const ViewDef& view, const DetailingRun& ru
 struct ViewRegion {
     Box3 box;
     Axis lookAlong = Axis::Y;
+    bool fromHigh = false;  // viewer on the high-coordinate side (far-face wall elevations)
 };
 std::optional<ViewRegion> viewRegion(const ViewDef& view, const DetailingRun& run, const Model& model);
 

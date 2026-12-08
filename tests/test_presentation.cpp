@@ -315,3 +315,28 @@ TEST_CASE("Drawings: located issues are ringed where their bars are drawn") {
     const auto& last = j.at("issues").back();
     CHECK(last.at("bars").at(0) == b1->id && last.at("at").size() == 3);
 }
+
+TEST_CASE("Drawings: far-face wall elevations") {
+    const Model m = examples::wallSlab();
+    const auto run = runDetailing(m);
+    const auto set = io::defaultDrawingSet(run, m);
+    const auto* walls = sheetOf(set, "WALLS");
+    CHECK(walls && walls->views.size() == 2 && walls->views[1].id == "elevation:W1:far" &&
+          walls->views[1].face == io::WallFace::Far);
+
+    // The far face draws the bars on the high-y side, seen from there.
+    std::ostringstream far;
+    io::writeMemberElevationSvg(far, run, m, "W1", {}, {}, true);
+    const auto farFace = std::count_if(run.bars.begin(), run.bars.end(), [](const Bar& x) {
+        return x.memberId == "W1" && x.path[longestVerticalSegment(x.path)].y > 0;
+    });
+    CHECK(farFace > 0 && occurrences(far.str(), "<polyline") == static_cast<size_t>(farFace));
+    CHECK(far.str().find("Wall W1 far face elevation") != std::string::npos);
+
+    const auto region = io::viewRegion(walls->views[1], run, m);
+    CHECK(region && region->fromHigh && region->lookAlong == Axis::Y);
+    CHECK(!io::viewRegion(walls->views[0], run, m)->fromHigh);
+
+    const auto back = exchange::drawingSetFromJson(exchange::withDrawingSet(exchange::modelToJson(m), set));
+    CHECK(back && sheetOf(*back, "WALLS")->views[1].face == io::WallFace::Far);
+}

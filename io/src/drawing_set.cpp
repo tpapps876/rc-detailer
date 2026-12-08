@@ -106,6 +106,14 @@ std::optional<SlabMat> parseSlabMat(const std::string& s) {
     return std::nullopt;
 }
 
+const char* toString(WallFace f) { return f == WallFace::Far ? "Far" : "Near"; }
+
+std::optional<WallFace> parseWallFace(const std::string& s) {
+    if (s == "Near") return WallFace::Near;
+    if (s == "Far") return WallFace::Far;
+    return std::nullopt;
+}
+
 std::optional<SectionCut> sectionCut(const ViewDef& v, const DetailingRun& run, const Model& model) {
     if (v.kind == ViewKind::SlabPlan) {
         const Box3* box = memberBox(model.slabs, run, v.target);
@@ -173,7 +181,11 @@ DrawingSet defaultDrawingSet(const DetailingRun& run, const Model& model) {
     auto addSheet = [&](const char* id, const char* title, ViewKind kind, const std::vector<std::string>& ids) {
         if (ids.empty()) return;
         SheetDef sheet{id, title, {}};
-        for (const auto& m : ids) sheet.views.push_back({"elevation:" + m, kind, m});
+        for (const auto& m : ids) {
+            sheet.views.push_back({"elevation:" + m, kind, m});
+            if (kind == ViewKind::WallElevation)
+                sheet.views.push_back({"elevation:" + m + ":far", kind, m, std::nullopt, SlabMat::Bottom, WallFace::Far});
+        }
         set.sheets.push_back(std::move(sheet));
     };
     std::vector<std::string> cols, beams, walls;
@@ -245,7 +257,8 @@ std::optional<ViewRegion> viewRegion(const ViewDef& v, const DetailingRun& run, 
             const auto box = elementBox(elementId);
             if (!box) return std::nullopt;
             const bool alongX = (box->max.x - box->min.x) >= (box->max.y - box->min.y);
-            return ViewRegion{grow(*box, 500, 300, 300, alongX), alongX ? Axis::Y : Axis::X};
+            const bool far = v.kind == ViewKind::WallElevation && v.face == WallFace::Far;
+            return ViewRegion{grow(*box, 500, 300, 300, alongX), alongX ? Axis::Y : Axis::X, far};
         }
         case ViewKind::Section:
         case ViewKind::SlabPlan: break;  // handled above
@@ -287,7 +300,8 @@ void writeSheetSvg(std::ostream& os, const DetailingRun& run, const Model& model
                 break;
             case ViewKind::BeamElevation:
             case ViewKind::WallElevation:
-                writeMemberElevationSvg(s, run, model, v.target, presentation, ctx);
+                writeMemberElevationSvg(s, run, model, v.target, presentation, ctx,
+                                        v.kind == ViewKind::WallElevation && v.face == WallFace::Far);
                 break;
             case ViewKind::Section:
             case ViewKind::SlabPlan: writeSectionSvg(s, run, *sectionCut(v, run, model), presentation, ctx); break;

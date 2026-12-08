@@ -91,8 +91,8 @@ void writeColumnElevationSvg(std::ostream& os, const DetailingRun& run, const Co
 
 void writeMemberElevationSvg(std::ostream& os, const DetailingRun& run, const Model& model,
                              const std::string& memberId, const PresentationSettings& presentation,
-                             ViewContext view) {
-    if (view.viewId.empty()) view.viewId = "elevation:" + memberId;
+                             ViewContext view, bool farFace) {
+    if (view.viewId.empty()) view.viewId = "elevation:" + memberId + (farFace ? ":far" : "");
     std::string elementId, kind;
     for (const auto& b : model.beams)
         if (b.id == memberId) {
@@ -109,19 +109,28 @@ void writeMemberElevationSvg(std::ostream& os, const DetailingRun& run, const Mo
     if (kind.empty() || el == run.elements.end())
         throw std::invalid_argument("Not a beam or wall member: " + memberId);
 
-    // Frame: u along the member's length, v across (the viewing direction), z up.
+    // Frame: u along the member's length (to the viewer's right), v across (the viewing
+    // direction), z up. Near face: viewer on the low-v side looking +v, so right is +x when
+    // looking +y and -y when looking +x. Far face: viewer on the high side, mirrored.
     const Box3& box = el->box;
     const bool alongX = (box.max.x - box.min.x) >= (box.max.y - box.min.y);
-    auto u = [&](Vec3 p) { return alongX ? p.x : p.y; };
+    const double sense = (alongX ? 1.0 : -1.0) * (farFace ? -1.0 : 1.0);
+    auto along = [&](Vec3 p) { return alongX ? p.x : p.y; };
+    auto u = [&](Vec3 p) { return sense * along(p); };
     auto vOf = [&](Vec3 p) { return alongX ? p.y : p.x; };
-    const double u0 = alongX ? box.min.x : box.min.y, u1 = alongX ? box.max.x : box.max.y;
+    // u range of a box (sense may flip it).
+    auto uRange = [&](const Box3& b) {
+        const double a = sense * along(b.min), c = sense * along(b.max);
+        return std::pair{std::min(a, c), std::max(a, c)};
+    };
+    const auto [u0, u1] = uRange(box);
     const double vMid = alongX ? (box.min.y + box.max.y) / 2 : (box.min.x + box.max.x) / 2;
 
     std::vector<const Bar*> bars;
     for (const auto& b : run.bars) {
         if (b.memberId != memberId || b.path.size() < 2) continue;
-        // Walls: near face only (bars on the lower-v side of the centreline).
-        if (kind == "Wall" && vOf(b.path[longestVerticalSegment(b.path)]) > vMid) continue;
+        // Walls: the face looked at only (near: lower-v side of the centreline; far: higher).
+        if (kind == "Wall" && (vOf(b.path[longestVerticalSegment(b.path)]) > vMid) != farFace) continue;
         bars.push_back(&b);
     }
     double zMin = box.min.z, zMax = box.max.z, uMin = u0, uMax = u1;
@@ -141,6 +150,7 @@ void writeMemberElevationSvg(std::ostream& os, const DetailingRun& run, const Mo
        << "' font-family='Segoe UI, Arial, sans-serif' font-size='12'>\n"
        << "<rect width='100%' height='100%' fill='white'/>\n"
        << "<text x='" << v.margin << "' y='24' font-size='15' font-weight='600'>" << kind << " " << memberId
+       << (kind == "Wall" ? (farFace ? " far face" : " near face") : "")
        << " elevation: bars coloured by host pour</text>\n";
 
     // Pours cut at the member's centreline.
@@ -148,7 +158,8 @@ void writeMemberElevationSvg(std::ostream& os, const DetailingRun& run, const Mo
         for (const auto& b : p.solid.boxes()) {
             const double bv0 = alongX ? b.min.y : b.min.x, bv1 = alongX ? b.max.y : b.max.x;
             if (vMid < bv0 || vMid > bv1) continue;
-            const double a = std::max(alongX ? b.min.x : b.min.y, x0), c = std::min(alongX ? b.max.x : b.max.y, x1);
+            const auto [bu0, bu1] = uRange(b);
+            const double a = std::max(bu0, x0), c = std::min(bu1, x1);
             const double lo = std::max(b.min.z, z0), hi = std::min(b.max.z, z1);
             if (c <= a || hi <= lo) continue;
             os << "<rect x='" << v.px(a) << "' y='" << v.pz(hi) << "' width='" << (c - a) * scale << "' height='"

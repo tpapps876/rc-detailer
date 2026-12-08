@@ -404,6 +404,12 @@ std::optional<io::DrawingSet> drawingSetFromJson(const std::string& text) {
                     if (!m) throw FormatError("Unknown slab mat: " + mat + " (Bottom, Top)");
                     v.mat = *m;
                 }
+                if (vj.contains("face")) {
+                    const std::string face = vj.at("face");
+                    const auto f = io::parseWallFace(face);
+                    if (!f) throw FormatError("Unknown wall face: " + face + " (Near, Far)");
+                    v.face = *f;
+                }
                 sheet.views.push_back(std::move(v));
             }
             set.sheets.push_back(std::move(sheet));
@@ -423,6 +429,7 @@ std::string withDrawingSet(const std::string& modelJson, const io::DrawingSet& s
             json vj = {{"id", v.id}, {"kind", io::toString(v.kind)}, {"target", v.target}};
             if (v.at) vj["at"] = *v.at;
             if (v.kind == io::ViewKind::SlabPlan) vj["mat"] = io::toString(v.mat);
+            if (v.kind == io::ViewKind::WallElevation && v.face == io::WallFace::Far) vj["face"] = io::toString(v.face);
             views.push_back(std::move(vj));
         }
         sheets.push_back({{"id", s.id}, {"title", s.title}, {"views", views}});
@@ -521,6 +528,7 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
                              {"lookAlong", region->lookAlong == Axis::X   ? "X"
                                            : region->lookAlong == Axis::Y ? "Y"
                                                                           : "Z"},
+                             {"fromHigh", region->fromHigh},
                              {"box", box(region->box)}});
         }
         sheets.push_back({{"id", s.id},

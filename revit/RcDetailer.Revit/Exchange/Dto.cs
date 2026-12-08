@@ -229,6 +229,8 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("style")] public string Style { get; set; } = "AllBars";
         // Axis the view looks along: "X" or "Y" (sections), "Z" (looking down: plans).
         [JsonPropertyName("lookAlong")] public string LookAlong { get; set; } = "Y";
+        // Viewer on the high-coordinate side of the look axis (far-face wall elevations).
+        [JsonPropertyName("fromHigh")] public bool FromHigh { get; set; }
         [JsonPropertyName("box")] public BoxDto Box { get; set; } = new();
     }
 

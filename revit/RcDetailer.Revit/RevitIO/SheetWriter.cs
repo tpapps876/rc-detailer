@@ -118,7 +118,7 @@ namespace RcDetailer.Revit.RevitIO
 
         /// <summary>
         /// Section box for the engine's view region. The viewer stands on the lower-coordinate
-        /// side of the look axis (as in the engine's SVG views); BasisX x BasisY = BasisZ, the
+        /// side of the look axis (the higher side when FromHigh) (as in the engine's SVG views); BasisX x BasisY = BasisZ, the
         /// view direction (towards the viewer). The cut plane is the region's near face.
         /// Matches the engine's section frame: looking along +X, right is -Y.
         /// </summary>
@@ -127,7 +127,8 @@ namespace RcDetailer.Revit.RevitIO
             var min = Units.ToXyz(dto.Box.Min);
             var max = Units.ToXyz(dto.Box.Max);
             var lookX = dto.LookAlong == "X";
-            var basisZ = lookX ? -XYZ.BasisX : -XYZ.BasisY;
+            // BasisZ points to the viewer: the low side normally, the high side for far faces.
+            var basisZ = (lookX ? -XYZ.BasisX : -XYZ.BasisY) * (dto.FromHigh ? -1 : 1);
             var basisY = XYZ.BasisZ;
             var basisX = basisY.CrossProduct(basisZ);
             var t = Transform.Identity;
