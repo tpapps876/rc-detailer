@@ -4,6 +4,7 @@ project(rc_detailer VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)  # static libs are linked into rcd_capi.dll/.so
 
 option(RCD_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 
@@ -23,6 +24,7 @@ add_library(rcd_core
   core/src/engine.cpp
   core/src/codes/ec2.cpp
   core/src/codes/bs8666.cpp
+  core/src/hosting/export_host.cpp
   core/src/hosting/pour_builder.cpp
   core/src/hosting/pour_hosting.cpp
   core/src/detailing/column_detailer.cpp
@@ -40,6 +42,28 @@ target_include_directories(rcd_io PUBLIC io/include)
 target_link_libraries(rcd_io PUBLIC rcd_core)
 rcd_set_warnings(rcd_io)
 
+# --- third party: nlohmann/json (exchange layer only; core stays dependency-free)
+include(FetchContent)
+FetchContent_Declare(nlohmann_json
+  URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz
+  URL_HASH SHA256=d6c65aca6b1ed68e7a182f4757257b107ae403032760ed6ef121c9d55e81757d
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(nlohmann_json)
+
+# --- rcd_exchange: JSON model in / results out. The contract with Revit and other hosts.
+add_library(rcd_exchange exchange/src/json_io.cpp)
+target_include_directories(rcd_exchange PUBLIC exchange/include)
+target_link_libraries(rcd_exchange PUBLIC rcd_io PRIVATE nlohmann_json::nlohmann_json)
+rcd_set_warnings(rcd_exchange)
+
+# --- rcd_capi: C ABI shared library (rcd_capi.dll) that the C# Revit add-in P/Invokes.
+add_library(rcd_capi SHARED capi/src/rcd_capi.cpp)
+target_include_directories(rcd_capi PUBLIC capi/include)
+target_compile_definitions(rcd_capi PRIVATE RCD_CAPI_BUILD)
+target_link_libraries(rcd_capi PRIVATE rcd_exchange rcd_examples)
+set_target_properties(rcd_capi PROPERTIES POSITION_INDEPENDENT_CODE ON)
+rcd_set_warnings(rcd_capi)
+
 # --- rcd_examples: sample models used by the CLI and tests.
 add_library(rcd_examples examples/src/two_storey_column.cpp)
 target_include_directories(rcd_examples PUBLIC examples/include)
@@ -48,7 +72,7 @@ rcd_set_warnings(rcd_examples)
 
 # --- rcd: CLI front end.
 add_executable(rcd app/main.cpp)
-target_link_libraries(rcd PRIVATE rcd_io rcd_examples)
+target_link_libraries(rcd PRIVATE rcd_exchange rcd_examples)
 rcd_set_warnings(rcd)
 
 # --- tests
@@ -60,9 +84,10 @@ if(BUILD_TESTING)
     tests/test_codes.cpp
     tests/test_hosting.cpp
     tests/test_column.cpp
+    tests/test_exchange.cpp
   )
   target_include_directories(rcd_tests PRIVATE tests)
-  target_link_libraries(rcd_tests PRIVATE rcd_io rcd_examples)
+  target_link_libraries(rcd_tests PRIVATE rcd_exchange rcd_examples rcd_capi nlohmann_json::nlohmann_json)
   rcd_set_warnings(rcd_tests)
   add_test(NAME rcd_tests COMMAND rcd_tests)
 endif()

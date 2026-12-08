@@ -1,0 +1,80 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using Autodesk.Revit.Attributes;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
+using RcDetailer.Revit.Exchange;
+using RcDetailer.Revit.Native;
+using RcDetailer.Revit.RevitIO;
+
+namespace RcDetailer.Revit.Commands
+{
+    /// <summary>Revit → engine → Revit: export concrete, run detailing, create rebar.</summary>
+    [Transaction(TransactionMode.Manual)]
+    public sealed class DetailCommand : IExternalCommand
+    {
+        public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
+        {
+            var doc = data.Application.ActiveUIDocument.Document;
+            try
+            {
+                var warnings = new List<string>();
+                var model = ModelBuilder.Build(doc, warnings);
+                var result = Json.ReadResult(RcdNative.Run(Json.Write(model)));
+
+                var writer = new RebarWriter(doc);
+                using (var tx = new Transaction(doc, "RC Detailer: create rebar"))
+                {
+                    tx.Start();
+                    writer.Write(result);
+                    tx.Commit();
+                }
+
+                TaskDialog.Show("RC Detailer", Summary(result, writer, warnings));
+                return Result.Succeeded;
+            }
+            catch (Exception ex)
+            {
+                message = ex.Message;
+                return Result.Failed;
+            }
+        }
+
+        private static string Summary(ResultDto result, RebarWriter writer, List<string> warnings)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine($"Rebar created: {writer.Created} (replaced {writer.Deleted})");
+            foreach (var p in result.Pours)
+                sb.AppendLine($"  {p.Sequence}. {p.Name}: {result.Bars.Count(b => b.HostPour == p.Id)} bars");
+            foreach (var i in result.Issues.Where(i => i.Severity != "INFO"))
+                sb.AppendLine($"[{i.Severity}] {i.Member}: {i.Message}");
+            foreach (var w in warnings) sb.AppendLine($"[WARNING] {w}");
+            foreach (var f in writer.Failures.Take(20)) sb.AppendLine($"[FAILED] {f}");
+            return sb.ToString();
+        }
+    }
+
+    /// <summary>Combines live Revit geometry with the stored pour recipe and standard.</summary>
+    internal static class ModelBuilder
+    {
+        public static ModelDto Build(Document doc, List<string> warnings)
+        {
+            var model = ConcreteExporter.Export(doc, warnings);
+            var stored = ProjectStore.LoadModelJson(doc);
+            if (stored == null)
+            {
+                warnings.Add("No pour recipe stored: every element is its own pour. Use 'Load pours' to set one.");
+                return model;
+            }
+            var saved = Json.ReadModel(stored);
+            if (saved != null)
+            {
+                model.PourRecipe = saved.PourRecipe;
+                model.Standard = saved.Standard;
+            }
+            return model;
+        }
+    }
+}

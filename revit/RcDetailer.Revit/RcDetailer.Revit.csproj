@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Revit 2025+ add-in (.NET 8). Thin host: all detailing happens in rcd_capi.dll. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>RcDetailer.Revit</RootNamespace>
+    <AssemblyName>RcDetailer.Revit</AssemblyName>
+    <RevitVersion Condition="'$(RevitVersion)' == ''">2025</RevitVersion>
+    <!-- Folder holding rcd_capi.dll from the CMake build. -->
+    <RcdNativeDir Condition="'$(RcdNativeDir)' == ''">$(MSBuildThisFileDirectory)..\..\build\Release\</RcdNativeDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Reference assemblies only; Revit supplies the real ones at runtime. -->
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPI" Version="$(RevitVersion).*" ExcludeAssets="runtime" />
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="$(RevitVersion).*" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="RcDetailer.addin" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(RcdNativeDir)rcd_capi.dll" Condition="Exists('$(RcdNativeDir)rcd_capi.dll')"
+          Link="rcd_capi.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

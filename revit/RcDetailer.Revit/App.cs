@@ -1,0 +1,34 @@
+using System.Reflection;
+using Autodesk.Revit.UI;
+using RcDetailer.Revit.Commands;
+
+namespace RcDetailer.Revit
+{
+    /// <summary>Ribbon tab with the three commands. No logic lives here.</summary>
+    public sealed class App : IExternalApplication
+    {
+        public Result OnStartup(UIControlledApplication app)
+        {
+            const string tab = "RC Detailer";
+            app.CreateRibbonTab(tab);
+            var panel = app.CreateRibbonPanel(tab, "Detailing");
+            var asm = Assembly.GetExecutingAssembly().Location;
+
+            panel.AddItem(new PushButtonData("rcd_detail", "Detail\nrebar", asm, typeof(DetailCommand).FullName)
+            {
+                ToolTip = "Export concrete, run the pour-based detailing engine and create rebar.",
+            });
+            panel.AddItem(new PushButtonData("rcd_load_pours", "Load\npours", asm, typeof(LoadPoursCommand).FullName)
+            {
+                ToolTip = "Store a pour recipe (rcd.model/1 JSON) in this project.",
+            });
+            panel.AddItem(new PushButtonData("rcd_export", "Export\nmodel", asm, typeof(ExportModelCommand).FullName)
+            {
+                ToolTip = "Write the model as rcd.model/1 JSON for the rcd CLI.",
+            });
+            return Result.Succeeded;
+        }
+
+        public Result OnShutdown(UIControlledApplication app) => Result.Succeeded;
+    }
+}

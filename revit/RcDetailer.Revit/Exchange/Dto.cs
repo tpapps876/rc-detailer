@@ -1,0 +1,131 @@
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+
+namespace RcDetailer.Revit.Exchange
+{
+    // C# mirror of docs/exchange-format.md (rcd.model/1, rcd.result/1). Units: mm.
+
+    public sealed class BoxDto
+    {
+        [JsonPropertyName("min")] public double[] Min { get; set; } = new double[3];
+        [JsonPropertyName("max")] public double[] Max { get; set; } = new double[3];
+    }
+
+    public sealed class ElementDto
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+        [JsonPropertyName("box")] public BoxDto Box { get; set; } = new();
+        [JsonPropertyName("externalId")] public string ExternalId { get; set; } = "";
+    }
+
+    public sealed class ColumnDesignDto
+    {
+        [JsonPropertyName("barDia")] public int BarDia { get; set; } = 20;
+        [JsonPropertyName("barsAlongB")] public int BarsAlongB { get; set; } = 2;
+        [JsonPropertyName("barsAlongH")] public int BarsAlongH { get; set; } = 2;
+        [JsonPropertyName("linkDia")] public int LinkDia { get; set; } = 8;
+        [JsonPropertyName("cover")] public double Cover { get; set; } = 40;
+        [JsonPropertyName("fck")] public int Fck { get; set; } = 32;
+        [JsonPropertyName("fyk")] public int Fyk { get; set; } = 500;
+    }
+
+    public sealed class ColumnDto
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("elementId")] public string ElementId { get; set; } = "";
+        [JsonPropertyName("x")] public double X { get; set; }
+        [JsonPropertyName("y")] public double Y { get; set; }
+        [JsonPropertyName("b")] public double B { get; set; }
+        [JsonPropertyName("h")] public double H { get; set; }
+        [JsonPropertyName("zBase")] public double ZBase { get; set; }
+        [JsonPropertyName("zTop")] public double ZTop { get; set; }
+        [JsonPropertyName("design")] public ColumnDesignDto Design { get; set; } = new();
+    }
+
+    public sealed class ModelDto
+    {
+        [JsonPropertyName("schema")] public string Schema { get; set; } = "rcd.model/1";
+        [JsonPropertyName("units")] public string Units { get; set; } = "mm";
+        [JsonPropertyName("elements")] public List<ElementDto> Elements { get; set; } = new();
+        // Kept as raw JSON: the add-in stores and replays the user's recipe without interpreting it.
+        [JsonPropertyName("pourRecipe")] public JsonArray PourRecipe { get; set; } = new();
+        [JsonPropertyName("columns")] public List<ColumnDto> Columns { get; set; } = new();
+        [JsonPropertyName("standard")] public JsonObject? Standard { get; set; }
+    }
+
+    public sealed class ExportHostDto
+    {
+        [JsonPropertyName("elementId")] public string ElementId { get; set; } = "";
+        [JsonPropertyName("externalId")] public string ExternalId { get; set; } = "";
+    }
+
+    public sealed class ShapeDto
+    {
+        [JsonPropertyName("code")] public string Code { get; set; } = "";
+        [JsonPropertyName("A")] public double A { get; set; }
+        [JsonPropertyName("B")] public double B { get; set; }
+        [JsonPropertyName("C")] public double C { get; set; }
+        [JsonPropertyName("D")] public double D { get; set; }
+        [JsonPropertyName("E")] public double E { get; set; }
+    }
+
+    public sealed class BarDto
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("mark")] public string Mark { get; set; } = "";
+        [JsonPropertyName("member")] public string Member { get; set; } = "";
+        [JsonPropertyName("role")] public string Role { get; set; } = "";
+        [JsonPropertyName("dia")] public int Dia { get; set; }
+        [JsonPropertyName("count")] public int Count { get; set; } = 1;
+        [JsonPropertyName("shape")] public ShapeDto Shape { get; set; } = new();
+        [JsonPropertyName("length")] public double Length { get; set; }
+        [JsonPropertyName("path")] public List<double[]> Path { get; set; } = new();
+        [JsonPropertyName("hostPour")] public string HostPour { get; set; } = "";
+        [JsonPropertyName("pours")] public List<string> Pours { get; set; } = new();
+        [JsonPropertyName("exportHost")] public ExportHostDto ExportHost { get; set; } = new();
+    }
+
+    public sealed class PourDto
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("name")] public string Name { get; set; } = "";
+        [JsonPropertyName("sequence")] public int Sequence { get; set; }
+        [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+        [JsonPropertyName("sourceElements")] public List<string> SourceElements { get; set; } = new();
+        [JsonPropertyName("boxes")] public List<BoxDto> Boxes { get; set; } = new();
+    }
+
+    public sealed class IssueDto
+    {
+        [JsonPropertyName("severity")] public string Severity { get; set; } = "";
+        [JsonPropertyName("member")] public string Member { get; set; } = "";
+        [JsonPropertyName("message")] public string Message { get; set; } = "";
+    }
+
+    public sealed class ResultDto
+    {
+        [JsonPropertyName("schema")] public string Schema { get; set; } = "";
+        [JsonPropertyName("pours")] public List<PourDto> Pours { get; set; } = new();
+        [JsonPropertyName("bars")] public List<BarDto> Bars { get; set; } = new();
+        [JsonPropertyName("issues")] public List<IssueDto> Issues { get; set; } = new();
+    }
+
+    public static class Json
+    {
+        public static readonly JsonSerializerOptions Options = new()
+        {
+            WriteIndented = true,
+            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        };
+
+        public static string Write(ModelDto model) => JsonSerializer.Serialize(model, Options);
+
+        public static ResultDto ReadResult(string json) =>
+            JsonSerializer.Deserialize<ResultDto>(json, Options) ?? new ResultDto();
+
+        public static ModelDto? ReadModel(string json) => JsonSerializer.Deserialize<ModelDto>(json, Options);
+    }
+}

@@ -1,0 +1,241 @@
+#include "rcd/exchange/json_io.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include "rcd/codes/bs8666.hpp"
+#include "rcd/io/schedule.hpp"
+
+namespace rcd::exchange {
+namespace {
+
+using nlohmann::json;
+
+// Optional field: absent or null both mean "use defaults".
+json optional(const json& j, const char* key, json fallback) {
+    const auto it = j.find(key);
+    return it == j.end() || it->is_null() ? fallback : *it;
+}
+
+// ---------- enums ----------
+
+template <typename E, size_t N>
+E parseEnum(const json& j, const char* field, const std::pair<const char*, E> (&table)[N]) {
+    const auto s = j.get<std::string>();
+    for (const auto& [name, value] : table)
+        if (s == name) return value;
+    throw FormatError(std::string("Unknown ") + field + ": " + s);
+}
+
+constexpr std::pair<const char*, ElementKind> kElementKinds[] = {
+    {"Foundation", ElementKind::Foundation}, {"Column", ElementKind::Column}, {"Wall", ElementKind::Wall},
+    {"Beam", ElementKind::Beam}, {"Slab", ElementKind::Slab}};
+constexpr std::pair<const char*, PourKind> kPourKinds[] = {
+    {"Foundation", PourKind::Foundation}, {"Vertical", PourKind::Vertical}, {"Horizontal", PourKind::Horizontal}};
+constexpr std::pair<const char*, Axis> kAxes[] = {{"X", Axis::X}, {"Y", Axis::Y}, {"Z", Axis::Z}};
+
+const char* axisName(Axis a) { return a == Axis::X ? "X" : a == Axis::Y ? "Y" : "Z"; }
+
+// ---------- geometry ----------
+
+json vec(Vec3 v) { return json::array({v.x, v.y, v.z}); }
+
+Vec3 vecFrom(const json& j) {
+    if (!j.is_array() || j.size() != 3) throw FormatError("Expected [x, y, z]");
+    return {j[0].get<double>(), j[1].get<double>(), j[2].get<double>()};
+}
+
+json box(const Box3& b) { return {{"min", vec(b.min)}, {"max", vec(b.max)}}; }
+Box3 boxFrom(const json& j) { return {vecFrom(j.at("min")), vecFrom(j.at("max"))}; }
+
+// ---------- pour recipe ----------
+
+json opToJson(const PourOp& op) {
+    return std::visit(
+        [](const auto& o) -> json {
+            using T = std::decay_t<decltype(o)>;
+            if constexpr (std::is_same_v<T, SplitOp>)
+                return {{"op", "split"}, {"pour", o.pour},
+                        {"plane", {{"axis", axisName(o.plane.axis)}, {"value", o.plane.value}}},
+                        {"low", o.low}, {"high", o.high}};
+            else if constexpr (std::is_same_v<T, CombineOp>) {
+                json j{{"op", "combine"}, {"pours", o.pours}, {"id", o.id}};
+                if (o.kind) j["kind"] = toString(*o.kind);
+                return j;
+            } else if constexpr (std::is_same_v<T, RenameOp>)
+                return {{"op", "rename"}, {"pour", o.pour}, {"name", o.name}};
+            else if constexpr (std::is_same_v<T, SequenceOp>)
+                return {{"op", "sequence"}, {"pour", o.pour}, {"value", o.sequence}};
+            else
+                return {{"op", "kind"}, {"pour", o.pour}, {"value", toString(o.kind)}};
+        },
+        op);
+}
+
+PourOp opFromJson(const json& j) {
+    const auto op = j.at("op").get<std::string>();
+    if (op == "split") {
+        const auto& pl = j.at("plane");
+        return SplitOp{j.at("pour"), {parseEnum(pl.at("axis"), "axis", kAxes), pl.at("value").get<double>()},
+                       j.at("low"), j.at("high")};
+    }
+    if (op == "combine") {
+        CombineOp c{j.at("pours").get<std::vector<std::string>>(), j.at("id"), std::nullopt};
+        if (j.contains("kind")) c.kind = parseEnum(j["kind"], "pour kind", kPourKinds);
+        return c;
+    }
+    if (op == "rename") return RenameOp{j.at("pour"), j.at("name")};
+    if (op == "sequence") return SequenceOp{j.at("pour"), j.at("value").get<int>()};
+    if (op == "kind") return KindOp{j.at("pour"), parseEnum(j.at("value"), "pour kind", kPourKinds)};
+    throw FormatError("Unknown pour operation: " + op);
+}
+
+// ---------- members / standard ----------
+
+json columnToJson(const ColumnInput& c) {
+    const auto& col = c.column;
+    const auto& d = c.design;
+    return {{"id", col.id}, {"elementId", col.elementId}, {"x", col.x}, {"y", col.y}, {"b", col.b},
+            {"h", col.h}, {"zBase", col.zBase}, {"zTop", col.zTop},
+            {"design", {{"barDia", d.barDia}, {"barsAlongB", d.barsAlongB}, {"barsAlongH", d.barsAlongH},
+                        {"linkDia", d.linkDia}, {"cover", d.cover}, {"fck", d.fck}, {"fyk", d.fyk}}}};
+}
+
+ColumnInput columnFromJson(const json& j) {
+    ColumnInput c;
+    auto& col = c.column;
+    col.id = j.at("id");
+    col.elementId = j.value("elementId", col.id);
+    col.x = j.at("x");
+    col.y = j.at("y");
+    col.b = j.at("b");
+    col.h = j.at("h");
+    col.zBase = j.at("zBase");
+    col.zTop = j.at("zTop");
+    const json d = optional(j, "design", json::object());
+    auto& cd = c.design;
+    cd.barDia = d.value("barDia", cd.barDia);
+    cd.barsAlongB = d.value("barsAlongB", cd.barsAlongB);
+    cd.barsAlongH = d.value("barsAlongH", cd.barsAlongH);
+    cd.linkDia = d.value("linkDia", cd.linkDia);
+    cd.cover = d.value("cover", cd.cover);
+    cd.fck = d.value("fck", cd.fck);
+    cd.fyk = d.value("fyk", cd.fyk);
+    return c;
+}
+
+json standardToJson(const DetailingStandard& s) {
+    return {{"lapRounding", s.lapRounding},
+            {"lengthRounding", s.lengthRounding},
+            {"foundationBottomCover", s.foundationBottomCover},
+            {"foundationMatAllowance", s.foundationMatAllowance},
+            {"starterFootMin", s.starterFootMin},
+            {"starterFootFactor", s.starterFootFactor},
+            {"firstLinkOffset", s.firstLinkOffset},
+            {"stockLength", s.stockLength}};
+}
+
+DetailingStandard standardFromJson(const json& j) {
+    DetailingStandard s;
+    s.lapRounding = j.value("lapRounding", s.lapRounding);
+    s.lengthRounding = j.value("lengthRounding", s.lengthRounding);
+    s.foundationBottomCover = j.value("foundationBottomCover", s.foundationBottomCover);
+    s.foundationMatAllowance = j.value("foundationMatAllowance", s.foundationMatAllowance);
+    s.starterFootMin = j.value("starterFootMin", s.starterFootMin);
+    s.starterFootFactor = j.value("starterFootFactor", s.starterFootFactor);
+    s.firstLinkOffset = j.value("firstLinkOffset", s.firstLinkOffset);
+    s.stockLength = j.value("stockLength", s.stockLength);
+    return s;
+}
+
+}  // namespace
+
+Model modelFromJson(const std::string& text) {
+    try {
+        const json j = json::parse(text);
+        if (j.value("schema", "") != kModelSchema)
+            throw FormatError(std::string("Expected schema ") + kModelSchema);
+        Model m;
+        for (const auto& e : j.at("elements"))
+            m.elements.push_back({e.at("id"), parseEnum(e.at("kind"), "element kind", kElementKinds),
+                                  boxFrom(e.at("box")), e.value("externalId", "")});
+        for (const auto& op : optional(j, "pourRecipe", json::array())) m.pourRecipe.push_back(opFromJson(op));
+        for (const auto& c : optional(j, "columns", json::array())) m.columns.push_back(columnFromJson(c));
+        m.standard = standardFromJson(optional(j, "standard", json::object()));
+        return m;
+    } catch (const json::exception& e) {
+        throw FormatError(std::string("Invalid model JSON: ") + e.what());
+    }
+}
+
+std::string modelToJson(const Model& m) {
+    json j{{"schema", kModelSchema}, {"units", "mm"}};
+    j["elements"] = json::array();
+    for (const auto& e : m.elements)
+        j["elements"].push_back(
+            {{"id", e.id}, {"kind", toString(e.kind)}, {"box", box(e.box)}, {"externalId", e.externalId}});
+    j["pourRecipe"] = json::array();
+    for (const auto& op : m.pourRecipe) j["pourRecipe"].push_back(opToJson(op));
+    j["columns"] = json::array();
+    for (const auto& c : m.columns) j["columns"].push_back(columnToJson(c));
+    j["standard"] = standardToJson(m.standard);
+    return j.dump(2);
+}
+
+std::string resultToJson(const DetailingRun& run, const Model& model) {
+    std::map<std::string, std::string> externalOf;
+    for (const auto& e : run.elements) externalOf[e.id] = e.externalId;
+
+    json j{{"schema", kResultSchema}, {"units", "mm"}};
+    j["pours"] = json::array();
+    for (const auto& p : run.pours) {
+        json boxes = json::array();
+        for (const auto& b : p.solid.boxes()) boxes.push_back(box(b));
+        j["pours"].push_back({{"id", p.id}, {"name", p.name}, {"sequence", p.sequence},
+                              {"kind", toString(p.kind)}, {"sourceElements", p.sourceElements},
+                              {"boxes", boxes}});
+    }
+    j["bars"] = json::array();
+    for (const auto& b : run.bars) {
+        json path = json::array();
+        for (const auto& v : b.path) path.push_back(vec(v));
+        json proj = json::array();
+        for (const auto& [pid, len] : b.projections) proj.push_back({{"pour", pid}, {"length", len}});
+        const auto& d = b.shape.dims;
+        j["bars"].push_back({
+            {"id", b.id},
+            {"mark", b.mark},
+            {"member", b.memberId},
+            {"role", toString(b.role)},
+            {"dia", b.dia},
+            {"count", b.count},
+            {"shape", {{"code", b.shape.code}, {"A", d[0]}, {"B", d[1]}, {"C", d[2]}, {"D", d[3]}, {"E", d[4]}}},
+            {"length", bs8666::totalLength(b.shape, b.dia)},
+            {"path", path},
+            {"hostPour", b.hostPourId},
+            {"pours", b.pours},
+            {"projections", proj},
+            {"exportHost", {{"elementId", b.sourceElementId}, {"externalId", externalOf[b.sourceElementId]}}},
+        });
+    }
+    j["issues"] = json::array();
+    for (const auto& i : run.issues)
+        j["issues"].push_back({{"severity", toString(i.severity)}, {"member", i.memberId}, {"message", i.message}});
+    j["schedule"] = json::array();
+    for (const auto& r : io::buildSchedule(run, model.standard.lengthRounding))
+        j["schedule"].push_back({{"pourSequence", r.pourSequence}, {"pour", r.pourId}, {"member", r.memberId},
+                                 {"mark", r.mark}, {"typeAndSize", r.typeAndSize},
+                                 {"numberOfMembers", r.numberOfMembers}, {"numberInEach", r.numberInEach},
+                                 {"totalNumber", r.totalNumber}, {"length", r.length},
+                                 {"shapeCode", r.shapeCode}, {"dims", r.dims}, {"massKg", r.massKg}});
+    j["members"] = json::object();
+    for (const auto& [id, s] : run.members)
+        j["members"][id] = {{"lapLength", s.lapLength}, {"spliceLevels", s.spliceLevels}};
+    return j.dump(2);
+}
+
+std::string runFromJson(const std::string& modelJson) {
+    const Model m = modelFromJson(modelJson);
+    return resultToJson(runDetailing(m), m);
+}
+
+}  // namespace rcd::exchange

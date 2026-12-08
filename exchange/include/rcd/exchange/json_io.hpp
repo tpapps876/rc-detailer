@@ -1,0 +1,32 @@
+#pragma once
+// JSON exchange: the contract between the engine and any host application
+// (Revit add-in, IFC importer, UI). Versioned schemas, millimetres throughout.
+//
+//   rcd.model/1  : elements (with Revit UniqueId), pour recipe, members, standard
+//   rcd.result/1 : pours, bars (path, shape, host pour, export host), issues, BBS
+//
+// See docs/exchange-format.md for the field-by-field description.
+#include <stdexcept>
+#include <string>
+
+#include "rcd/engine.hpp"
+
+namespace rcd::exchange {
+
+inline constexpr const char* kModelSchema = "rcd.model/1";
+inline constexpr const char* kResultSchema = "rcd.result/1";
+
+struct FormatError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+// Throws FormatError on malformed input or a wrong schema.
+Model modelFromJson(const std::string& json);
+std::string modelToJson(const Model& model);
+
+std::string resultToJson(const DetailingRun& run, const Model& model);
+
+// Convenience: model JSON in, result JSON out. Throws FormatError / std::invalid_argument.
+std::string runFromJson(const std::string& modelJson);
+
+}  // namespace rcd::exchange

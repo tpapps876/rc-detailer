@@ -3,6 +3,7 @@
 
 #include "rcd/detailing/column_detailer.hpp"
 #include "rcd/engine.hpp"
+#include "rcd/hosting/pour_builder.hpp"
 #include "rcd/examples/two_storey_column.hpp"
 #include "rcd/io/schedule.hpp"
 #include "test_framework.hpp"
@@ -27,14 +28,17 @@ bool hasErrors(const DetailingRun& run) {
 
 TEST_CASE("Example: pours built from break planes and combines") {
     const Model m = examples::twoStoreyColumn();
-    CHECK(m.pours.size() == 6);
-    CHECK(m.pours.front().id == "F1");
-    CHECK(m.findPour("L1-bayA")->kind == PourKind::Horizontal);
+    const auto pours = hosting::buildPours(m.elements, m.pourRecipe);
+    CHECK(pours.size() == 6);
+    CHECK(pours.front().id == "F1");
+    CHECK(std::any_of(pours.begin(), pours.end(), [](const Pour& p) {
+        return p.id == "L1-bayA" && p.kind == PourKind::Horizontal;
+    }));
 }
 
 TEST_CASE("Column: splice levels come from the pours") {
     const Model m = examples::twoStoreyColumn();
-    const auto lv = detailing::spliceLevels(m.columns[0].column, m.pours);
+    const auto lv = detailing::spliceLevels(m.columns[0].column, hosting::buildPours(m.elements, m.pourRecipe));
     CHECK(lv.size() == 2);
     CHECK_NEAR(lv[0], 0, 1e-9);
     CHECK_NEAR(lv[1], 3000, 1e-9);  // top of L1 slab bay A, not the column element
@@ -114,4 +118,12 @@ TEST_CASE("Schedule: one BBS batch per pour, marks shared") {
     std::ostringstream csv;
     io::writeScheduleCsv(csv, rows);
     CHECK(csv.str().find("C1/01") != std::string::npos);
+}
+
+TEST_CASE("Export host: column links in the slab head stay on the column element") {
+    const auto run = runDetailing(examples::twoStoreyColumn());
+    for (const auto& b : run.bars) {
+        if (b.role == BarRole::Starter) CHECK(b.sourceElementId == "F1");  // follows its pour
+        else CHECK(b.sourceElementId == "C1");                              // incl. links in slab heads
+    }
 }

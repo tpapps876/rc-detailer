@@ -1,0 +1,91 @@
+using System.Collections.Generic;
+using Autodesk.Revit.DB;
+using RcDetailer.Revit.Exchange;
+
+namespace RcDetailer.Revit.RevitIO
+{
+    /// <summary>
+    /// Revit → engine: concrete elements and column members.
+    /// Element ids are Revit UniqueIds so the stored pour recipe stays valid across sessions.
+    /// Prototype limits: axis-aligned bounding boxes, rectangular columns.
+    /// </summary>
+    internal static class ConcreteExporter
+    {
+        private static readonly (BuiltInCategory Category, string Kind)[] Categories =
+        {
+            (BuiltInCategory.OST_StructuralFoundation, "Foundation"),
+            (BuiltInCategory.OST_StructuralColumns, "Column"),
+            (BuiltInCategory.OST_Walls, "Wall"),
+            (BuiltInCategory.OST_StructuralFraming, "Beam"),
+            (BuiltInCategory.OST_Floors, "Slab"),
+        };
+
+        // Instance parameters read for column design (shared parameters, optional).
+        public const string ParamBarDia = "RCD Bar Dia";
+        public const string ParamBarsAlongB = "RCD Bars Along B";
+        public const string ParamBarsAlongH = "RCD Bars Along H";
+        public const string ParamLinkDia = "RCD Link Dia";
+        public const string ParamCover = "RCD Cover";
+        public const string ParamFck = "RCD fck";
+
+        public static ModelDto Export(Document doc, List<string> warnings)
+        {
+            var model = new ModelDto();
+            foreach (var (category, kind) in Categories)
+            {
+                var collector = new FilteredElementCollector(doc).OfCategory(category).WhereElementIsNotElementType();
+                foreach (var e in collector)
+                {
+                    var bb = e.get_BoundingBox(null);
+                    if (bb == null) continue;
+                    var dto = new ElementDto
+                    {
+                        Id = e.UniqueId,
+                        Kind = kind,
+                        ExternalId = e.UniqueId,
+                        Box = new BoxDto { Min = Units.ToMm(bb.Min), Max = Units.ToMm(bb.Max) },
+                    };
+                    model.Elements.Add(dto);
+                    if (kind == "Column") model.Columns.Add(ToColumn(e, dto, warnings));
+                }
+            }
+            return model;
+        }
+
+        private static ColumnDto ToColumn(Element e, ElementDto el, List<string> warnings)
+        {
+            var min = el.Box.Min;
+            var max = el.Box.Max;
+            var mark = e.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
+            var column = new ColumnDto
+            {
+                Id = string.IsNullOrWhiteSpace(mark) ? $"C{e.Id.Value}" : mark!,
+                ElementId = el.Id,
+                X = (min[0] + max[0]) / 2,
+                Y = (min[1] + max[1]) / 2,
+                B = max[0] - min[0],
+                H = max[1] - min[1],
+                ZBase = min[2],
+                ZTop = max[2],
+            };
+            var d = column.Design;
+            var found = false;
+            d.BarDia = ReadInt(e, ParamBarDia, d.BarDia, ref found);
+            d.BarsAlongB = ReadInt(e, ParamBarsAlongB, d.BarsAlongB, ref found);
+            d.BarsAlongH = ReadInt(e, ParamBarsAlongH, d.BarsAlongH, ref found);
+            d.LinkDia = ReadInt(e, ParamLinkDia, d.LinkDia, ref found);
+            d.Cover = ReadInt(e, ParamCover, (int)d.Cover, ref found);
+            d.Fck = ReadInt(e, ParamFck, d.Fck, ref found);
+            if (!found) warnings.Add($"Column {column.Id}: no RCD design parameters, using defaults (4H20, H8 links)");
+            return column;
+        }
+
+        private static int ReadInt(Element e, string name, int fallback, ref bool found)
+        {
+            var p = e.LookupParameter(name);
+            if (p == null || !p.HasValue) return fallback;
+            found = true;
+            return p.StorageType == StorageType.Integer ? p.AsInteger() : (int)System.Math.Round(Units.ToMm(p.AsDouble()));
+        }
+    }
+}

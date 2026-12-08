@@ -30,6 +30,9 @@ public:
     std::pair<std::string, std::string> split(const std::string& id, BreakPlane plane,
                                               const std::string& lowId, const std::string& highId);
 
+    // Replays one recorded user operation.
+    void apply(const PourOp& op);
+
     void rename(const std::string& id, const std::string& name);
     void setSequence(const std::string& id, int sequence);
     void setKind(const std::string& id, PourKind kind);
@@ -49,5 +52,8 @@ private:
 
     std::vector<Pour> pours_;
 };
+
+// Builds pours from elements by replaying the user's recipe.
+std::vector<Pour> buildPours(const std::vector<ConcreteElement>& elements, const std::vector<PourOp>& recipe);
 
 }  // namespace rcd::hosting

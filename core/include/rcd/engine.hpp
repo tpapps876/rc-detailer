@@ -15,12 +15,14 @@ struct MemberSummary {
 };
 
 struct DetailingRun {
-    std::vector<Pour> pours;  // in casting order
+    std::vector<ConcreteElement> elements;
+    std::vector<Pour> pours;  // in casting order, built from the model's recipe
     std::vector<Bar> bars;
     std::vector<Issue> issues;
     std::map<std::string, MemberSummary> members;
 };
 
+// Throws std::invalid_argument if the pour recipe is invalid.
 DetailingRun runDetailing(const Model& model);
 
 }  // namespace rcd

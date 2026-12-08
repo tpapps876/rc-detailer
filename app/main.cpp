@@ -1,44 +1,89 @@
-// rcd: command-line front end. Runs the example model and writes outputs.
-// Usage: rcd [output-dir]
+// rcd: command-line front end.
+//   rcd [--model model.json] [--out dir]   run detailing (built-in example if no model)
+//   rcd --write-example model.json         write the example as rcd.model/1 JSON
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <string>
 
 #include "rcd/engine.hpp"
 #include "rcd/examples/two_storey_column.hpp"
+#include "rcd/exchange/json_io.hpp"
 #include "rcd/io/schedule.hpp"
 #include "rcd/io/svg_elevation.hpp"
 
 namespace fs = std::filesystem;
 
+namespace {
+
+std::string readFile(const fs::path& p) {
+    std::ifstream f(p, std::ios::binary);
+    if (!f) throw std::runtime_error("Cannot open " + p.string());
+    std::ostringstream s;
+    s << f.rdbuf();
+    return s.str();
+}
+
+void writeFile(const fs::path& p, const std::string& text) {
+    std::ofstream f(p, std::ios::binary);
+    if (!f) throw std::runtime_error("Cannot write " + p.string());
+    f << text;
+}
+
+int usage() {
+    std::cerr << "usage: rcd [--model model.json] [--out dir]\n"
+                 "       rcd --write-example model.json\n";
+    return 1;
+}
+
+}  // namespace
+
 int main(int argc, char** argv) {
     try {
-        const fs::path outDir = argc > 1 ? fs::path(argv[1]) : fs::path("out");
-        fs::create_directories(outDir);
+        fs::path modelPath, outDir = "out", examplePath;
+        for (int i = 1; i < argc; ++i) {
+            const std::string a = argv[i];
+            if (i + 1 >= argc) return usage();
+            if (a == "--model") modelPath = argv[++i];
+            else if (a == "--out") outDir = argv[++i];
+            else if (a == "--write-example") examplePath = argv[++i];
+            else return usage();
+        }
 
-        const rcd::Model model = rcd::examples::twoStoreyColumn();
+        if (!examplePath.empty()) {
+            writeFile(examplePath, rcd::exchange::modelToJson(rcd::examples::twoStoreyColumn()));
+            std::cout << "Wrote " << examplePath << "\n";
+            return 0;
+        }
+
+        const rcd::Model model = modelPath.empty() ? rcd::examples::twoStoreyColumn()
+                                                   : rcd::exchange::modelFromJson(readFile(modelPath));
         const rcd::DetailingRun run = rcd::runDetailing(model);
         const auto rows = rcd::io::buildSchedule(run, model.standard.lengthRounding);
 
-        std::ofstream(outDir / "schedule.csv") << [&] {
+        fs::create_directories(outDir);
+        writeFile(outDir / "result.json", rcd::exchange::resultToJson(run, model));
+        {
             std::ostringstream s;
             rcd::io::writeScheduleCsv(s, rows);
-            return s.str();
-        }();
+            writeFile(outDir / "schedule.csv", s.str());
+        }
         {
-            std::ofstream f(outDir / "pour_cards.txt");
-            rcd::io::writePourCards(f, run, rows);
+            std::ostringstream s;
+            rcd::io::writePourCards(s, run, rows);
+            writeFile(outDir / "pour_cards.txt", s.str());
         }
         for (const auto& c : model.columns) {
-            std::ofstream f(outDir / (c.column.id + "_elevation.svg"));
-            rcd::io::writeColumnElevationSvg(f, run, c.column);
+            std::ostringstream s;
+            rcd::io::writeColumnElevationSvg(s, run, c.column);
+            writeFile(outDir / (c.column.id + "_elevation.svg"), s.str());
         }
 
         rcd::io::writePourCards(std::cout, run, rows);
         rcd::io::writeIssues(std::cout, run.issues);
-        std::cout << "\nWrote schedule.csv, pour_cards.txt and elevation SVGs to " << outDir << "\n";
+        std::cout << "\nWrote result.json, schedule.csv, pour_cards.txt and elevation SVGs to " << outDir << "\n";
 
         const bool errors = std::any_of(run.issues.begin(), run.issues.end(),
                                         [](const rcd::Issue& i) { return i.severity == rcd::Severity::Error; });

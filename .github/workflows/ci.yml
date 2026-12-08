@@ -2,11 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
 
 jobs:
-  build-test:
+  engine:
     strategy:
       fail-fast: false
       matrix:
@@ -20,3 +19,21 @@ jobs:
         run: cmake --build build --config Release
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+
+  revit-addin:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build engine DLL
+        run: |
+          cmake -S . -B build
+          cmake --build build --config Release --target rcd_capi
+      - name: Build add-in
+        run: dotnet build revit/RcDetailer.Revit/RcDetailer.Revit.csproj -c Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RcDetailer.Revit
+          path: revit/RcDetailer.Revit/bin/Release/net8.0-windows/

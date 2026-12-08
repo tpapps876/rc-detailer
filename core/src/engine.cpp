@@ -4,15 +4,21 @@
 
 #include "rcd/detailing/column_detailer.hpp"
 #include "rcd/detailing/marking.hpp"
+#include "rcd/hosting/export_host.hpp"
+#include "rcd/hosting/pour_builder.hpp"
 #include "rcd/hosting/pour_hosting.hpp"
 
 namespace rcd {
 
 DetailingRun runDetailing(const Model& model) {
     DetailingRun run;
-    run.pours = model.pours;
-    std::stable_sort(run.pours.begin(), run.pours.end(),
-                     [](const Pour& a, const Pour& b) { return a.sequence < b.sequence; });
+    run.elements = model.elements;
+    {
+        hosting::PourBuilder pb(model.elements);
+        for (const auto& op : model.pourRecipe) pb.apply(op);
+        run.pours = pb.build();
+        run.issues = pb.overlaps();
+    }
 
     // 1. Generate bars per member (rules only; no hosting yet).
     for (const auto& [col, design] : model.columns) {
@@ -27,7 +33,18 @@ DetailingRun runDetailing(const Model& model) {
     auto seq = hosting::checkSequencing(run.bars, run.pours);
     run.issues.insert(run.issues.end(), seq.begin(), seq.end());
 
-    // 3. Marks.
+    // 3. Export host (one source element per bar, for Revit/IFC).
+    for (auto& bar : run.bars) {
+        std::string preferred;
+        for (const auto& c : model.columns)
+            if (c.column.id == bar.memberId) preferred = c.column.elementId;
+        std::vector<std::string> candidates;
+        for (const auto& p : run.pours)
+            if (p.id == bar.hostPourId) candidates = p.sourceElements;
+        bar.sourceElementId = hosting::sourceElementHost(bar, model.elements, candidates, preferred);
+    }
+
+    // 4. Marks.
     detailing::assignMarks(run.bars);
     return run;
 }

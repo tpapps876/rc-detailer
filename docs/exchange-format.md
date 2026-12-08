@@ -1,0 +1,48 @@
+# Exchange format
+
+The engine talks to Revit (and any other host) only through two JSON documents.
+Units are millimetres. Schemas are versioned; breaking changes bump the number.
+
+```
+Revit add-in ──rcd.model/1──► rcd_capi.dll (rcd_run) ──rcd.result/1──► Revit add-in
+```
+
+## `rcd.model/1` (host → engine)
+
+| Field | Meaning |
+|---|---|
+| `elements[]` | Concrete elements: `id`, `kind` (`Foundation`, `Column`, `Wall`, `Beam`, `Slab`), `box` {`min`,`max`}, `externalId` (Revit UniqueId / IFC GlobalId). From Revit, `id` = UniqueId. |
+| `pourRecipe[]` | The user's hosts, as replayable operations (below). Stored in the Revit project, replayed on every run so pours survive model edits. |
+| `columns[]` | Column members: `id`, `elementId`, `x`, `y`, `b`, `h`, `zBase`, `zTop`, `design` {`barDia`, `barsAlongB`, `barsAlongH`, `linkDia`, `cover`, `fck`, `fyk`}. |
+| `standard` | Optional company standard overrides (`lapRounding`, `lengthRounding`, `starterFootMin`, ...). Missing/null = defaults. |
+
+### Pour operations
+Every element starts as its own pour (pour id = element id). Then, in order:
+
+| `op` | Fields | Example use |
+|---|---|---|
+| `split` | `pour`, `plane` {`axis`: `X`/`Y`/`Z`, `value`}, `low`, `high` | Construction joint at slab soffit (`Z`), slab bay break line (`X`/`Y`) |
+| `combine` | `pours[]`, `id`, optional `kind` | Slab + the column heads cast with it |
+| `rename` | `pour`, `name` | |
+| `sequence` | `pour`, `value` | Casting order (lower = earlier) |
+| `kind` | `pour`, `value` (`Foundation`/`Vertical`/`Horizontal`) | |
+
+## `rcd.result/1` (engine → host)
+
+| Field | Meaning |
+|---|---|
+| `pours[]` | `id`, `name`, `sequence`, `kind`, `sourceElements[]`, `boxes[]` |
+| `bars[]` | `id` (stable), `mark`, `member`, `role` (`main`/`starter`/`link`), `dia`, `count`, `shape` {`code`, `A`..`E`}, `length`, `path[]` (centreline points), `hostPour`, `pours[]`, `projections[]` {`pour`, `length`}, `exportHost` {`elementId`, `externalId`} |
+| `issues[]` | `severity` (`INFO`/`WARNING`/`ERROR`), `member`, `message` |
+| `schedule[]` | BS 8666 rows grouped by pour |
+| `members` | Per member: `lapLength`, `spliceLevels` |
+
+### Export host
+Revit needs one host element per bar. The engine picks it (`exportHost`):
+the source elements of the bar's **host pour**, the one holding most of the bar, with the bar's own member element winning ties.
+So a starter cast in the base is hosted on the foundation, and a column link inside slab concrete stays on the column.
+
+## C API (`capi/include/rcd_capi.h`)
+- `int rcd_run(const char* model_json, char** result_json)`: returns `RCD_OK` or an error code; `result_json` is the result or `{"error": "..."}`.
+- `char* rcd_example_model(void)`, `const char* rcd_version(void)`, `void rcd_free(char*)`.
+- Strings are UTF-8; always free returned strings with `rcd_free`.

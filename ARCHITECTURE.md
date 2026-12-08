@@ -5,7 +5,9 @@ Host-independent RC detailing engine. A bar's host is the **pour it is cast in**
 ## Principles
 
 - **Core has no I/O, UI or host-app code.** The engine is a library; CLI, desktop UI and the Revit add-in are thin front ends.
-- **Dependencies point one way:** `app → io → core`, `examples → core`. Core never includes from `io`, `app` or `examples`.
+- **Dependencies point one way:** `app → exchange → io → core`, `capi → exchange`, `examples → core`. Core never includes from any other module.
+- **Every host app (Revit, IFC, UI) talks to the engine through one contract:** versioned JSON over a tiny C ABI ([docs/exchange-format.md](docs/exchange-format.md)). No host-app types cross into the engine.
+- **Third-party libraries stay at the edges.** Core has no dependencies; `exchange` uses nlohmann/json.
 - **Rules are pure functions** (`codes/`): EC2 UK NA and BS 8666 values in, numbers out. Easy to test against hand calcs.
 - **Generation and hosting are separate steps.** Detailers create bars from members + pours; hosting then decides which pour owns each bar. Neither knows about the other's internals.
 - **Modern C++20, RAII, value types.** No raw `new`/`delete`, no globals, no singletons. Errors in user input throw `std::invalid_argument`; detailing problems are returned as `Issue`s, not thrown.
@@ -23,24 +25,45 @@ core/                    rcd_core: the engine (no I/O)
     codes/bs8666.hpp     shape codes, radii, scheduling lengths
     hosting/pour_builder.hpp   users make hosts: combine elements, split with break planes
     hosting/pour_hosting.hpp   assign each bar to its pour; sequencing checks
+    hosting/export_host.hpp    pick one source element per bar for Revit/IFC export
     detailing/column_detailer.hpp  column bars: starters, lifts, laps, links
     detailing/marking.hpp      bar marks
 io/                      rcd_io: outputs (BBS CSV, pour cards, SVG elevation)
+exchange/                rcd_exchange: rcd.model/1 and rcd.result/1 JSON (nlohmann/json)
+capi/                    rcd_capi: shared library with a C ABI (rcd_run) for P/Invoke
+revit/RcDetailer.Revit/  C# Revit 2025+ add-in (.NET 8): thin host over rcd_capi
+  Native/                P/Invoke wrapper
+  Exchange/              DTOs mirroring the JSON schemas
+  RevitIO/               Revit → model (ConcreteExporter), result → Rebar (RebarWriter), extensible storage (ProjectStore)
+  Commands/              Detail rebar, Load pours, Export model
+docs/exchange-format.md  the engine ↔ host contract
 examples/                rcd_examples: sample models (stand-ins for IFC import)
 app/                     rcd CLI
 tests/                   unit tests (tiny built-in harness, no deps)
 ```
 
-## Data flow
+## Revit round trip
 
 ```
-ConcreteElements (IFC/Revit)  ──►  PourBuilder (combine / split / sequence)  ──►  Pours
+Revit elements ──ConcreteExporter──► rcd.model/1 (+ pour recipe from ProjectStore)
+      ▲                                     │ rcd_run (rcd_capi.dll)
+      │                                     ▼
+   Rebar ◄──RebarWriter── rcd.result/1 (bars, host pour, export host, marks)
+```
+- **Pours live in the engine, stored in Revit.** The pour recipe (combine/split/sequence operations) is saved in the Revit project (extensible storage) and replayed against live Revit geometry on every run.
+- **Engine is master for rebar.** Each Rebar is tagged with its engine bar id and pour; a re-run replaces what the engine made. Rebar hosts come from `exportHost` (host follows the pour, member wins ties).
+- **Planned (Phase 0 spike):** host to Revit Parts per pour instead of source elements; update-in-place instead of replace; pull Revit-side edits back as overrides.
+
+## Data flow (engine)
+
+```
+ConcreteElements (IFC/Revit)  ──►  PourBuilder replays pourRecipe (combine / split / sequence)  ──►  Pours
                                                                                    │
 Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──► Bars ◄─────┘
                                                                          │
                                          hosting::assignHosts ◄──────────┘
                                                  │
-                         hosting::checkSequencing, detailing::assignMarks
+          hosting::checkSequencing, hosting::sourceElementHost, detailing::assignMarks
                                                  │
                                           DetailingRun ──► io:: BBS per pour, pour cards, SVG
 ```
@@ -48,7 +71,8 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 ## Key concepts
 
 ### Pours are the hosts
-- `PourBuilder` starts with one pour per element (Revit-like), then the user:
+- The model stores the user's **pour recipe** (a list of operations), not the pours themselves, so pours are rebuilt on every re-import.
+- `PourBuilder` starts with one pour per element (Revit-like), then replays the user's operations:
   - **combines** elements/pours into one host (e.g. slab + the column heads cast with it);
   - **splits** a host with a **break plane** (levels = horizontal construction joints; plan break lines = vertical joints, e.g. slab bays).
 - Pours carry a **sequence** (casting order) and a **kind** (Foundation / Vertical / Horizontal).
@@ -72,10 +96,11 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - `detailing/` beams, slabs, walls; junction objects and rules.
 - `zones/` user detailing zones with rule priority.
 - `project/` SQLite project file (pours, overrides, history).
-- `revit/` C# add-in calling the core; maps pours to Revit Parts or proxy hosts.
+- Revit: pour editor UI, Parts-based hosting, update-in-place.
 
 ## Known prototype limitations
 - Top bars stop straight under the roof slab top cover (no cranks/bobs into the slab yet).
 - Laps are modelled coaxially (no cranking or side-by-side offset).
 - Extra ties for middle bars > 150 mm from a restrained bar are flagged, not generated.
-- Input is the built-in example; JSON/IFC input comes next.
+- Revit export uses bounding boxes, so sloped or non-rectangular elements are approximated.
+- The Revit add-in is compiled in CI but not yet tested inside Revit.

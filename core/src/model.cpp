@@ -51,10 +51,4 @@ const char* toString(Severity s) {
     return "?";
 }
 
-const Pour* Model::findPour(const std::string& id) const {
-    for (const auto& p : pours)
-        if (p.id == id) return &p;
-    return nullptr;
-}
-
 }  // namespace rcd

@@ -2,8 +2,10 @@
 // Core data model. The key idea: a bar's host is the POUR it is cast in,
 // not the element (column, slab...) it was generated for.
 #include <array>
+#include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "rcd/geometry.hpp"
@@ -28,6 +30,7 @@ struct ConcreteElement {
     std::string id;
     ElementKind kind = ElementKind::Column;
     Box3 box;
+    std::string externalId;  // Revit UniqueId / IFC GlobalId, for round-tripping
 };
 
 // A pour is a volume of concrete cast in one go: the HOST for bars.
@@ -43,9 +46,34 @@ struct Pour {
     std::vector<std::string> sourceElements;  // provenance
 };
 
+// How the user built the pours, replayable on re-import so pours survive model changes.
+struct SplitOp {
+    std::string pour;
+    BreakPlane plane;
+    std::string low, high;  // ids of the -ve / +ve side
+};
+struct CombineOp {
+    std::vector<std::string> pours;
+    std::string id;
+    std::optional<PourKind> kind;
+};
+struct RenameOp {
+    std::string pour, name;
+};
+struct SequenceOp {
+    std::string pour;
+    int sequence = 0;
+};
+struct KindOp {
+    std::string pour;
+    PourKind kind = PourKind::Vertical;
+};
+using PourOp = std::variant<SplitOp, CombineOp, RenameOp, SequenceOp, KindOp>;
+
 // A logical member. Geometry only; it does NOT own any bars.
 struct Column {
     std::string id;
+    std::string elementId;  // concrete element it was derived from (export host tie-break)
     double x = 0, y = 0;  // plan centre (mm)
     double b = 400;       // size along x (mm)
     double h = 400;       // size along y (mm)
@@ -98,6 +126,7 @@ struct Bar {
     bool hostOverridden = false;
     double projection = 0;                // total length in later pours (mm)
     std::string projectsInto;             // first later pour it projects into
+    std::string sourceElementId;          // element to host it on in Revit/IFC export
     std::vector<std::pair<std::string, double>> projections;  // per later pour, in order
 
     // Filled by scheduling:
@@ -118,13 +147,13 @@ struct ColumnInput {
     ColumnDesign design;
 };
 
+// What the user owns: elements, how they cut them into pours, members, standards.
+// Pours themselves are derived (hosting::buildPours) so they are rebuilt on re-import.
 struct Model {
     std::vector<ConcreteElement> elements;
-    std::vector<Pour> pours;
+    std::vector<PourOp> pourRecipe;
     std::vector<ColumnInput> columns;
     DetailingStandard standard;
-
-    const Pour* findPour(const std::string& id) const;
 };
 
 }  // namespace rcd

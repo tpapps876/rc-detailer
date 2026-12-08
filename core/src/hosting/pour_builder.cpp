@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
+#include <variant>
 
 namespace rcd::hosting {
 namespace {
@@ -73,6 +75,25 @@ std::pair<std::string, std::string> PourBuilder::split(const std::string& id, Br
     pours_.push_back({lowId, lowId, 0, src.kind, std::move(lo), src.sourceElements});
     pours_.push_back({highId, highId, 0, src.kind, std::move(hi), src.sourceElements});
     return {lowId, highId};
+}
+
+void PourBuilder::apply(const PourOp& op) {
+    std::visit(
+        [this](const auto& o) {
+            using T = std::decay_t<decltype(o)>;
+            if constexpr (std::is_same_v<T, SplitOp>) split(o.pour, o.plane, o.low, o.high);
+            else if constexpr (std::is_same_v<T, CombineOp>) combine(o.pours, o.id, o.kind);
+            else if constexpr (std::is_same_v<T, RenameOp>) rename(o.pour, o.name);
+            else if constexpr (std::is_same_v<T, SequenceOp>) setSequence(o.pour, o.sequence);
+            else if constexpr (std::is_same_v<T, KindOp>) setKind(o.pour, o.kind);
+        },
+        op);
+}
+
+std::vector<Pour> buildPours(const std::vector<ConcreteElement>& elements, const std::vector<PourOp>& recipe) {
+    PourBuilder pb(elements);
+    for (const auto& op : recipe) pb.apply(op);
+    return pb.build();
 }
 
 void PourBuilder::rename(const std::string& id, const std::string& name) { find(id).name = name; }

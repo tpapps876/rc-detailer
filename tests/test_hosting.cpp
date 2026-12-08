@@ -1,5 +1,6 @@
 #include <algorithm>
 
+#include "rcd/hosting/export_host.hpp"
 #include "rcd/hosting/pour_builder.hpp"
 #include "rcd/hosting/pour_hosting.hpp"
 #include "test_framework.hpp"
@@ -11,8 +12,8 @@ namespace {
 
 std::vector<ConcreteElement> wallAndSlab() {
     return {
-        {"W1", ElementKind::Wall, {{0, 0, 0}, {5000, 200, 3000}}},
-        {"S1", ElementKind::Slab, {{-1000, -1000, 2750}, {6000, 4000, 3000}}},  // overlaps wall top
+        {"W1", ElementKind::Wall, {{0, 0, 0}, {5000, 200, 3000}}, ""},
+        {"S1", ElementKind::Slab, {{-1000, -1000, 2750}, {6000, 4000, 3000}}, ""},  // overlaps wall top
     };
 }
 
@@ -111,4 +112,38 @@ TEST_CASE("Hosting: bar outside all pours is an error") {
     hosting::assignHosts(bars, pours);
     CHECK(bars[0].hostPourId.empty());
     CHECK(hosting::checkSequencing(bars, pours).size() == 1);
+}
+
+TEST_CASE("PourBuilder: recipe replay equals direct calls") {
+    const std::vector<PourOp> recipe{
+        SplitOp{"W1", {Axis::Z, 2750}, "W1-lift", "W1-top"},
+        CombineOp{{"S1", "W1-top"}, "S1+head", std::nullopt},
+        SequenceOp{"W1-lift", 1},
+        SequenceOp{"S1+head", 2},
+        RenameOp{"S1+head", "Slab with wall head"},
+    };
+    const auto pours = hosting::buildPours(wallAndSlab(), recipe);
+    CHECK(pours.size() == 2);
+    CHECK(pours[0].id == "W1-lift");
+    CHECK(pours[1].name == "Slab with wall head");
+    CHECK(pours[1].kind == PourKind::Horizontal);
+    CHECK_THROWS(hosting::buildPours(wallAndSlab(), {SplitOp{"nope", {}, "a", "b"}}));
+}
+
+TEST_CASE("Export host: most length wins, member element wins ties") {
+    Bar slabBar = verticalBar(4000, 2000, 2800, 2950);
+    CHECK(hosting::sourceElementHost(slabBar, wallAndSlab(), {}, "") == "S1");
+    Bar inBoth = verticalBar(100, 100, 2800, 2950);  // wall head overlaps slab
+    CHECK(hosting::sourceElementHost(inBoth, wallAndSlab(), {}, "W1") == "W1");
+    Bar wallBar = verticalBar(100, 100, 100, 2950);
+    CHECK(hosting::sourceElementHost(wallBar, wallAndSlab(), {}, "S1") == "W1");  // not a tie
+    CHECK(hosting::sourceElementHost(verticalBar(9e3, 9e3, 0, 10), wallAndSlab(), {}, "").empty());
+}
+
+TEST_CASE("Export host: follows the host pour's elements") {
+    // Wall starter cast with the slab pour: host on the slab even though most length is in the wall.
+    Bar starter = verticalBar(100, 100, 1000, 2950);
+    CHECK(hosting::sourceElementHost(starter, wallAndSlab(), {"S1"}, "W1") == "S1");
+    // Candidate not touched by the bar: fall back to all elements.
+    CHECK(hosting::sourceElementHost(verticalBar(100, 100, 100, 500), wallAndSlab(), {"S1"}, "") == "W1");
 }
