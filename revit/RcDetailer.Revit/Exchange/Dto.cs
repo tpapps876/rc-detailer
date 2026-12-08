@@ -69,6 +69,47 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("design")] public BeamDesignDto Design { get; set; } = new();
     }
 
+    public sealed class BarMatDto
+    {
+        [JsonPropertyName("dia")] public int Dia { get; set; }
+        [JsonPropertyName("spacing")] public double Spacing { get; set; }
+    }
+
+    public sealed class SlabDesignDto
+    {
+        [JsonPropertyName("b1")] public BarMatDto B1 { get; set; } = new() { Dia = 12, Spacing = 200 };
+        [JsonPropertyName("b2")] public BarMatDto B2 { get; set; } = new() { Dia = 12, Spacing = 200 };
+        [JsonPropertyName("t1")] public BarMatDto T1 { get; set; } = new() { Dia = 12, Spacing = 200 };
+        [JsonPropertyName("t2")] public BarMatDto T2 { get; set; } = new() { Dia = 12, Spacing = 200 };
+        [JsonPropertyName("coverBottom")] public double CoverBottom { get; set; } = 25;
+        [JsonPropertyName("coverTop")] public double CoverTop { get; set; } = 25;
+        [JsonPropertyName("fck")] public int Fck { get; set; } = 32;
+        [JsonPropertyName("fyk")] public int Fyk { get; set; } = 500;
+    }
+
+    public sealed class SlabDto
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("elementId")] public string ElementId { get; set; } = "";
+        [JsonPropertyName("design")] public SlabDesignDto Design { get; set; } = new();
+    }
+
+    public sealed class WallDesignDto
+    {
+        [JsonPropertyName("vertical")] public BarMatDto Vertical { get; set; } = new() { Dia = 12, Spacing = 200 };
+        [JsonPropertyName("horizontal")] public BarMatDto Horizontal { get; set; } = new() { Dia = 10, Spacing = 200 };
+        [JsonPropertyName("cover")] public double Cover { get; set; } = 30;
+        [JsonPropertyName("fck")] public int Fck { get; set; } = 32;
+        [JsonPropertyName("fyk")] public int Fyk { get; set; } = 500;
+    }
+
+    public sealed class WallDto
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("elementId")] public string ElementId { get; set; } = "";
+        [JsonPropertyName("design")] public WallDesignDto Design { get; set; } = new();
+    }
+
     public sealed class DetailGroupDto
     {
         [JsonPropertyName("id")] public string Id { get; set; } = "";
@@ -96,6 +137,8 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("pourRecipe")] public JsonArray PourRecipe { get; set; } = new();
         [JsonPropertyName("columns")] public List<ColumnDto> Columns { get; set; } = new();
         [JsonPropertyName("beams")] public List<BeamDto> Beams { get; set; } = new();
+        [JsonPropertyName("slabs")] public List<SlabDto> Slabs { get; set; } = new();
+        [JsonPropertyName("walls")] public List<WallDto> Walls { get; set; } = new();
         [JsonPropertyName("detailGroups")] public List<DetailGroupDto> DetailGroups { get; set; } = new();
         [JsonPropertyName("castIns")] public List<CastInDto> CastIns { get; set; } = new();
         [JsonPropertyName("standard")] public JsonObject? Standard { get; set; }

@@ -180,6 +180,42 @@ struct BeamDesign {
     int fyk = 500;
 };
 
+// A layer of bars at a spacing (slab mats, wall faces). spacing 0 = no layer.
+struct BarMat {
+    int dia = 12;
+    double spacing = 200;  // mm
+};
+
+// Slab design. B1/T1 span along X (outer layers), B2/T2 along Y (inner layers).
+struct SlabDesign {
+    BarMat b1{12, 200}, b2{12, 200};
+    BarMat t1{12, 200}, t2{12, 200};
+    double coverBottom = 25, coverTop = 25;
+    int fck = 32;
+    int fyk = 500;
+};
+
+struct SlabInput {
+    std::string id;
+    std::string elementId;  // geometry from the element's box
+    SlabDesign design;
+};
+
+// Wall design: same bars on both faces. Horizontal bars outside the verticals (EC2 9.6.3(1)).
+struct WallDesign {
+    BarMat vertical{12, 200};
+    BarMat horizontal{10, 200};
+    double cover = 30;
+    int fck = 32;
+    int fyk = 500;
+};
+
+struct WallInput {
+    std::string id;
+    std::string elementId;  // geometry from the element's box (length along the longer plan side)
+    WallDesign design;
+};
+
 struct BeamInput {
     std::string id;
     std::string elementId;  // its concrete element (axis-aligned box: span along the longer plan side)
@@ -202,6 +238,8 @@ struct Model {
     std::vector<PourOp> pourRecipe;
     std::vector<ColumnInput> columns;
     std::vector<BeamInput> beams;
+    std::vector<SlabInput> slabs;
+    std::vector<WallInput> walls;
     std::vector<DetailGroup> detailGroups;
     std::vector<CastInItem> castIns;
     DetailingStandard standard;

@@ -51,6 +51,8 @@ namespace RcDetailer.Revit.Commands
                 model.Elements.Clear();  // geometry always comes live from Revit
                 model.Columns.Clear();
                 model.Beams.Clear();
+                model.Slabs.Clear();
+                model.Walls.Clear();
                 model.CastIns.Clear();
 
                 using var tx = new Transaction(doc, "RC Detailer: store pours");

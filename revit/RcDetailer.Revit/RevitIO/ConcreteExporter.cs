@@ -65,6 +65,8 @@ namespace RcDetailer.Revit.RevitIO
                     model.Elements.Add(dto);
                     if (kind == "Column") model.Columns.Add(ToColumn(e, dto, warnings));
                     if (kind == "Beam") model.Beams.Add(ToBeam(e, dto, warnings));
+                    if (kind == "Slab") model.Slabs.Add(ToSlab(e, dto, warnings));
+                    if (kind == "Wall") model.Walls.Add(ToWall(e, dto, warnings));
                 }
             }
             ExportCastIns(doc, model);
@@ -139,6 +141,48 @@ namespace RcDetailer.Revit.RevitIO
             d.Fck = ReadInt(e, ParamFck, d.Fck, ref found);
             if (!found) warnings.Add($"Beam {beam.Id}: no RCD design parameters, using defaults (3H20 B, 2H16 T, H8@200)");
             return beam;
+        }
+
+        private static string MemberId(Element e, string prefix)
+        {
+            var mark = e.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
+            return string.IsNullOrWhiteSpace(mark) ? $"{prefix}{e.Id.Value}" : mark!;
+        }
+
+        private static void ReadMat(Element e, string layer, BarMatDto mat, ref bool found)
+        {
+            mat.Dia = ReadInt(e, $"RCD {layer} Dia", mat.Dia, ref found);
+            mat.Spacing = ReadInt(e, $"RCD {layer} Spacing", (int)mat.Spacing, ref found);
+        }
+
+        /// <summary>Parameters: RCD B1/B2/T1/T2 Dia and Spacing, RCD Cover, RCD fck.</summary>
+        private static SlabDto ToSlab(Element e, ElementDto el, List<string> warnings)
+        {
+            var slab = new SlabDto { Id = MemberId(e, "S"), ElementId = el.Id };
+            var d = slab.Design;
+            var found = false;
+            ReadMat(e, "B1", d.B1, ref found);
+            ReadMat(e, "B2", d.B2, ref found);
+            ReadMat(e, "T1", d.T1, ref found);
+            ReadMat(e, "T2", d.T2, ref found);
+            d.CoverBottom = d.CoverTop = ReadInt(e, ParamCover, (int)d.CoverBottom, ref found);
+            d.Fck = ReadInt(e, ParamFck, d.Fck, ref found);
+            if (!found) warnings.Add($"Slab {slab.Id}: no RCD design parameters, using defaults (H12@200 B&T)");
+            return slab;
+        }
+
+        /// <summary>Parameters: RCD Vertical/Horizontal Dia and Spacing, RCD Cover, RCD fck.</summary>
+        private static WallDto ToWall(Element e, ElementDto el, List<string> warnings)
+        {
+            var wall = new WallDto { Id = MemberId(e, "W"), ElementId = el.Id };
+            var d = wall.Design;
+            var found = false;
+            ReadMat(e, "Vertical", d.Vertical, ref found);
+            ReadMat(e, "Horizontal", d.Horizontal, ref found);
+            d.Cover = ReadInt(e, ParamCover, (int)d.Cover, ref found);
+            d.Fck = ReadInt(e, ParamFck, d.Fck, ref found);
+            if (!found) warnings.Add($"Wall {wall.Id}: no RCD design parameters, using defaults (H12@200 V, H10@200 H)");
+            return wall;
         }
 
         private static int ReadInt(Element e, string name, int fallback, ref bool found)

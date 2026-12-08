@@ -36,6 +36,11 @@ class Ifc2RcdTest(unittest.TestCase):
         kinds = {e["id"]: e["kind"] for e in self.model["elements"]}
         self.assertEqual(kinds, {"F1": "Pad", "C1": "Column", "B1": "Beam", "S1": "Slab", "S2": "Slab", "GF": "Slab"})
 
+    def test_slabs_get_members(self):
+        self.assertEqual(sorted(s["id"] for s in self.model["slabs"]), ["GF", "S1", "S2"])
+        s1 = next(s for s in self.model["slabs"] if s["id"] == "S1")
+        self.assertEqual(s1["design"]["b1"], {"dia": 12, "spacing": 150})
+
     def test_beam_and_design(self):
         (b,) = self.model["beams"]
         self.assertEqual(b["elementId"], "B1")
@@ -54,7 +59,7 @@ class Ifc2RcdTest(unittest.TestCase):
         (c,) = self.model["columns"]
         self.assertEqual((c["x"], c["y"], c["b"], c["h"], c["zBase"], c["zTop"]), (0, 0, 400, 400, 0, 6250))
         self.assertEqual(c["design"]["barsAlongB"], 3)
-        self.assertEqual(self.warnings, [])
+        self.assertFalse([w for w in self.warnings if "Column" in w or "Beam" in w])
 
     def test_cast_ins(self):
         types = sorted(c["type"] for c in self.model["castIns"])

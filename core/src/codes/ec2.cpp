@@ -25,6 +25,14 @@ double rhoWMin(int fck, int fyk) { return 0.08 * std::sqrt(static_cast<double>(f
 
 double beamLinkMaxSpacing(double d) { return 0.75 * d; }
 
+double slabMaxSpacing(double h, bool principal) {
+    return principal ? std::min(3.0 * h, 400.0) : std::min(3.5 * h, 450.0);
+}
+
+double wallHorizontalMin(double asVertical, double ac) { return std::max(0.25 * asVertical, 0.001 * ac); }
+
+double wallVerticalMaxSpacing(double t) { return std::min(3.0 * t, 400.0); }
+
 double fbd(int fck, int dia, bool goodBond) {
     // fck capped at C60/75 for bond (cl. 3.1.6 note / 8.4.2)
     const int fckBond = std::min(fck, 60);

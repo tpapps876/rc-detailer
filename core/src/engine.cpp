@@ -4,9 +4,12 @@
 #include <iterator>
 #include <map>
 
+#include "rcd/checks/bar_checks.hpp"
 #include "rcd/checks/clash.hpp"
 #include "rcd/detailing/beam_detailer.hpp"
 #include "rcd/detailing/column_detailer.hpp"
+#include "rcd/detailing/slab_detailer.hpp"
+#include "rcd/detailing/wall_detailer.hpp"
 #include "rcd/detailing/marking.hpp"
 #include "rcd/hosting/export_host.hpp"
 #include "rcd/hosting/pour_builder.hpp"
@@ -32,6 +35,17 @@ DetailingRun runDetailing(const Model& model) {
         std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
         run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
     }
+    for (const auto& slab : model.slabs) {
+        auto detail = detailing::detailSlab(slab, model.elements, run.pours, model.standard);
+        std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
+        run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
+    }
+    for (const auto& wall : model.walls) {
+        auto detail = detailing::detailWall(wall, model.elements, run.pours, model.standard);
+        run.members[wall.id] = {detail.lapVertical, detail.spliceLevels};
+        std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
+        run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
+    }
     for (const auto& beam : model.beams) {
         auto detail = detailing::detailBeam(beam, model.elements, run.pours, model.standard);
         run.members[beam.id] = {detail.lapBottom, {}};
@@ -53,6 +67,8 @@ DetailingRun runDetailing(const Model& model) {
     std::map<std::string, std::string> elementOf;  // member -> its element
     for (const auto& c : model.columns) elementOf[c.column.id] = c.column.elementId;
     for (const auto& b : model.beams) elementOf[b.id] = b.elementId;
+    for (const auto& s : model.slabs) elementOf[s.id] = s.elementId;
+    for (const auto& w : model.walls) elementOf[w.id] = w.elementId;
     for (auto& bar : run.bars) {
         const std::string preferred = elementOf.count(bar.memberId) ? elementOf[bar.memberId] : "";
         std::vector<std::string> candidates;
@@ -66,6 +82,8 @@ DetailingRun runDetailing(const Model& model) {
     run.issues.insert(run.issues.end(), markIssues.begin(), markIssues.end());
     auto clashes = checks::castInClashes(run.bars, run.castIns);
     run.issues.insert(run.issues.end(), clashes.begin(), clashes.end());
+    auto stock = checks::stockLength(run.bars, model.standard.stockLength);
+    run.issues.insert(run.issues.end(), stock.begin(), stock.end());
     return run;
 }
 

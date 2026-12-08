@@ -30,7 +30,11 @@ core/                    rcd_core: the engine (no I/O)
     checks/clash.hpp           bar vs cast-in clash checks
     detailing/column_detailer.hpp  column bars: starters, lifts, laps, links
     detailing/beam_detailer.hpp    beam bars: top/bottom with end bobs, laps at joints, links stopping at columns
+    detailing/slab_detailer.hpp    slab mats B1/B2/T1/T2, lapped at bay joints
+    detailing/wall_detailer.hpp    wall verticals (starters, lifts) and horizontals outside them
     detailing/bar_runs.hpp         split a straight run of bars at joints by pour sequence (beams, slabs, walls)
+    detailing/vertical_runs.hpp    splice levels and starter pour for vertical bars (columns, walls)
+    checks/bar_checks.hpp          checks on every bar (stock length)
     detailing/marking.hpp      bar marks, shared across detail groups
 io/                      rcd_io: outputs (BBS CSV, pour cards, column elevation, pour views with faded context)
 exchange/                rcd_exchange: rcd.model/1 and rcd.result/1 JSON (nlohmann/json)
@@ -102,6 +106,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 
 ### Junction hierarchy (so far)
 - Column > beam: column bars and links run through the beam-column node; beam links stop at column faces; beam longitudinal bars run through.
+- Not yet: bar-to-bar layering at nodes (slab T1/T2 over beam top bars, secondary under primary beams), free-edge U-bars, corner bars, openings.
 
 ### Laps follow pours, not elements
 - Column splice levels = the column base + the top of every Foundation/Horizontal pour the column passes through, where that pour actually casts the concrete at the column (a ground slab poured later round the column is not a splice).

@@ -7,6 +7,8 @@ Host-independent reinforced concrete detailing engine (C++20). UK: EC2 + UK NA, 
 ## Status: first vertical slice
 - Users build pours: one per element, then **combine** and **split** with break planes (levels and plan lines).
 - Beams: bottom/top bars with end bobs, lapped across pour joints (poor-bond laps for top bars where EC2 requires), links at 0.75d max stopping at column faces, As,min and shear-link minimum checks.
+- Slabs: B1/B2/T1/T2 mats lapped across bay joints (bond per EC2 Fig. 8.2), EC2 spacing and As,min checks.
+- Walls: starters in the foundation, vertical lifts spliced at slab pours, horizontal bars outside the verticals lapped at joints, EC2 9.6 min/max steel and spacing checks.
 - Columns: starter bars in the base, one lift of bars per slab pour, EC2 laps, links at EC2 9.5.3 spacings (reduced in lap and slab zones).
 - Every bar hosted in its pour; projections into later pours recorded; sequencing checks.
 - Outputs: BS 8666 schedule CSV grouped by pour, pour cards, SVG elevation coloured by host pour.
@@ -32,6 +34,7 @@ ctest --test-dir build -C Release --output-on-failure
 ```bash
 ./build/rcd --out out                          # built-in column example
 ./build/rcd --example beam --out out           # beam spanning two columns, cast in two bays
+./build/rcd --example wall --out out           # wall on a strip footing under a slab cast in two bays
 ./build/rcd --write-example model.json         # example as rcd.model/1 JSON
 ./build/rcd --model model.json --out out       # run any model file
 ```
@@ -67,6 +70,8 @@ Ribbon tab **RC Detailer**:
 Cast-ins come from structural connection plates/anchors, and from generic models or specialty equipment with a text parameter `RCD Cast In` (`BasePlate`, `HoldingDownBolt`, `Anchor`, `Sleeve`, `Duct`, `Other`).
 
 Beam design: `RCD Bottom Count`, `RCD Bottom Dia`, `RCD Top Count`, `RCD Top Dia`, `RCD Link Dia`, `RCD Link Spacing`, `RCD Cover`, `RCD fck`. IFC: property set `RCD_BeamDesign` (`BottomCount`, `BottomDia`, `TopCount`, `TopDia`, `LinkDia`, `LinkSpacing`, `Cover`, `Fck`).
+
+Slab design: `RCD B1 Dia`, `RCD B1 Spacing` (and B2, T1, T2), `RCD Cover`, `RCD fck`; IFC `RCD_SlabDesign` (`B1Dia`, `B1Spacing`, ..., `CoverBottom`, `CoverTop`, `Fck`). Wall design: `RCD Vertical Dia/Spacing`, `RCD Horizontal Dia/Spacing`, `RCD Cover`, `RCD fck`; IFC `RCD_WallDesign` (`VerticalDia`, `VerticalSpacing`, `HorizontalDia`, `HorizontalSpacing`, `Cover`, `Fck`).
 
 Column design comes from optional instance parameters `RCD Bar Dia`, `RCD Bars Along B`, `RCD Bars Along H`, `RCD Link Dia`, `RCD Cover`, `RCD fck`.
 

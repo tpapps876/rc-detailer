@@ -24,6 +24,7 @@ add_library(rcd_core
   core/src/engine.cpp
   core/src/codes/ec2.cpp
   core/src/codes/bs8666.cpp
+  core/src/checks/bar_checks.cpp
   core/src/checks/clash.cpp
   core/src/hosting/export_host.cpp
   core/src/hosting/pour_relations.cpp
@@ -32,6 +33,9 @@ add_library(rcd_core
   core/src/detailing/bar_runs.cpp
   core/src/detailing/beam_detailer.cpp
   core/src/detailing/column_detailer.cpp
+  core/src/detailing/slab_detailer.cpp
+  core/src/detailing/wall_detailer.cpp
+  core/src/detailing/vertical_runs.cpp
   core/src/detailing/marking.cpp
 )
 target_include_directories(rcd_core PUBLIC core/include)
@@ -70,7 +74,7 @@ set_target_properties(rcd_capi PROPERTIES POSITION_INDEPENDENT_CODE ON)
 rcd_set_warnings(rcd_capi)
 
 # --- rcd_examples: sample models used by the CLI and tests.
-add_library(rcd_examples examples/src/two_storey_column.cpp examples/src/beam_frame.cpp)
+add_library(rcd_examples examples/src/two_storey_column.cpp examples/src/beam_frame.cpp examples/src/wall_slab.cpp)
 target_include_directories(rcd_examples PUBLIC examples/include)
 target_link_libraries(rcd_examples PUBLIC rcd_core)
 rcd_set_warnings(rcd_examples)
@@ -93,6 +97,7 @@ if(BUILD_TESTING)
     tests/test_grouping.cpp
     tests/test_castin_views.cpp
     tests/test_beam.cpp
+    tests/test_slab_wall.cpp
   )
   target_include_directories(rcd_tests PRIVATE tests)
   target_link_libraries(rcd_tests PRIVATE rcd_exchange rcd_examples rcd_capi nlohmann_json::nlohmann_json)

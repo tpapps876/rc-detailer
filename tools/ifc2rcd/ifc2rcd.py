@@ -91,7 +91,7 @@ def rounded(p):
 
 def convert(f, ids: str = "guid", warnings: list[str] | None = None) -> dict:
     warnings = warnings if warnings is not None else []
-    model = {"schema": SCHEMA, "units": "mm", "elements": [], "pourRecipe": [], "columns": [], "beams": [],
+    model = {"schema": SCHEMA, "units": "mm", "elements": [], "pourRecipe": [], "columns": [], "beams": [], "slabs": [], "walls": [],
              "detailGroups": [], "castIns": []}
 
     candidates = []
@@ -135,6 +135,10 @@ def convert(f, ids: str = "guid", warnings: list[str] | None = None) -> dict:
             model["columns"].append(column(eid, mn, mx, psets, warnings))
         elif kind == "Beam":
             model["beams"].append(beam(eid, psets, warnings))
+        elif kind == "Slab":
+            model["slabs"].append(mats(eid, psets.get("RCD_SlabDesign"), SLAB_FIELDS, "Slab", warnings))
+        elif kind == "Wall":
+            model["walls"].append(mats(eid, psets.get("RCD_WallDesign"), WALL_FIELDS, "Wall", warnings))
     return model
 
 
@@ -171,6 +175,32 @@ def beam(eid, psets, warnings) -> dict:
     return {"id": eid, "elementId": eid, "design": design}
 
 
+# property -> (design key, sub key or None)
+SLAB_FIELDS = {"B1Dia": ("b1", "dia"), "B1Spacing": ("b1", "spacing"), "B2Dia": ("b2", "dia"),
+               "B2Spacing": ("b2", "spacing"), "T1Dia": ("t1", "dia"), "T1Spacing": ("t1", "spacing"),
+               "T2Dia": ("t2", "dia"), "T2Spacing": ("t2", "spacing"), "CoverBottom": ("coverBottom", None),
+               "CoverTop": ("coverTop", None), "Fck": ("fck", None), "Fyk": ("fyk", None)}
+WALL_FIELDS = {"VerticalDia": ("vertical", "dia"), "VerticalSpacing": ("vertical", "spacing"),
+               "HorizontalDia": ("horizontal", "dia"), "HorizontalSpacing": ("horizontal", "spacing"),
+               "Cover": ("cover", None), "Fck": ("fck", None), "Fyk": ("fyk", None)}
+
+
+def mats(eid, pset, fields, label, warnings) -> dict:
+    """Slab / wall member; design from its RCD_*Design property set (mat bars as dia + spacing)."""
+    design: dict = {}
+    if pset:
+        for prop, (key, sub) in fields.items():
+            if prop not in pset:
+                continue
+            if sub:
+                design.setdefault(key, {})[sub] = pset[prop]
+            else:
+                design[key] = pset[prop]
+    else:
+        warnings.append(f"{label} {eid}: no RCD_{label}Design property set, using defaults")
+    return {"id": eid, "elementId": eid, "design": design}
+
+
 def merge_recipe(model: dict, saved: dict) -> None:
     if saved.get("schema") != SCHEMA:
         raise ValueError(f"--recipe file is not {SCHEMA}")
@@ -178,7 +208,7 @@ def merge_recipe(model: dict, saved: dict) -> None:
         if saved.get(key) is not None:
             model[key] = saved[key]
     # Member designs saved by the user win over IFC property sets.
-    for key in ("columns", "beams"):
+    for key in ("columns", "beams", "slabs", "walls"):
         saved_members = {c["id"]: c for c in saved.get(key, [])}
         for c in model[key]:
             if c["id"] in saved_members and saved_members[c["id"]].get("design"):

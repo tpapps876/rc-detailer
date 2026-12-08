@@ -157,6 +157,58 @@ BeamInput beamFromJson(const json& j) {
     return b;
 }
 
+json matToJson(const BarMat& m) { return {{"dia", m.dia}, {"spacing", m.spacing}}; }
+BarMat matFrom(const json& j, BarMat m) {
+    if (j.is_null()) return m;
+    return {j.value("dia", m.dia), j.value("spacing", m.spacing)};
+}
+
+json slabToJson(const SlabInput& s) {
+    const auto& d = s.design;
+    return {{"id", s.id}, {"elementId", s.elementId},
+            {"design", {{"b1", matToJson(d.b1)}, {"b2", matToJson(d.b2)}, {"t1", matToJson(d.t1)},
+                        {"t2", matToJson(d.t2)}, {"coverBottom", d.coverBottom}, {"coverTop", d.coverTop},
+                        {"fck", d.fck}, {"fyk", d.fyk}}}};
+}
+
+SlabInput slabFromJson(const json& j) {
+    SlabInput s;
+    s.id = j.at("id");
+    s.elementId = j.value("elementId", s.id);
+    const json d = optional(j, "design", json::object());
+    auto& sd = s.design;
+    sd.b1 = matFrom(optional(d, "b1", nullptr), sd.b1);
+    sd.b2 = matFrom(optional(d, "b2", nullptr), sd.b2);
+    sd.t1 = matFrom(optional(d, "t1", nullptr), sd.t1);
+    sd.t2 = matFrom(optional(d, "t2", nullptr), sd.t2);
+    sd.coverBottom = d.value("coverBottom", sd.coverBottom);
+    sd.coverTop = d.value("coverTop", sd.coverTop);
+    sd.fck = d.value("fck", sd.fck);
+    sd.fyk = d.value("fyk", sd.fyk);
+    return s;
+}
+
+json wallToJson(const WallInput& w) {
+    const auto& d = w.design;
+    return {{"id", w.id}, {"elementId", w.elementId},
+            {"design", {{"vertical", matToJson(d.vertical)}, {"horizontal", matToJson(d.horizontal)},
+                        {"cover", d.cover}, {"fck", d.fck}, {"fyk", d.fyk}}}};
+}
+
+WallInput wallFromJson(const json& j) {
+    WallInput w;
+    w.id = j.at("id");
+    w.elementId = j.value("elementId", w.id);
+    const json d = optional(j, "design", json::object());
+    auto& wd = w.design;
+    wd.vertical = matFrom(optional(d, "vertical", nullptr), wd.vertical);
+    wd.horizontal = matFrom(optional(d, "horizontal", nullptr), wd.horizontal);
+    wd.cover = d.value("cover", wd.cover);
+    wd.fck = d.value("fck", wd.fck);
+    wd.fyk = d.value("fyk", wd.fyk);
+    return w;
+}
+
 json standardToJson(const DetailingStandard& s) {
     return {{"lapRounding", s.lapRounding},
             {"lengthRounding", s.lengthRounding},
@@ -195,6 +247,8 @@ Model modelFromJson(const std::string& text) {
         for (const auto& op : optional(j, "pourRecipe", json::array())) m.pourRecipe.push_back(opFromJson(op));
         for (const auto& c : optional(j, "columns", json::array())) m.columns.push_back(columnFromJson(c));
         for (const auto& b : optional(j, "beams", json::array())) m.beams.push_back(beamFromJson(b));
+        for (const auto& s : optional(j, "slabs", json::array())) m.slabs.push_back(slabFromJson(s));
+        for (const auto& w : optional(j, "walls", json::array())) m.walls.push_back(wallFromJson(w));
         for (const auto& g : optional(j, "detailGroups", json::array()))
             m.detailGroups.push_back({g.at("id"), g.value("name", g.at("id").get<std::string>()),
                                       g.at("members").get<std::vector<std::string>>()});
@@ -226,6 +280,10 @@ std::string modelToJson(const Model& m) {
     for (const auto& c : m.columns) j["columns"].push_back(columnToJson(c));
     j["beams"] = json::array();
     for (const auto& b : m.beams) j["beams"].push_back(beamToJson(b));
+    j["slabs"] = json::array();
+    for (const auto& s : m.slabs) j["slabs"].push_back(slabToJson(s));
+    j["walls"] = json::array();
+    for (const auto& w : m.walls) j["walls"].push_back(wallToJson(w));
     j["detailGroups"] = json::array();
     for (const auto& g : m.detailGroups)
         j["detailGroups"].push_back({{"id", g.id}, {"name", g.name}, {"members", g.memberIds}});

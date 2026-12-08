@@ -7,6 +7,7 @@
 
 #include "rcd/codes/bs8666.hpp"
 #include "rcd/codes/ec2.hpp"
+#include "rcd/detailing/vertical_runs.hpp"
 
 namespace rcd::detailing {
 namespace {
@@ -17,15 +18,6 @@ struct Interval {
     double lo, hi;
     bool intersects(double a, double b) const { return a < hi && b > lo; }
 };
-
-bool isSupportPour(const Pour& p) { return p.kind != PourKind::Vertical; }
-
-const Pour* pourBelowBase(const Column& col, const std::vector<Pour>& pours) {
-    for (const auto& p : pours)
-        if (isSupportPour(p))
-            if (auto top = p.solid.topAt(col.x, col.y); top && std::abs(*top - col.zBase) < kEps) return &p;
-    return nullptr;
-}
 
 struct PlanPoint {
     double x, y;
@@ -106,24 +98,7 @@ std::vector<double> linkLevels(const Column& col, const ColumnDesign& d,
 }  // namespace
 
 std::vector<double> spliceLevels(const Column& col, const std::vector<Pour>& pours) {
-    std::vector<double> levels{col.zBase};
-    for (const auto& p : pours) {
-        if (!isSupportPour(p)) continue;
-        const auto top = p.solid.topAt(col.x, col.y);
-        if (!top || *top <= col.zBase + kEps || *top >= col.zTop - kEps) continue;
-        // Only where this pour really casts the concrete at the column: a slab cast
-        // AFTER the column lift (e.g. a ground slab poured round it) is not a splice level.
-        const Vec3 justBelow{col.x, col.y, *top - 2 * kEps};
-        const bool ownedEarlier = std::any_of(pours.begin(), pours.end(), [&](const Pour& q) {
-            return q.sequence < p.sequence && q.solid.contains(justBelow);
-        });
-        if (!ownedEarlier) levels.push_back(*top);
-    }
-    std::sort(levels.begin(), levels.end());
-    levels.erase(std::unique(levels.begin(), levels.end(),
-                             [](double a, double b) { return std::abs(a - b) < kEps; }),
-                 levels.end());
-    return levels;
+    return spliceLevelsAt(col.x, col.y, col.zBase, col.zTop, pours);
 }
 
 ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::vector<Pour>& pours,
@@ -141,17 +116,10 @@ ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::v
     checkRestraint(col, d, out.issues);
 
     const auto positions = barPositions(col, d);
-    auto addBar = [&](Bar bar) {
-        const double len = bs8666::totalLength(bar.shape, bar.dia);
-        if (len > st.stockLength)
-            out.issues.push_back({Severity::Warning, col.id,
-                                  "Bar " + bar.id + " is " + std::to_string(static_cast<int>(len)) +
-                                      " mm, longer than stock length"});
-        out.bars.push_back(std::move(bar));
-    };
+    auto addBar = [&](Bar bar) { out.bars.push_back(std::move(bar)); };
 
     // 1. Starter bars cast into the pour below (e.g. the base).
-    const Pour* base = pourBelowBase(col, pours);
+    const Pour* base = supportPourBelow(col.x, col.y, col.zBase, pours);
     if (base) {
         const double footZ = *base->solid.bottomAt(col.x, col.y) + st.foundationBottomCover + st.foundationMatAllowance +
                              d.barDia / 2.0;

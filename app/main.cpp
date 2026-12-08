@@ -1,6 +1,6 @@
 // rcd: command-line front end.
-//   rcd [--model model.json | --example column|beam] [--out dir]   run detailing
-//   rcd [--example column|beam] --write-example model.json         write an example as rcd.model/1 JSON
+//   rcd [--model model.json | --example column|beam|wall] [--out dir]   run detailing
+//   rcd [--example column|beam|wall] --write-example model.json         write an example as rcd.model/1 JSON
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -11,6 +11,7 @@
 #include "rcd/engine.hpp"
 #include "rcd/examples/beam_frame.hpp"
 #include "rcd/examples/two_storey_column.hpp"
+#include "rcd/examples/wall_slab.hpp"
 #include "rcd/exchange/json_io.hpp"
 #include "rcd/io/pour_view_svg.hpp"
 #include "rcd/io/schedule.hpp"
@@ -35,15 +36,16 @@ void writeFile(const fs::path& p, const std::string& text) {
 }
 
 int usage() {
-    std::cerr << "usage: rcd [--model model.json | --example column|beam] [--out dir]\n"
-                 "       rcd [--example column|beam] --write-example model.json\n";
+    std::cerr << "usage: rcd [--model model.json | --example column|beam|wall] [--out dir]\n"
+                 "       rcd [--example column|beam|wall] --write-example model.json\n";
     return 1;
 }
 
 rcd::Model example(const std::string& name) {
     if (name == "column") return rcd::examples::twoStoreyColumn();
     if (name == "beam") return rcd::examples::beamFrame();
-    throw std::runtime_error("Unknown example: " + name + " (column, beam)");
+    if (name == "wall") return rcd::examples::wallSlab();
+    throw std::runtime_error("Unknown example: " + name + " (column, beam, wall)");
 }
 
 }  // namespace

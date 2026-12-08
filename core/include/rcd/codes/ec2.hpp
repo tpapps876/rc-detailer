@@ -43,6 +43,20 @@ double rhoWMin(int fck, int fyk);
 // cl. 9.2.2(6): max longitudinal spacing of links, 0.75 d (alpha = 90 deg).
 double beamLinkMaxSpacing(double d);
 
+// cl. 9.3.1.1(3) + UK NA: max bar spacing in slabs. Principal: min(3h, 400);
+// secondary: min(3.5h, 450).
+double slabMaxSpacing(double h, bool principal);
+
+// cl. 9.6.2(1) UK NA: min vertical reinforcement in walls 0.002 Ac (both faces together).
+constexpr double kWallVerticalMinRatio = 0.002;
+// cl. 9.6.2(1): max vertical reinforcement 0.04 Ac.
+constexpr double kWallVerticalMaxRatio = 0.04;
+// cl. 9.6.3(1) UK NA: horizontal >= max(25% of vertical, 0.001 Ac).
+double wallHorizontalMin(double asVertical, double ac);
+// cl. 9.6.2(3) / 9.6.3(2): max spacing of vertical bars min(3t, 400); horizontal 400.
+double wallVerticalMaxSpacing(double t);
+constexpr double kWallHorizontalMaxSpacing = 400;
+
 // Table 8.3: alpha6.
 double alpha6(double percentLapped);
 
