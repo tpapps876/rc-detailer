@@ -19,7 +19,7 @@ Revit add-in ──rcd.model/1──► rcd_capi.dll (rcd_run) ──rcd.result/
 | `walls[]` | Wall members: `id`, `elementId`, `design` {`vertical`,`horizontal`: {`dia`,`spacing`} per face, `cover`, `fck`, `fyk`}. |
 | `detailGroups[]` | `id` (mark prefix), `name`, `members[]`. Members detailed as one: shared marks, "No. of mbrs" on the BBS. Independent of pours. A member is in at most one group. |
 | `castIns[]` | Cast-in items: `id`, `type` (`BasePlate`, `HoldingDownBolt`, `Anchor`, `Sleeve`, `Duct`, `Other`), `box`, `description`, `externalId`, optional `pour` (user override; otherwise the engine places it). |
-| `drawings` | Optional sheets of views: `sheets[]` {`id`, `title`, `views[]` {`id`, `kind` (`PourView`, `ColumnElevation`, `BeamElevation`, `WallElevation`), `target` (pour id / member id)}}. Sheet and view ids are what `presentation.sheets` / `views` refer to. Absent: one sheet per pour plus COLUMNS, BEAMS and WALLS sheets of elevations. |
+| `drawings` | Optional sheets of views: `sheets[]` {`id`, `title`, `views[]` {`id`, `kind` (`PourView`, `ColumnElevation`, `BeamElevation`, `WallElevation`, `Section`, `SlabPlan`), `target` (pour id / member id / slab id), `at` (Section, optional: mm along a beam/wall from its start, or level z for a column; default mid), `mat` (SlabPlan: `Bottom`/`Top`)}}. Sheet and view ids are what `presentation.sheets` / `views` refer to. Absent: one sheet per pour, COLUMNS, BEAMS and WALLS elevation sheets, SECTIONS (each beam mid-span, each column mid-height) and SLABS (bottom and top mat plans). |
 | `presentation` | Optional drawing styles: `project`, and maps `sheets`, `views`, `members` (id → style). Styles: `AllBars`, `SingleLine`, `Typical`. Resolution member > view > sheet > project. Does not change the result. |
 | `junctions[]` | User overrides at beam/beam and wall/wall junctions: `members` [a, b], `primary` (the primary beam, or the through wall). Replaces the automatic choice (deeper beam; at an L corner the longer wall). Stored with the pour recipe. |
 | `openings[]` | Holes through walls/slabs: `id`, `element` (the wall or slab element), `box`, `externalId`. Bars stop at cover from the opening; trimmers replace the cut bars (half each side, opening + 2 lbd long). |
@@ -46,7 +46,7 @@ Every element starts as its own pour (pour id = element id). Then, in order:
 | `issues[]` | `severity` (`INFO`/`WARNING`/`ERROR`), `member`, `message` |
 | `schedule[]` | BS 8666 rows grouped by pour |
 | `members` | Per member: `lapLength`, `spliceLevels` |
-| `drawings` | The model's drawing set (or the default) resolved for hosts: `sheets[]` {`id`, `title`, `style`, `views[]` {`id`, `kind`, `target`, `style` (resolved view/sheet/project), `lookAlong` (`X`/`Y`: view direction), `box` {`min`, `max`}: the model region the view frames}}. Views with unknown targets are left out. |
+| `drawings` | The model's drawing set (or the default) resolved for hosts: `sheets[]` {`id`, `title`, `style`, `views[]` {`id`, `kind`, `target`, `style` (resolved view/sheet/project), `lookAlong` (`X`/`Y`: view direction; `Z`: looking down, a plan), `box` {`min`, `max`}: the model region the view frames; for sections and plans its extent along `lookAlong` is the projected slice, the cut plane at its near face (its top for `Z`)}}. Views with unknown targets are left out. |
 | `memberStyles` | Member id → style overrides from `presentation.members` |
 
 ### Export host

@@ -47,6 +47,7 @@ rcd_set_warnings(rcd_core)
 add_library(rcd_io
   io/src/schedule.cpp
   io/src/svg_elevation.cpp
+  io/src/section_svg.cpp
   io/src/pour_view_svg.cpp
   io/src/presentation.cpp
   io/src/bar_painter.cpp

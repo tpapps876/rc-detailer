@@ -84,13 +84,22 @@ TEST_CASE("Presentation: round-trips through the model JSON") {
 #include "rcd/examples/two_storey_column.hpp"
 #include "rcd/io/drawing_set.hpp"
 
+namespace {
+const io::SheetDef* sheetOf(const io::DrawingSet& set, const std::string& id) {
+    for (const auto& s : set.sheets)
+        if (s.id == id) return &s;
+    return nullptr;
+}
+}  // namespace
+
 TEST_CASE("Drawings: default set is one sheet per pour plus the column sheet") {
     const Model m = examples::twoStoreyColumn();
     const auto run = runDetailing(m);
     const auto set = io::defaultDrawingSet(run, m);
-    CHECK(set.sheets.size() == 8);  // 7 pours + COLUMNS
+    CHECK(set.sheets.size() == 9);  // 7 pours + COLUMNS + SECTIONS (no slabs)
     CHECK(set.sheets.front().id == "P1" && set.sheets.front().views[0].id == "pour:F1");
-    CHECK(set.sheets.back().id == "COLUMNS" && set.sheets.back().views[0].kind == io::ViewKind::ColumnElevation);
+    CHECK(set.sheets[7].id == "COLUMNS" && set.sheets[7].views[0].kind == io::ViewKind::ColumnElevation);
+    CHECK(set.sheets.back().id == "SECTIONS" && set.sheets.back().views[0].id == "section:C1");
     CHECK(io::validateDrawingSet(set, run, m).empty());
 }
 
@@ -129,12 +138,14 @@ TEST_CASE("Drawings: beam and wall elevations") {
     const Model beamModel = examples::beamFrame();
     const auto beamRun = runDetailing(beamModel);
     const auto beamSet = io::defaultDrawingSet(beamRun, beamModel);
-    CHECK(beamSet.sheets.back().id == "BEAMS" && beamSet.sheets.back().views[0].kind == io::ViewKind::BeamElevation);
+    const auto* beams = sheetOf(beamSet, "BEAMS");
+    CHECK(beams && beams->views[0].kind == io::ViewKind::BeamElevation);
 
     const Model wallModel = examples::wallSlab();
     const auto wallRun = runDetailing(wallModel);
     const auto wallSet = io::defaultDrawingSet(wallRun, wallModel);
-    CHECK(wallSet.sheets.back().id == "WALLS" && wallSet.sheets.back().views[0].target == "W1");
+    const auto* walls = sheetOf(wallSet, "WALLS");
+    CHECK(walls && walls->views[0].target == "W1");
 
     // Every B1 bar is drawn; a wall shows its near face only (bars on the lower-y side).
     std::ostringstream b;
@@ -201,4 +212,86 @@ TEST_CASE("Drawings: result JSON carries sheets, view regions, styles and typica
     const auto typical = std::count_if(j.at("bars").begin(), j.at("bars").end(),
                                        [](const nlohmann::json& b) { return b.at("typical").get<bool>(); });
     CHECK(typical == static_cast<std::ptrdiff_t>(io::typicalSets(all).size()));
+}
+
+TEST_CASE("Drawings: beam and column sections") {
+    const Model m = examples::beamFrame();
+    const auto run = runDetailing(m);
+    auto memberBars = [](const std::vector<const Bar*>& bars, const std::string& id, BarRole role) {
+        return std::count_if(bars.begin(), bars.end(), [&](const Bar* b) { return b->memberId == id && b->role == role; });
+    };
+
+    // B1 mid-span: 3H20 bottom + 2H16 top cut as dots, one link projected.
+    const auto beamCut = io::sectionCut({"s", io::ViewKind::Section, "B1"}, run, m);
+    CHECK(beamCut && beamCut->normal == Axis::X && beamCut->at == 3000);  // box x -200..6200
+    const auto beam = io::sectionContent(run, *beamCut);
+    CHECK(memberBars(beam.crossing, "B1", BarRole::Main) == 5);
+    CHECK(memberBars(beam.projected, "B1", BarRole::Link) == 1);
+
+    // Region for Revit: the slice beyond the cut, 1000 either side of the beam, 300 above/below.
+    const auto region = io::viewRegion({"s", io::ViewKind::Section, "B1"}, run, m);
+    CHECK(region && region->lookAlong == Axis::X);
+    CHECK(region->box.min.x == 3000 && region->box.max.x == 3300);
+    CHECK(region->box.min.y == -1150 && region->box.max.y == 1150);
+    CHECK(region->box.min.z == 2100 && region->box.max.z == 3300);
+
+    // Explicit cut position: 500 from the start.
+    io::ViewDef at500{"s", io::ViewKind::Section, "B1"};
+    at500.at = 500;
+    CHECK(io::sectionCut(at500, run, m)->at == 300);
+
+    // C1 at mid-height, looking down: 4 corner bars as dots, the nearest link below.
+    const auto colCut = io::sectionCut({"c", io::ViewKind::Section, "C1"}, run, m);
+    CHECK(colCut && colCut->normal == Axis::Z && colCut->lookDown);
+    const auto col = io::sectionContent(run, *colCut);
+    CHECK(memberBars(col.crossing, "C1", BarRole::Main) == 4);
+    CHECK(memberBars(col.projected, "C1", BarRole::Link) == 1);
+
+    std::ostringstream os;
+    io::writeSectionSvg(os, run, *beamCut);
+    CHECK(occurrences(os.str(), "<circle class='cut'") == beam.crossing.size());
+
+    CHECK(!io::sectionCut({"x", io::ViewKind::Section, "NOPE"}, run, m));
+    io::DrawingSet bad{{{"S", "bad", {{"x", io::ViewKind::SlabPlan, "B1"}}}}};
+    CHECK(io::validateDrawingSet(bad, run, m).size() == 1);
+}
+
+TEST_CASE("Drawings: slab bottom and top mat plans") {
+    const Model m = examples::wallSlab();
+    const auto run = runDetailing(m);
+    // S1 is 2750..3000: bottom plan slice 2700..2875 (mid-depth), top 2875..3050.
+    io::ViewDef bottomView{"b", io::ViewKind::SlabPlan, "S1"};
+    io::ViewDef topView{"t", io::ViewKind::SlabPlan, "S1"};
+    topView.mat = io::SlabMat::Top;
+    const auto bottom = io::sectionCut(bottomView, run, m), top = io::sectionCut(topView, run, m);
+    CHECK(bottom && bottom->sliceMin() == 2700 && bottom->sliceMax() == 2875);
+    CHECK(top && top->sliceMin() == 2875 && top->sliceMax() == 3050);
+    const auto region = io::viewRegion(topView, run, m);
+    CHECK(region && region->lookAlong == Axis::Z && region->box.max.z == 3050);
+
+    // Every S1 bar lying wholly below mid-depth is in the bottom plan, every one above in the top.
+    size_t below = 0, above = 0;
+    for (const auto& b : run.bars) {
+        if (b.memberId != "S1") continue;
+        const bool lo = std::all_of(b.path.begin(), b.path.end(), [](Vec3 p) { return p.z < 2875; });
+        const bool hi = std::all_of(b.path.begin(), b.path.end(), [](Vec3 p) { return p.z > 2875; });
+        below += lo ? 1 : 0;
+        above += hi ? 1 : 0;
+    }
+    const auto b = io::sectionContent(run, *bottom), t = io::sectionContent(run, *top);
+    CHECK(below > 0 && above > 0);
+    CHECK(b.projected.size() == below && t.projected.size() == above);
+    CHECK(std::all_of(b.projected.begin(), b.projected.end(), [](const Bar* x) { return x->memberId == "S1"; }));
+    // Wall verticals running up into the slab are cut as dots in the bottom plan.
+    CHECK(std::any_of(b.crossing.begin(), b.crossing.end(), [](const Bar* x) { return x->memberId == "W1"; }));
+
+    // Default set has the SLABS sheet; views round-trip through the model JSON with mat and at.
+    const auto set = io::defaultDrawingSet(run, m);
+    const auto* slabs = sheetOf(set, "SLABS");
+    CHECK(slabs && slabs->views.size() == 2 && slabs->views[1].mat == io::SlabMat::Top);
+    io::DrawingSet custom{{{"S", "s", {topView, {"w", io::ViewKind::Section, "W1"}}}}};
+    custom.sheets[0].views[1].at = 1200;
+    const auto back = exchange::drawingSetFromJson(exchange::withDrawingSet(exchange::modelToJson(m), custom));
+    CHECK(back && back->sheets[0].views[0].mat == io::SlabMat::Top);
+    CHECK(back->sheets[0].views[1].at && *back->sheets[0].views[1].at == 1200);
 }

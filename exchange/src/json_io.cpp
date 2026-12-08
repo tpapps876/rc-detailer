@@ -364,8 +364,18 @@ std::optional<io::DrawingSet> drawingSetFromJson(const std::string& text) {
             for (const auto& vj : optional(sj, "views", json::array())) {
                 const std::string kind = vj.at("kind");
                 const auto k = io::parseViewKind(kind);
-                if (!k) throw FormatError("Unknown view kind: " + kind + " (PourView, ColumnElevation, BeamElevation, WallElevation)");
-                sheet.views.push_back({vj.at("id"), *k, vj.at("target")});
+                if (!k)
+                    throw FormatError("Unknown view kind: " + kind +
+                                      " (PourView, ColumnElevation, BeamElevation, WallElevation, Section, SlabPlan)");
+                io::ViewDef v{vj.at("id"), *k, vj.at("target")};
+                if (vj.contains("at")) v.at = vj.at("at").get<double>();
+                if (vj.contains("mat")) {
+                    const std::string mat = vj.at("mat");
+                    const auto m = io::parseSlabMat(mat);
+                    if (!m) throw FormatError("Unknown slab mat: " + mat + " (Bottom, Top)");
+                    v.mat = *m;
+                }
+                sheet.views.push_back(std::move(v));
             }
             set.sheets.push_back(std::move(sheet));
         }
@@ -380,7 +390,12 @@ std::string withDrawingSet(const std::string& modelJson, const io::DrawingSet& s
     json sheets = json::array();
     for (const auto& s : set.sheets) {
         json views = json::array();
-        for (const auto& v : s.views) views.push_back({{"id", v.id}, {"kind", io::toString(v.kind)}, {"target", v.target}});
+        for (const auto& v : s.views) {
+            json vj = {{"id", v.id}, {"kind", io::toString(v.kind)}, {"target", v.target}};
+            if (v.at) vj["at"] = *v.at;
+            if (v.kind == io::ViewKind::SlabPlan) vj["mat"] = io::toString(v.mat);
+            views.push_back(std::move(vj));
+        }
         sheets.push_back({{"id", s.id}, {"title", s.title}, {"views", views}});
     }
     j["drawings"] = {{"sheets", sheets}};
@@ -467,7 +482,9 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
                              {"kind", io::toString(v.kind)},
                              {"target", v.target},
                              {"style", io::toString(io::resolveStyle(presentation, {v.id, s.id}, ""))},
-                             {"lookAlong", region->lookAlong == Axis::X ? "X" : "Y"},
+                             {"lookAlong", region->lookAlong == Axis::X   ? "X"
+                                           : region->lookAlong == Axis::Y ? "Y"
+                                                                          : "Z"},
                              {"box", box(region->box)}});
         }
         sheets.push_back({{"id", s.id},

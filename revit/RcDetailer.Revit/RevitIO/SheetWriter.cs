@@ -8,12 +8,15 @@ using RcDetailer.Revit.Exchange;
 namespace RcDetailer.Revit.RevitIO
 {
     /// <summary>
-    /// Engine drawing set → Revit sheets and section views. The engine decides what each view
+    /// Engine drawing set → Revit sheets, section views and plan views. The engine decides what each view
     /// frames, which way it looks and its style; this class only maps them:
     ///  * AllBars: fine detail level, every bar.
     ///  * SingleLine: coarse detail level (Revit draws rebar as single lines).
     ///  * Typical: fine, bars that are not their set's representative are hidden.
     ///  * Pour views: bars not hosted by the pour are halftone (context).
+    /// Views looking along X/Y become sections (cut plane at the region's near face); views
+    /// looking along Z (slab plans, column sections) become structural plans whose view range is
+    /// the region's height, on the nearest level at or below the cut.
     /// Sheets and views are found again by name ("RCD-&lt;sheet&gt;", "RCD &lt;view&gt;"), so a re-run updates them.
     /// </summary>
     internal sealed class SheetWriter
@@ -36,9 +39,11 @@ namespace RcDetailer.Revit.RevitIO
                 .ToList();
             if (rebar.Count == 0) Warnings.Add("No RC Detailer rebar found: run 'Detail rebar' first.");
 
-            var sectionType = new FilteredElementCollector(_doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
-                .FirstOrDefault(t => t.ViewFamily == ViewFamily.Section)
+            var viewTypes = new FilteredElementCollector(_doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().ToList();
+            var sectionType = viewTypes.FirstOrDefault(t => t.ViewFamily == ViewFamily.Section)
                 ?? throw new InvalidOperationException("No section view type in this project.");
+            var planType = viewTypes.FirstOrDefault(t => t.ViewFamily == ViewFamily.StructuralPlan)
+                ?? viewTypes.FirstOrDefault(t => t.ViewFamily == ViewFamily.FloorPlan);
             var titleBlock = new FilteredElementCollector(_doc).OfCategory(BuiltInCategory.OST_TitleBlocks)
                 .WhereElementIsElementType().FirstElementId();
 
@@ -49,7 +54,8 @@ namespace RcDetailer.Revit.RevitIO
                 var slot = 0;
                 foreach (var viewDto in sheetDto.Views)
                 {
-                    var view = FindView(viewDto.Id) ?? CreateView(viewDto, sectionType.Id);
+                    var view = FindView(viewDto.Id) ?? CreateView(viewDto, sectionType.Id, planType?.Id);
+                    if (view == null) continue;
                     Frame(view, viewDto);
                     ApplyStyle(view, viewDto, rebar.Select(x => (x.Rebar, bars[x.BarId!])).ToList(), result.MemberStyles);
                     if (Viewport.CanAddViewToSheet(_doc, sheet.Id, view.Id))
@@ -74,22 +80,47 @@ namespace RcDetailer.Revit.RevitIO
             return sheet;
         }
 
-        private ViewSection? FindView(string id) =>
-            new FilteredElementCollector(_doc).OfClass(typeof(ViewSection)).Cast<ViewSection>()
-                .FirstOrDefault(v => !v.IsTemplate && v.Name == ViewName(id));
+        private static bool IsPlan(ResultViewDto dto) => dto.LookAlong == "Z";
 
-        private ViewSection CreateView(ResultViewDto dto, ElementId sectionType)
+        private View? FindView(string id) =>
+            new FilteredElementCollector(_doc).OfClass(typeof(View)).Cast<View>()
+                .FirstOrDefault(v => !v.IsTemplate && (v is ViewSection || v is ViewPlan) && v.Name == ViewName(id));
+
+        private View? CreateView(ResultViewDto dto, ElementId sectionType, ElementId? planType)
         {
-            var view = ViewSection.CreateSection(_doc, sectionType, SectionBox(dto));
+            View view;
+            if (IsPlan(dto))
+            {
+                var level = LevelFor(Units.ToFeet(dto.Box.Max[2]));
+                if (planType == null || level == null)
+                {
+                    Warnings.Add($"View {dto.Id}: needs a plan view type and a level; skipped.");
+                    return null;
+                }
+                view = ViewPlan.Create(_doc, planType, level.Id);
+            }
+            else
+            {
+                view = ViewSection.CreateSection(_doc, sectionType, SectionBox(dto));
+            }
             view.Name = ViewName(dto.Id);
             ViewsCreated++;
             return view;
+        }
+
+        /// <summary>Highest level at or below the cut, else the lowest level.</summary>
+        private Level? LevelFor(double cutFeet)
+        {
+            var levels = new FilteredElementCollector(_doc).OfClass(typeof(Level)).Cast<Level>()
+                .OrderBy(l => l.Elevation).ToList();
+            return levels.LastOrDefault(l => l.Elevation <= cutFeet + 1e-6) ?? levels.FirstOrDefault();
         }
 
         /// <summary>
         /// Section box for the engine's view region. The viewer stands on the lower-coordinate
         /// side of the look axis (as in the engine's SVG views); BasisX x BasisY = BasisZ, the
         /// view direction (towards the viewer). The cut plane is the region's near face.
+        /// Matches the engine's section frame: looking along +X, right is -Y.
         /// </summary>
         private static BoundingBoxXYZ SectionBox(ResultViewDto dto)
         {
@@ -116,11 +147,36 @@ namespace RcDetailer.Revit.RevitIO
             };
         }
 
-        private static void Frame(ViewSection view, ResultViewDto dto)
+        private static void Frame(View view, ResultViewDto dto)
         {
             view.CropBoxActive = true;
             view.CropBoxVisible = false;
-            view.CropBox = SectionBox(dto);
+            if (view is ViewPlan plan)
+            {
+                // Plan crop box is in model coordinates; the view range carries the slice.
+                plan.CropBox = new BoundingBoxXYZ { Min = Units.ToXyz(dto.Box.Min), Max = Units.ToXyz(dto.Box.Max) };
+                SetViewRange(plan, Units.ToFeet(dto.Box.Min[2]), Units.ToFeet(dto.Box.Max[2]));
+            }
+            else
+            {
+                view.CropBox = SectionBox(dto);
+            }
+        }
+
+        /// <summary>Cut (and top) at the slice top, bottom and view depth at its bottom.</summary>
+        private static void SetViewRange(ViewPlan plan, double bottomFeet, double cutFeet)
+        {
+            var levelId = plan.GenLevel.Id;
+            var elevation = plan.GenLevel.Elevation;
+            var range = plan.GetViewRange();
+            foreach (var p in new[] { PlanViewPlane.TopClipPlane, PlanViewPlane.CutPlane,
+                                      PlanViewPlane.BottomClipPlane, PlanViewPlane.ViewDepthPlane })
+                range.SetLevelId(p, levelId);
+            range.SetOffset(PlanViewPlane.TopClipPlane, cutFeet - elevation);
+            range.SetOffset(PlanViewPlane.CutPlane, cutFeet - elevation);
+            range.SetOffset(PlanViewPlane.BottomClipPlane, bottomFeet - elevation);
+            range.SetOffset(PlanViewPlane.ViewDepthPlane, bottomFeet - elevation);
+            plan.SetViewRange(range);
         }
 
         private void ApplyStyle(View view, ResultViewDto dto, List<(Rebar Rebar, BarDto Bar)> rebar,

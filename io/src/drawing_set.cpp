@@ -1,6 +1,7 @@
 #include "rcd/io/drawing_set.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <ostream>
 #include <regex>
 #include <set>
@@ -15,7 +16,9 @@ namespace {
 constexpr std::pair<const char*, ViewKind> kKinds[] = {{"PourView", ViewKind::PourView},
                                                         {"ColumnElevation", ViewKind::ColumnElevation},
                                                         {"BeamElevation", ViewKind::BeamElevation},
-                                                        {"WallElevation", ViewKind::WallElevation}};
+                                                        {"WallElevation", ViewKind::WallElevation},
+                                                        {"Section", ViewKind::Section},
+                                                        {"SlabPlan", ViewKind::SlabPlan}};
 
 template <typename Members>
 bool hasMember(const Members& members, const std::string& id) {
@@ -28,6 +31,24 @@ const Column* columnOf(const Model& model, const std::string& id) {
     return nullptr;
 }
 
+const Box3* elementBox(const DetailingRun& run, const std::string& elementId) {
+    for (const auto& e : run.elements)
+        if (e.id == elementId) return &e.box;
+    return nullptr;
+}
+
+// Element box of a beam / wall / slab member (nullptr if not one, or its element is missing).
+template <typename Members>
+const Box3* memberBox(const Members& members, const DetailingRun& run, const std::string& id) {
+    for (const auto& m : members)
+        if (m.id == id) return elementBox(run, m.elementId);
+    return nullptr;
+}
+
+bool alongX(const Box3& b) { return (b.max.x - b.min.x) >= (b.max.y - b.min.y); }
+
+std::string formatMm(double v) { return std::to_string(std::lround(v)); }
+
 bool hasPour(const DetailingRun& run, const std::string& id) {
     return std::any_of(run.pours.begin(), run.pours.end(), [&](const Pour& p) { return p.id == id; });
 }
@@ -38,6 +59,8 @@ bool drawable(const ViewDef& v, const DetailingRun& run, const Model& model) {
         case ViewKind::ColumnElevation: return columnOf(model, v.target) != nullptr;
         case ViewKind::BeamElevation: return hasMember(model.beams, v.target);
         case ViewKind::WallElevation: return hasMember(model.walls, v.target);
+        case ViewKind::Section:
+        case ViewKind::SlabPlan: return sectionCut(v, run, model).has_value();
     }
     return false;
 }
@@ -48,6 +71,8 @@ const char* targetNoun(ViewKind k) {
         case ViewKind::ColumnElevation: return "column";
         case ViewKind::BeamElevation: return "beam";
         case ViewKind::WallElevation: return "wall";
+        case ViewKind::Section: return "column, beam or wall";
+        case ViewKind::SlabPlan: return "slab";
     }
     return "target";
 }
@@ -72,6 +97,61 @@ std::string escape(const std::string& s) {
 }
 
 }  // namespace
+
+const char* toString(SlabMat m) { return m == SlabMat::Top ? "Top" : "Bottom"; }
+
+std::optional<SlabMat> parseSlabMat(const std::string& s) {
+    if (s == "Bottom") return SlabMat::Bottom;
+    if (s == "Top") return SlabMat::Top;
+    return std::nullopt;
+}
+
+std::optional<SectionCut> sectionCut(const ViewDef& v, const DetailingRun& run, const Model& model) {
+    if (v.kind == ViewKind::SlabPlan) {
+        const Box3* box = memberBox(model.slabs, run, v.target);
+        if (!box) return std::nullopt;
+        const double mid = (box->min.z + box->max.z) / 2;
+        SectionCut c;
+        c.normal = Axis::Z;
+        c.lookDown = true;
+        const bool top = v.mat == SlabMat::Top;
+        c.at = top ? box->max.z + 50 : mid;
+        c.depth = top ? box->max.z + 50 - mid : mid - box->min.z + 50;
+        c.window = {{box->min.x - 500, box->min.y - 500, box->min.z}, {box->max.x + 500, box->max.y + 500, box->max.z}};
+        c.nearestPerMark = false;
+        c.onlyMember = v.target;
+        c.title = "Slab " + v.target + " " + (top ? "top" : "bottom") + " mat plan";
+        return c;
+    }
+    if (v.kind != ViewKind::Section) return std::nullopt;
+    if (const Column* col = columnOf(model, v.target)) {
+        SectionCut c;
+        c.normal = Axis::Z;
+        c.lookDown = true;
+        c.at = v.at.value_or((col->zBase + col->zTop) / 2);
+        c.window = {{col->x - col->b / 2 - 500, col->y - col->h / 2 - 500, col->zBase},
+                    {col->x + col->b / 2 + 500, col->y + col->h / 2 + 500, col->zTop}};
+        c.title = "Section " + v.target + " at level " + formatMm(c.at);
+        return c;
+    }
+    const Box3* box = memberBox(model.beams, run, v.target);
+    const bool isBeam = box != nullptr;
+    if (!box) box = memberBox(model.walls, run, v.target);
+    if (!box) return std::nullopt;
+    const bool x = alongX(*box);
+    const double start = x ? box->min.x : box->min.y, length = (x ? box->max.x : box->max.y) - start;
+    SectionCut c;
+    c.normal = x ? Axis::X : Axis::Y;
+    c.at = start + v.at.value_or(length / 2);
+    const double across = isBeam ? 1000 : 500;  // a beam section shows the slab either side
+    c.window = *box;
+    (x ? c.window.min.y : c.window.min.x) -= across;
+    (x ? c.window.max.y : c.window.max.x) += across;
+    c.window.min.z -= 300;
+    c.window.max.z += 300;
+    c.title = std::string("Section ") + v.target + " at " + formatMm(c.at - start) + " from its start";
+    return c;
+}
 
 const char* toString(ViewKind k) {
     for (const auto& [name, kind] : kKinds)
@@ -103,10 +183,31 @@ DrawingSet defaultDrawingSet(const DetailingRun& run, const Model& model) {
     addSheet("COLUMNS", "Column elevations", ViewKind::ColumnElevation, cols);
     addSheet("BEAMS", "Beam elevations", ViewKind::BeamElevation, beams);
     addSheet("WALLS", "Wall elevations", ViewKind::WallElevation, walls);
+
+    SheetDef sections{"SECTIONS", "Sections", {}};
+    for (const auto& m : beams) sections.views.push_back({"section:" + m, ViewKind::Section, m});
+    for (const auto& m : cols) sections.views.push_back({"section:" + m, ViewKind::Section, m});
+    if (!sections.views.empty()) set.sheets.push_back(std::move(sections));
+    SheetDef slabs{"SLABS", "Slab plans", {}};
+    for (const auto& s : model.slabs) {
+        slabs.views.push_back({"plan:" + s.id + ":B", ViewKind::SlabPlan, s.id, std::nullopt, SlabMat::Bottom});
+        slabs.views.push_back({"plan:" + s.id + ":T", ViewKind::SlabPlan, s.id, std::nullopt, SlabMat::Top});
+    }
+    if (!slabs.views.empty()) set.sheets.push_back(std::move(slabs));
     return set;
 }
 
 std::optional<ViewRegion> viewRegion(const ViewDef& v, const DetailingRun& run, const Model& model) {
+    if (v.kind == ViewKind::Section || v.kind == ViewKind::SlabPlan) {
+        const auto cut = sectionCut(v, run, model);
+        if (!cut) return std::nullopt;
+        Box3 box = cut->window;
+        auto& nMin = cut->normal == Axis::X ? box.min.x : cut->normal == Axis::Y ? box.min.y : box.min.z;
+        auto& nMax = cut->normal == Axis::X ? box.max.x : cut->normal == Axis::Y ? box.max.y : box.max.z;
+        nMin = cut->sliceMin();
+        nMax = cut->sliceMax();
+        return ViewRegion{box, cut->normal};
+    }
     auto elementBox = [&](const std::string& elementId) -> std::optional<Box3> {
         for (const auto& e : run.elements)
             if (e.id == elementId) return e.box;
@@ -146,6 +247,8 @@ std::optional<ViewRegion> viewRegion(const ViewDef& v, const DetailingRun& run, 
             const bool alongX = (box->max.x - box->min.x) >= (box->max.y - box->min.y);
             return ViewRegion{grow(*box, 500, 300, 300, alongX), alongX ? Axis::Y : Axis::X};
         }
+        case ViewKind::Section:
+        case ViewKind::SlabPlan: break;  // handled above
     }
     return std::nullopt;
 }
@@ -186,6 +289,8 @@ void writeSheetSvg(std::ostream& os, const DetailingRun& run, const Model& model
             case ViewKind::WallElevation:
                 writeMemberElevationSvg(s, run, model, v.target, presentation, ctx);
                 break;
+            case ViewKind::Section:
+            case ViewKind::SlabPlan: writeSectionSvg(s, run, *sectionCut(v, run, model), presentation, ctx); break;
         }
         const auto [w, h] = svgSize(s.str());
         placed.push_back({s.str(), w, h});

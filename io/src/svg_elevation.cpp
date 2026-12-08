@@ -21,19 +21,6 @@ struct View {
     double pz(double z) const { return margin + (z1 - z) * scale; }
 };
 
-// Legend: every pour in casting order with the number of the drawn member's bars it hosts.
-void writeLegend(std::ostream& os, const DetailingRun& run, const std::vector<const Bar*>& bars, double lx) {
-    double ly = 60;
-    os << "<text x='" << lx << "' y='" << ly - 14 << "' font-weight='600'>Pours (casting order)</text>\n";
-    for (const auto& p : run.pours) {
-        const auto n = std::count_if(bars.begin(), bars.end(), [&](const Bar* b) { return b->hostPourId == p.id; });
-        os << "<rect x='" << lx << "' y='" << ly << "' width='14' height='14' fill='" << colourFor(p.sequence)
-           << "'/>\n<text x='" << lx + 20 << "' y='" << ly + 11 << "'>" << p.sequence << ". " << p.name << " ("
-           << n << (n == 1 ? " bar" : " bars") << ")</text>\n";
-        ly += 22;
-    }
-}
-
 }  // namespace
 
 void writeColumnElevationSvg(std::ostream& os, const DetailingRun& run, const Column& col,
@@ -97,7 +84,7 @@ void writeColumnElevationSvg(std::ostream& os, const DetailingRun& run, const Co
         os, painted, [&](Vec3 p) { return std::pair{v.px(p.x), v.pz(p.z)}; }, v.scale,
         [&](const Bar& b) { return resolveStyle(presentation, view, b.memberId); });
 
-    writeLegend(os, run, bars, v.px(v.x1) + 20);
+    detail::writePourLegend(os, run.pours, bars, v.px(v.x1) + 20);
     os << "</svg>\n";
 }
 
@@ -176,7 +163,7 @@ void writeMemberElevationSvg(std::ostream& os, const DetailingRun& run, const Mo
         os, painted, [&](Vec3 p) { return std::pair{v.px(u(p)), v.pz(p.z)}; }, scale,
         [&](const Bar& b) { return resolveStyle(presentation, view, b.memberId); });
 
-    writeLegend(os, run, bars, v.px(x1) + 20);
+    detail::writePourLegend(os, run.pours, bars, v.px(x1) + 20);
     os << "</svg>\n";
 }
 

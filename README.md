@@ -11,7 +11,7 @@ Host-independent reinforced concrete detailing engine (C++20). UK: EC2 + UK NA, 
 - Walls: starters in the foundation, vertical lifts spliced at slab pours, horizontal bars outside the verticals lapped at joints, EC2 9.6 min/max steel and spacing checks.
 - Columns: starter bars in the base, one lift of bars per slab pour, EC2 laps, links at EC2 9.5.3 spacings (reduced in lap and slab zones).
 - Every bar hosted in its pour; projections into later pours recorded; sequencing checks.
-- Outputs: BS 8666 schedule CSV grouped by pour, pour cards, SVG elevation coloured by host pour.
+- Outputs: BS 8666 schedule CSV grouped by pour, pour cards, SVG elevations, sections and slab mat plans coloured by host pour.
 - **Pours vs detail groups:** pours can hold several separate elements (pads cast together); detail groups share marks across identical members whether or not they're cast together.
 - **Cast-in items** (base plates, HD bolts, anchors, sleeves, ducts) placed in pours, on pour cards, clash-checked against bars.
 - **Pour views:** each pour drawn with the pours it interacts with, and their bars, faded.
@@ -40,7 +40,7 @@ ctest --test-dir build -C Release --output-on-failure
 ./build/rcd --style Typical --out out          # drawing style: AllBars | SingleLine | Typical
 ```
 
-Writes `result.json`, `schedule.csv`, `pour_cards.txt`, `<column>_elevation.svg`, `pour_views/<seq>_<pour>.svg` and `sheets/<sheet>.svg`. Sheets come from the model's `drawings` section (default: one per pour plus column, beam and wall elevation sheets); drawing styles can be set per sheet, view or member in its `presentation` section.
+Writes `result.json`, `schedule.csv`, `pour_cards.txt`, `<column>_elevation.svg`, `pour_views/<seq>_<pour>.svg` and `sheets/<sheet>.svg`. Sheets come from the model's `drawings` section (default: one per pour, column, beam and wall elevation sheets, SECTIONS and SLABS mat plans); drawing styles can be set per sheet, view or member in its `presentation` section.
 
 ## IFC import
 
@@ -68,7 +68,7 @@ Ribbon tab **RC Detailer**:
 - **Detail rebar:** exports concrete, runs the engine, creates Rebar (replaces rebar it made before).
 - **Load pours:** stores a pour recipe from an `rcd.model/1` file (pour ids = Revit UniqueIds).
 - **Set junction:** pick the primary beam (or the wall that runs through), then the other member; or clear the choice. Stored with the recipe.
-- **Make sheets:** creates or updates `RCD-<id>` sheets and `RCD <view>` section views from the drawing set, with detailing styles applied to the rebar (run Detail rebar first).
+- **Make sheets:** creates or updates `RCD-<id>` sheets and `RCD <view>` views (sections; plans for slab mats and column sections) from the drawing set, with detailing styles applied to the rebar (run Detail rebar first).
 - **Export model:** writes the model as JSON for the CLI.
 
 Cast-ins come from structural connection plates/anchors, and from generic models or specialty equipment with a text parameter `RCD Cast In` (`BasePlate`, `HoldingDownBolt`, `Anchor`, `Sleeve`, `Duct`, `Other`).

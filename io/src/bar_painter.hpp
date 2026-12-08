@@ -21,6 +21,10 @@ struct PaintedBar {
 // Colour of a pour by casting sequence (shared by the elevations so colours match).
 const char* pourColour(int sequence);
 
+// Legend at x = lx: every pour in casting order with the number of the given bars it hosts.
+void writePourLegend(std::ostream& os, const std::vector<Pour>& pours, const std::vector<const Bar*>& bars,
+                     double lx);
+
 using Projector = std::function<std::pair<double, double>(Vec3)>;  // model mm -> SVG px
 using StyleOf = std::function<PresentationStyle(const Bar&)>;
 

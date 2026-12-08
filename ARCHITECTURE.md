@@ -67,7 +67,7 @@ Revit elements ──ConcreteExporter──► rcd.model/1 (+ pour recipe from P
 ```
 - **Pours live in the engine, stored in Revit.** The pour recipe (combine/split/sequence operations) is saved in the Revit project (extensible storage) and replayed against live Revit geometry on every run.
 - **Engine is master for rebar.** Each Rebar is tagged with its engine bar id and pour; a re-run replaces what the engine made. Rebar hosts come from `exportHost` (host follows the pour, member wins ties).
-- **Sheets follow the engine's drawing set.** `rcd.result/1` carries each view's region (`box`, `lookAlong`) and resolved style, so Revit makes the same views without re-deriving geometry. `SheetWriter` finds or creates sheet `RCD-<id>` and section view `RCD <view id>` (section box = region, viewer on the low-coordinate side), places views on the sheet, and maps styles: SingleLine → Coarse detail level, AllBars/Typical → Fine; Typical hides non-typical rebar; member styles override per member (detail level is per view, so a SingleLine member in a Fine view is reported); bars not hosted by a pour view's pour are halftone.
+- **Sheets follow the engine's drawing set.** `rcd.result/1` carries each view's region (`box`, `lookAlong`) and resolved style, so Revit makes the same views without re-deriving geometry. `SheetWriter` finds or creates sheet `RCD-<id>` and view `RCD <view id>`: a section for X/Y (section box = region, viewer on the low-coordinate side) or a structural plan for Z (level at or below the cut, view range = the slice), places views on the sheet, and maps styles: SingleLine → Coarse detail level, AllBars/Typical → Fine; Typical hides non-typical rebar; member styles override per member (detail level is per view, so a SingleLine member in a Fine view is reported); bars not hosted by a pour view's pour are halftone.
 - **Planned (Phase 0 spike):** host to Revit Parts per pour instead of source elements; update-in-place instead of replace; pull Revit-side edits back as overrides.
 
 ## Data flow (engine)
@@ -117,7 +117,8 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Presentation only: the engine, the BBS and the Revit rebar are unchanged by style. Lives in `io/`, never `core/`.
 - Every drawing writer paints bars through `bar_painter`, so a new style is added in one place.
 - Stored in the model JSON as `presentation` (see exchange format); CLI `--style` sets the project default.
-- Sheets and views (`io/drawing_set`): a drawing set is sheets, each holding views (`PourView` of a pour, `ColumnElevation` / `BeamElevation` / `WallElevation` of a member; wall elevations show the near face). Sheet and view ids are the keys styles are set on. Stored as `drawings` in the model JSON; without one the default is a sheet per pour plus COLUMNS, BEAMS and WALLS elevation sheets. Each sheet is one SVG with its views placed side by side under a title block; unknown targets are reported and skipped.
+- Sheets and views (`io/drawing_set`): a drawing set is sheets, each holding views (`PourView` of a pour, `ColumnElevation` / `BeamElevation` / `WallElevation` of a member, wall elevations showing the near face; `Section` across a beam/wall or through a column; `SlabPlan` of a slab's bottom or top mat). Sheet and view ids are the keys styles are set on. Stored as `drawings` in the model JSON; without one the default is a sheet per pour, COLUMNS / BEAMS / WALLS elevation sheets, SECTIONS and SLABS. Each sheet is one SVG with its views placed side by side under a title block; unknown targets are reported and skipped.
+- Sections and plans (`io/section_svg`): one `SectionCut` (axis-aligned plane, slice depth beyond it, window). Bars crossing the plane are dots; bars wholly in the slice are projected in the view's style (sections: the nearest bar per member/mark, i.e. one link; slab plans: every bar of the slab, so Typical gives one bar plus range line per set). `io::sectionCut` derives the cut from a view; `viewRegion` reuses it, so the SVG and the Revit view frame the same slice.
 
 ### Junction hierarchy (so far)
 - Column > beam: column bars and links run through the beam-column node; beam links stop at column faces; beam longitudinal bars run through.
@@ -151,7 +152,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 ## Planned modules (not built yet)
 - C++ IFC import (IfcOpenShell + Open CASCADE) replacing the Python importer once real solids are needed.
 - More junction rules: U-bars round wall openings, corner U-bar option for wall corners; Revit UI for opening/standard switches.
-- Sheets: more view kinds (sections, slab plans, far-face wall elevations), sheet sizes and title blocks, PDF output; UI to arrange sheets; Revit: sheet layout and title block choice.
+- Sheets: more view kinds (far-face wall elevations, wall sections through openings), sheet sizes and title blocks, PDF output; UI to arrange sheets; Revit: sheet layout and title block choice.
 - More styles (e.g. schematic "bar range" only, section-only views).
 - `zones/` user detailing zones with rule priority.
 - Integral clash detection (`checks/`, built into the workflow, not a separate step):

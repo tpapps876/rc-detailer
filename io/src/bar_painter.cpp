@@ -12,6 +12,19 @@ const char* pourColour(int sequence) {
                                     "#72B7B2", "#B279A2", "#EECA3B", "#9D755D"};
     return palette[(std::max(sequence, 1) - 1) % 8];
 }
+
+void writePourLegend(std::ostream& os, const std::vector<Pour>& pours, const std::vector<const Bar*>& bars,
+                     double lx) {
+    double ly = 60;
+    os << "<text x='" << lx << "' y='" << ly - 14 << "' font-weight='600'>Pours (casting order)</text>\n";
+    for (const auto& p : pours) {
+        const auto n = std::count_if(bars.begin(), bars.end(), [&](const Bar* b) { return b->hostPourId == p.id; });
+        os << "<rect x='" << lx << "' y='" << ly << "' width='14' height='14' fill='" << pourColour(p.sequence)
+           << "'/>\n<text x='" << lx + 20 << "' y='" << ly + 11 << "'>" << p.sequence << ". " << p.name << " ("
+           << n << (n == 1 ? " bar" : " bars") << ")</text>\n";
+        ly += 22;
+    }
+}
 namespace {
 
 void polyline(std::ostream& os, const PaintedBar& pb, const Projector& project, double width) {

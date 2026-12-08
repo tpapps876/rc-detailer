@@ -9,10 +9,12 @@
 
 #include "rcd/engine.hpp"
 #include "rcd/io/presentation.hpp"
+#include "rcd/io/section_svg.hpp"
 
 namespace rcd::io {
 
-enum class ViewKind { PourView, ColumnElevation, BeamElevation, WallElevation };
+enum class ViewKind { PourView, ColumnElevation, BeamElevation, WallElevation, Section, SlabPlan };
+enum class SlabMat { Bottom, Top };
 
 const char* toString(ViewKind k);
 std::optional<ViewKind> parseViewKind(const std::string& s);
@@ -20,8 +22,15 @@ std::optional<ViewKind> parseViewKind(const std::string& s);
 struct ViewDef {
     std::string id;      // unique in the set; presentation.views is keyed by it
     ViewKind kind = ViewKind::PourView;
-    std::string target;  // pour id, or the column / beam / wall member id
+    std::string target;  // pour id; column / beam / wall member id; slab id for SlabPlan
+    // Section: cut position. Beam/wall: mm along the member from its start; column: level z.
+    // Absent: mid-span / mid-height.
+    std::optional<double> at{};
+    SlabMat mat = SlabMat::Bottom;  // SlabPlan: which mat
 };
+
+const char* toString(SlabMat m);
+std::optional<SlabMat> parseSlabMat(const std::string& s);
 
 struct SheetDef {
     std::string id;  // presentation.sheets is keyed by it
@@ -35,12 +44,23 @@ struct DrawingSet {
 
 // One sheet per pour in casting order ("P<seq>", its pour view), then one sheet each for the
 // column, beam and wall elevations ("COLUMNS", "BEAMS", "WALLS"; omitted when empty).
-// View ids match the writers' defaults: "pour:<id>", "elevation:<id>".
+// Then SECTIONS (mid-span of each beam, mid-height of each column) and SLABS (bottom and top
+// mat plans of each slab). View ids match the writers' defaults: "pour:<id>", "elevation:<id>",
+// "section:<id>", "plan:<slab>:B" / ":T".
 DrawingSet defaultDrawingSet(const DetailingRun& run, const Model& model);
 
-// The model region a view frames and the horizontal axis it looks along (its view direction),
-// so host apps (Revit) can make the same view: pour and column views look along Y; beam and
-// wall elevations look across their thickness. nullopt if the target is unknown.
+// The cut a Section or SlabPlan view draws (nullopt for other kinds or an unknown target).
+//  * Beam / wall section: plane across the member's length, looking towards its end.
+//  * Column section: horizontal cut looking down, links within 300 mm below.
+//  * Slab plan, bottom mat: cut at mid-depth looking down; top mat: cut 50 mm above the slab
+//    down to mid-depth. Only the slab's own bars are projected.
+std::optional<SectionCut> sectionCut(const ViewDef& view, const DetailingRun& run, const Model& model);
+
+// The model region a view frames and the axis it looks along (its view direction), so host
+// apps (Revit) can make the same view: pour and column views look along Y; beam and wall
+// elevations look across their thickness; sections look along their cut normal (Z: looking
+// down, a plan) and their box along that axis is the projected slice, the cut plane at its
+// near face. nullopt if the target is unknown.
 struct ViewRegion {
     Box3 box;
     Axis lookAlong = Axis::Y;
