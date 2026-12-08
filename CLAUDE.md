@@ -4,7 +4,7 @@ Standing rule from Tom: code must always be well architected and structured.
 
 - Read `ARCHITECTURE.md` first. Keep it up to date in the same PR as any structural change.
 - Keep the core engine (`core/`) free of I/O, UI and Revit code. Front ends call `rcd::runDetailing`.
-- Respect the dependency direction: `app → project → exchange → io → core`, `capi → exchange`, `examples → core`.
+- Respect the dependency direction: `app → project → exchange → io → core`, `capi → exchange`, `examples → core`, `occt → core`.
 - Host apps (Revit add-in, IFC, UI) only talk to the engine via `docs/exchange-format.md` (JSON over `rcd_capi`). Change the schema doc, C++ exchange, C# DTOs and tests together.
 - Revit add-in (`revit/`): thin host, no detailing logic, C# with nullable enabled and warnings as errors.
 - Modern C++20: RAII, value types, `std::optional`, no raw `new`/`delete`, no globals.

@@ -52,6 +52,23 @@ jobs:
           name: RcDetailer.Revit
           path: revit/RcDetailer.Revit/bin/Release/net8.0-windows/
 
+  occt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open CASCADE
+        # Ubuntu's 7.6 packaging puts NCollection_AliasedArray.hxx in the visualization package.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsqlite3-dev libtbb-dev libocct-foundation-dev libocct-modeling-data-dev \
+            libocct-modeling-algorithms-dev libocct-visualization-dev
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRCD_WITH_OCCT=ON
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
   ifc-import:
     runs-on: ubuntu-latest
     steps:

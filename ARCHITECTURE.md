@@ -5,9 +5,9 @@ Host-independent RC detailing engine. A bar's host is the **pour it is cast in**
 ## Principles
 
 - **Core has no I/O, UI or host-app code.** The engine is a library; CLI, desktop UI and the Revit add-in are thin front ends.
-- **Dependencies point one way:** `app → project → exchange → io → core`, `capi → exchange`, `examples → core`. Core never includes from any other module.
+- **Dependencies point one way:** `app → project → exchange → io → core`, `capi → exchange`, `examples → core`, `occt → core`. Core never includes from any other module.
 - **Every host app (Revit, IFC, UI) talks to the engine through one contract:** versioned JSON over a tiny C ABI ([docs/exchange-format.md](docs/exchange-format.md)). No host-app types cross into the engine.
-- **Third-party libraries stay at the edges.** Core has no dependencies; `exchange` uses nlohmann/json; `project` uses SQLite (optional, `RCD_WITH_PROJECT`).
+- **Third-party libraries stay at the edges.** Core has no dependencies; `exchange` uses nlohmann/json; `project` uses SQLite (optional, `RCD_WITH_PROJECT`); `occt` uses Open CASCADE (optional, `RCD_WITH_OCCT`).
 - **Rules are pure functions** (`codes/`): EC2 UK NA and BS 8666 values in, numbers out. Easy to test against hand calcs.
 - **Generation and hosting are separate steps.** Detailers create bars from members + pours; hosting then decides which pour owns each bar. Neither knows about the other's internals.
 - **Modern C++20, RAII, value types.** No raw `new`/`delete`, no globals, no singletons. Errors in user input throw `std::invalid_argument`; detailing problems are returned as `Issue`s, not thrown.
@@ -59,6 +59,7 @@ project/                 rcd_project: SQLite project file (rcd.project/1): the m
                          (open finding keys, bar id/mark/pour/signature per run); compareRuns lists bars added /
                          changed / removed and the marks to revise. The engine stays stateless: the last run's keys
                          go back in as ClashRules::previousKeys.
+occt/                    rcd_occt: Open CASCADE solids behind the Solid queries; any-angle splits; real solids to engine boxes
 app/                     rcd CLI (main: run a model; project_command: `rcd project ...`; cli_common: shared outputs)
 tests/                   unit tests (tiny built-in harness, no deps)
 ```
@@ -156,7 +157,9 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 
 ## Geometry kernel
 - Prototype uses axis-aligned boxes (`Solid` = union of boxes) so the logic can be built and tested with no dependencies.
-- Phase 0 spike replaces `Solid` internals with Open CASCADE (arbitrary solids, sloped/curved break planes) behind the same queries: `spans`, `topAt`, `bottomAt`, `split`.
+- Open CASCADE spike built: `occt/` (`rcd_occt`, optional `RCD_WITH_OCCT`, depends on core only; no OCCT type in its header). `occt::Shape` answers the same queries as `Solid` (`spans`, `contains`, `topAt`, `bottomAt`, `bounds`) plus `split` by a plane at any angle, `fused`, `cut`, `.brep` text in/out, and makers for boxes, round columns, plan prisms and sloped slabs. Tests show it agrees with `Solid` on box geometry (spans, top/bottom, splits) and check sloped joints, round columns and sloped slabs against hand values.
+- `Shape::asBoxes` hands a real solid to the engine when it is exactly box-shaped (axis-aligned planar faces: vertex-grid cells merged along X, Y, Z, volume-checked), e.g. L-shaped walls or walls with openings from IFC / Revit; sloped or curved shapes return none.
+- Next (decision): make the engine's geometry queries an interface so detailers can run on `occt::Shape` (sloped slabs, round columns, skewed joints), or keep core box-based and convert at the edge.
 
 ## Planned modules (not built yet)
 - C++ IFC import (IfcOpenShell + Open CASCADE) replacing the Python importer once real solids are needed.

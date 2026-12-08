@@ -22,7 +22,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Build
 
-Needs CMake 3.20+ and a C++20 compiler (MSVC 2022, GCC 11+, Clang 14+). nlohmann/json is downloaded by CMake. SQLite 3 is needed for project files (Linux: `libsqlite3-dev`; Windows: `vcpkg install sqlite3:x64-windows-static-md` and the vcpkg toolchain), or configure with `-DRCD_WITH_PROJECT=OFF`.
+Needs CMake 3.20+ and a C++20 compiler (MSVC 2022, GCC 11+, Clang 14+). nlohmann/json is downloaded by CMake. SQLite 3 is needed for project files (Linux: `libsqlite3-dev`; Windows: `vcpkg install sqlite3:x64-windows-static-md` and the vcpkg toolchain), or configure with `-DRCD_WITH_PROJECT=OFF`. Open CASCADE geometry is optional: `-DRCD_WITH_OCCT=ON` (Ubuntu: `libocct-modeling-algorithms-dev libocct-visualization-dev libtbb-dev`).
 
 ```bash
 cmake -S . -B build

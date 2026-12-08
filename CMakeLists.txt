@@ -98,6 +98,19 @@ if(RCD_WITH_PROJECT)
   rcd_set_warnings(rcd_project)
 endif()
 
+# --- rcd_occt: Open CASCADE solids behind the Solid queries (Phase 0 spike). Optional, off by
+#     default (Linux: libocct-modeling-algorithms-dev). Depends on core only; OCCT stays inside.
+option(RCD_WITH_OCCT "Build the Open CASCADE geometry module" OFF)
+if(RCD_WITH_OCCT)
+  find_package(OpenCASCADE REQUIRED)
+  add_library(rcd_occt occt/src/shape.cpp)
+  target_include_directories(rcd_occt PUBLIC occt/include)
+  target_include_directories(rcd_occt SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
+  target_link_libraries(rcd_occt PUBLIC rcd_core
+    PRIVATE TKernel TKMath TKBRep TKG3d TKGeomBase TKGeomAlgo TKTopAlgo TKPrim TKBO TKShHealing)
+  rcd_set_warnings(rcd_occt)
+endif()
+
 # --- rcd: CLI front end.
 add_executable(rcd app/main.cpp app/cli_common.cpp)
 target_link_libraries(rcd PRIVATE rcd_exchange rcd_examples)
@@ -130,6 +143,10 @@ if(BUILD_TESTING)
   if(RCD_WITH_PROJECT)
     target_sources(rcd_tests PRIVATE tests/test_project.cpp)
     target_link_libraries(rcd_tests PRIVATE rcd_project)
+  endif()
+  if(RCD_WITH_OCCT)
+    target_sources(rcd_tests PRIVATE tests/test_occt.cpp)
+    target_link_libraries(rcd_tests PRIVATE rcd_occt)
   endif()
   rcd_set_warnings(rcd_tests)
   add_test(NAME rcd_tests COMMAND rcd_tests)

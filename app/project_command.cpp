@@ -1,8 +1,7 @@
 #include "project_command.hpp"
 
-#include <chrono>
+#include <ctime>
 #include <filesystem>
-#include <format>
 #include <iostream>
 #include <map>
 #include <stdexcept>
@@ -26,7 +25,16 @@ int usage() {
 }
 
 std::string nowUtc() {
-    return std::format("{:%Y-%m-%dT%H:%M:%SZ}", std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()));
+    const std::time_t t = std::time(nullptr);
+    std::tm utc{};
+#ifdef _WIN32
+    gmtime_s(&utc, &t);
+#else
+    gmtime_r(&t, &utc);
+#endif
+    char buf[32];
+    std::strftime(buf, sizeof buf, "%Y-%m-%dT%H:%M:%SZ", &utc);
+    return buf;
 }
 
 // --name value pairs after the file argument.
