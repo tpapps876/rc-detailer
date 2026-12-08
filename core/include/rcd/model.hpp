@@ -157,6 +157,10 @@ struct CastInItem {
 enum class Severity { Info, Warning, Error };
 const char* toString(Severity s);
 
+// A clash / cover finding compared with the last run (see checks::trackFindings).
+enum class FindingStatus { None, New, Active, Resolved };
+const char* toString(FindingStatus s);
+
 struct Issue {
     Severity severity = Severity::Info;
     std::string memberId;
@@ -167,6 +171,7 @@ struct Issue {
     // Stable id of a clash / cover finding ("bar:<mark>|<mark>", "castin:<item>|<mark>",
     // "cover:<mark>", "outside:<mark>"): what an approval refers to. Empty for other issues.
     std::string key{};
+    FindingStatus status = FindingStatus::None;
 };
 
 struct ColumnInput {
@@ -271,6 +276,9 @@ struct ClashRules {
     double barTolerance = 0.5;     // overlap below which two bars count as touching (mm)
     double castInClearance = 0;    // clearance from bar surface to cast-in items (mm)
     std::vector<ApprovedClash> approved;
+    // Keys of the findings still open after the last run, written back by the host (Revit,
+    // CLI --previous) so this run can mark findings new / active and list the resolved ones.
+    std::vector<std::string> previousKeys;
 };
 
 struct Model {

@@ -274,6 +274,8 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("at")] public double[]? At { get; set; }
         // Stable id of the finding, for approvals (clashRules.approved).
         [JsonPropertyName("key")] public string? Key { get; set; }
+        // "new" / "active" against the last run, "resolved" for findings gone since; null otherwise.
+        [JsonPropertyName("status")] public string? Status { get; set; }
     }
 
     public sealed class ResultDto
@@ -286,6 +288,8 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("drawings")] public ResultDrawingsDto Drawings { get; set; } = new();
         // Member id -> style, overriding the view's style for that member's bars.
         [JsonPropertyName("memberStyles")] public Dictionary<string, string> MemberStyles { get; set; } = new();
+        // Keys of the open clash / cover findings: stored as clashRules.previousKeys for the next run.
+        [JsonPropertyName("openFindingKeys")] public List<string> OpenFindingKeys { get; set; } = new();
     }
 
     public static class Json

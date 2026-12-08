@@ -5,6 +5,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "rcd/checks/clash.hpp"
 #include "rcd/codes/bs8666.hpp"
 #include "rcd/hosting/pour_relations.hpp"
 #include "rcd/io/schedule.hpp"
@@ -287,6 +288,7 @@ Model modelFromJson(const std::string& text) {
             m.clashRules.castInClearance = cr.value("castInClearance", m.clashRules.castInClearance);
             for (const auto& a : optional(cr, "approved", json::array()))
                 m.clashRules.approved.push_back({a.at("key"), a.value("note", "")});
+            m.clashRules.previousKeys = optional(cr, "previousKeys", json::array()).get<std::vector<std::string>>();
         }
         return m;
     } catch (const json::exception& e) {
@@ -326,7 +328,8 @@ std::string modelToJson(const Model& m) {
     for (const auto& a : m.clashRules.approved) approved.push_back({{"key", a.key}, {"note", a.note}});
     j["clashRules"] = {{"barTolerance", m.clashRules.barTolerance},
                        {"castInClearance", m.clashRules.castInClearance},
-                       {"approved", approved}};
+                       {"approved", approved},
+                       {"previousKeys", m.clashRules.previousKeys}};
     j["openings"] = json::array();
     for (const auto& o : m.openings)
         j["openings"].push_back(
@@ -368,6 +371,15 @@ std::string withPresentation(const std::string& modelJson, const io::Presentatio
     }
     j["presentation"] = pj;
     return j.dump(2);
+}
+
+std::vector<std::string> openFindingKeysFromResult(const std::string& text) {
+    try {
+        const json j = json::parse(text);
+        return optional(j, "openFindingKeys", json::array()).get<std::vector<std::string>>();
+    } catch (const json::exception& e) {
+        throw FormatError(std::string("Invalid result JSON: ") + e.what());
+    }
 }
 
 std::optional<io::DrawingSet> drawingSetFromJson(const std::string& text) {
@@ -475,12 +487,14 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
     for (const auto& c : run.castIns)
         j["castIns"].push_back({{"id", c.id}, {"type", toString(c.type)}, {"box", box(c.envelope)},
                                 {"description", c.description}, {"externalId", c.externalId}, {"pour", c.pourId}});
+    j["openFindingKeys"] = checks::openFindingKeys(run.issues);
     j["issues"] = json::array();
     for (const auto& i : run.issues) {
         json ij = {{"severity", toString(i.severity)}, {"member", i.memberId}, {"message", i.message}};
         if (!i.barIds.empty()) ij["bars"] = i.barIds;
         if (i.at) ij["at"] = vec(*i.at);
         if (!i.key.empty()) ij["key"] = i.key;
+        if (i.status != FindingStatus::None) ij["status"] = toString(i.status);
         j["issues"].push_back(std::move(ij));
     }
     j["schedule"] = json::array();

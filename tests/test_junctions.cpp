@@ -577,3 +577,35 @@ TEST_CASE("Clash rules: round-trip through the model JSON; tolerance applies") {
     CHECK(std::any_of(run.issues.begin(), run.issues.end(),
                       [](const Issue& i) { return i.message.find("bar:X|Y matches no finding") != std::string::npos; }));
 }
+
+TEST_CASE("Clash status: new, active and resolved against the last run") {
+    Bar a = straightBar("A", "M1", 20, {0, 0, 0}, {1000, 0, 0});
+    Bar b = straightBar("B", "M2", 16, {500, -500, 10}, {500, 500, 10});
+    a.mark = "M1/01";
+    b.mark = "M2/01";
+    auto first = checks::barClashes({a, b});
+    checks::trackFindings(first, {});
+    CHECK(first.size() == 1 && first[0].status == FindingStatus::New);
+    CHECK(checks::openFindingKeys(first) == std::vector<std::string>({"bar:M1/01|M2/01"}));
+
+    // Same clash again, plus last run's cover finding that has gone.
+    auto second = checks::barClashes({a, b});
+    checks::trackFindings(second, {"bar:M1/01|M2/01", "cover:M1/02"});
+    CHECK(second.size() == 2 && second[0].status == FindingStatus::Active);
+    CHECK(second[1].status == FindingStatus::Resolved && second[1].severity == Severity::Info);
+    CHECK(second[1].message == "Resolved since the last run: cover:M1/02");
+
+    // Approved findings are not open: an approved clash is neither new nor kept for next time.
+    auto third = checks::barClashes({a, b});
+    checks::applyApprovals(third, {{"bar:M1/01|M2/01", ""}});
+    checks::trackFindings(third, {});
+    CHECK(third[0].status == FindingStatus::None && checks::openFindingKeys(third).empty());
+
+    // Result JSON carries status and the open keys; the CLI reads them back.
+    Model m = examples::beamFrame();
+    m.clashRules.previousKeys = {"cover:GONE"};
+    const auto result = exchange::resultToJson(runDetailing(m), m);
+    CHECK(result.find("\"status\": \"resolved\"") != std::string::npos);
+    CHECK(exchange::openFindingKeysFromResult(result).empty());  // the examples are clean
+    CHECK(exchange::modelFromJson(exchange::modelToJson(m)).clashRules.previousKeys == m.clashRules.previousKeys);
+}

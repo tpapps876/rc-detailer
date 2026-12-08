@@ -164,7 +164,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
   - Built: bar vs cast-in fixes: the bar moves sideways clear of the item (a link along its member; other bars across their own mat first, then vertically), up to `maxCastInShift` (100 mm), with the same clear-and-cover acceptance. Cast-ins are resolved before bar clashes.
   - Planned: local cranks instead of moving whole bars.
   - Built: project clash rules (`Model::clashRules`: `barTolerance`, `castInClearance`, `approved[]`). Each finding has a stable `key` (`bar:<mark>|<mark>`, `castin:<item>|<mark>`, `cover:<mark>`, `outside:<mark>`); approved keys are reported as INFO "Approved: ..." with the note (`checks::applyApprovals`), approvals that match nothing are reported. Kept with the pour recipe; Revit's Approve clashes command approves the selected rebar's findings.
-  - Planned: clash status between runs (new / active / resolved) by comparing keys with the previous result.
+  - Built: status between runs. The host writes the last run's open finding keys back as `clashRules.previousKeys` (Revit after each Detail rebar; CLI `--previous result.json`); `checks::trackFindings` marks open findings `new` or `active` and adds INFO "Resolved since the last run" for keys that have gone. Revit's clash view shows new in red, still-open in orange. The engine stays stateless: the history is model input.
 - `project/` SQLite project file (pours, overrides, history).
 - Revit: pour editor UI, Parts-based hosting, update-in-place.
 

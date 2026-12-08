@@ -56,6 +56,16 @@ const char* toString(CastInType t) {
     return "?";
 }
 
+const char* toString(FindingStatus s) {
+    switch (s) {
+        case FindingStatus::None: return "";
+        case FindingStatus::New: return "new";
+        case FindingStatus::Active: return "active";
+        case FindingStatus::Resolved: return "resolved";
+    }
+    return "";
+}
+
 const char* toString(Severity s) {
     switch (s) {
         case Severity::Info: return "INFO";

@@ -1,5 +1,6 @@
 // rcd: command-line front end.
 //   rcd [--model model.json | --example column|beam|wall] [--out dir]   run detailing
+//       [--previous result.json]   mark clash findings new / active / resolved against that run
 //   rcd [--example column|beam|wall] --write-example model.json         write an example as rcd.model/1 JSON
 #include <algorithm>
 #include <filesystem>
@@ -38,7 +39,7 @@ void writeFile(const fs::path& p, const std::string& text) {
 
 int usage() {
     std::cerr << "usage: rcd [--model model.json | --example column|beam|wall] [--out dir]\n"
-                 "           [--style AllBars|SingleLine|Typical]\n"
+                 "           [--style AllBars|SingleLine|Typical] [--previous result.json]\n"
                  "       rcd [--example column|beam|wall] --write-example model.json\n";
     return 1;
 }
@@ -54,7 +55,7 @@ rcd::Model example(const std::string& name) {
 
 int main(int argc, char** argv) {
     try {
-        fs::path modelPath, outDir = "out", examplePath;
+        fs::path modelPath, outDir = "out", examplePath, previousPath;
         std::string exampleName = "column", styleOverride;
         for (int i = 1; i < argc; ++i) {
             const std::string a = argv[i];
@@ -64,6 +65,7 @@ int main(int argc, char** argv) {
             else if (a == "--write-example") examplePath = argv[++i];
             else if (a == "--example") exampleName = argv[++i];
             else if (a == "--style") styleOverride = argv[++i];
+            else if (a == "--previous") previousPath = argv[++i];
             else return usage();
         }
 
@@ -74,7 +76,9 @@ int main(int argc, char** argv) {
         }
 
         const std::string modelText = modelPath.empty() ? "" : readFile(modelPath);
-        const rcd::Model model = modelPath.empty() ? example(exampleName) : rcd::exchange::modelFromJson(modelText);
+        rcd::Model model = modelPath.empty() ? example(exampleName) : rcd::exchange::modelFromJson(modelText);
+        if (!previousPath.empty())
+            model.clashRules.previousKeys = rcd::exchange::openFindingKeysFromResult(readFile(previousPath));
         rcd::io::PresentationSettings presentation =
             modelPath.empty() ? rcd::io::PresentationSettings{} : rcd::exchange::presentationFromJson(modelText);
         if (!styleOverride.empty()) {

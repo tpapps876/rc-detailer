@@ -43,4 +43,12 @@ std::vector<Issue> barClashes(const std::vector<Bar>& bars, double tolerance = k
 // approval that matches nothing is reported (INFO) so stale ones can be removed.
 void applyApprovals(std::vector<Issue>& issues, const std::vector<ApprovedClash>& approved);
 
+// Open findings (key set, not INFO, i.e. not approved) are marked New, or Active if their key
+// was open last run. Keys open last run and not open now are added as INFO "Resolved since the
+// last run" (status Resolved). Call after applyApprovals.
+void trackFindings(std::vector<Issue>& issues, const std::vector<std::string>& previousKeys);
+
+// Keys of the open findings: what the host stores as ClashRules::previousKeys for the next run.
+std::vector<std::string> openFindingKeys(const std::vector<Issue>& issues);
+
 }  // namespace rcd::checks

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <map>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <tuple>
 
@@ -165,6 +166,34 @@ void applyApprovals(std::vector<Issue>& issues, const std::vector<ApprovedClash>
         if (!used) stale.push_back({Severity::Info, "", "Clash approval " + a.key + " matches no finding; remove it"});
     }
     issues.insert(issues.end(), stale.begin(), stale.end());
+}
+
+namespace {
+bool isOpenFinding(const Issue& i) { return !i.key.empty() && i.severity != Severity::Info; }
+}  // namespace
+
+void trackFindings(std::vector<Issue>& issues, const std::vector<std::string>& previousKeys) {
+    const std::set<std::string> previous(previousKeys.begin(), previousKeys.end());
+    std::set<std::string> open;
+    for (auto& i : issues)
+        if (isOpenFinding(i)) {
+            i.status = previous.count(i.key) ? FindingStatus::Active : FindingStatus::New;
+            open.insert(i.key);
+        }
+    for (const auto& key : previous)
+        if (!open.count(key)) {
+            Issue r{Severity::Info, "", "Resolved since the last run: " + key};
+            r.key = key;
+            r.status = FindingStatus::Resolved;
+            issues.push_back(std::move(r));
+        }
+}
+
+std::vector<std::string> openFindingKeys(const std::vector<Issue>& issues) {
+    std::set<std::string> keys;
+    for (const auto& i : issues)
+        if (isOpenFinding(i)) keys.insert(i.key);
+    return {keys.begin(), keys.end()};
 }
 
 }  // namespace rcd::checks

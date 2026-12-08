@@ -25,6 +25,10 @@ struct FormatError : std::runtime_error {
 
 // Throws FormatError on malformed input or a wrong schema.
 Model modelFromJson(const std::string& json);
+
+// `openFindingKeys` of an rcd.result/1 document: the previous run's open clash / cover findings,
+// for ClashRules::previousKeys (new / active / resolved tracking).
+std::vector<std::string> openFindingKeysFromResult(const std::string& resultJson);
 std::string modelToJson(const Model& model);
 
 // Optional "presentation" section of an rcd.model/1 document (drawing styles).

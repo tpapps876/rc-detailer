@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.Json.Nodes;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
@@ -32,13 +33,15 @@ namespace RcDetailer.Revit.Commands
                     tx.Start();
                     writer.Write(result);
                     clashes.Write(result);
+                    SaveOpenFindings(doc, result);
                     tx.Commit();
                 }
                 if (clashes.Flagged.Count > 0) uidoc.Selection.SetElementIds(clashes.Flagged);
 
                 var summary = Summary(result, writer, warnings);
                 if (clashes.Flagged.Count > 0)
-                    summary += $"{clashes.Flagged.Count} rebar in clash/cover findings: selected, and shown red in the 'RCD Clashes' 3D view.";
+                    summary += $"{clashes.Flagged.Count} rebar in clash/cover findings: selected, and shown in the 'RCD Clashes' 3D view (red new, orange still open).\n";
+                summary += $"Findings: {Count(result, "new")} new, {Count(result, "active")} still open, {Count(result, "resolved")} resolved since the last run.";
                 TaskDialog.Show("RC Detailer", summary);
                 return Result.Succeeded;
             }
@@ -47,6 +50,21 @@ namespace RcDetailer.Revit.Commands
                 message = ex.Message;
                 return Result.Failed;
             }
+        }
+
+        private static int Count(ResultDto result, string status) => result.Issues.Count(i => i.Status == status);
+
+        /// <summary>Stores this run's open finding keys with the recipe so the next run can mark new / resolved.</summary>
+        private static void SaveOpenFindings(Document doc, ResultDto result)
+        {
+            var stored = ProjectStore.LoadModelJson(doc);
+            if (stored == null && result.OpenFindingKeys.Count == 0) return;  // nothing to remember
+            var model = (stored == null ? null : Json.ReadModel(stored)) ?? new ModelDto();
+            model.ClashRules ??= new JsonObject();
+            var keys = new JsonArray();
+            foreach (var k in result.OpenFindingKeys) keys.Add(k);
+            model.ClashRules["previousKeys"] = keys;
+            ProjectStore.SaveModelJson(doc, Json.Write(model));
         }
 
         private static string Summary(ResultDto result, RebarWriter writer, List<string> warnings)

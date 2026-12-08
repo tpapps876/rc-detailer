@@ -135,6 +135,7 @@ DetailingRun runDetailing(const Model& model) {
     auto cover = checks::concreteCover(run.bars, concrete, covers);
     run.issues.insert(run.issues.end(), cover.begin(), cover.end());
     checks::applyApprovals(run.issues, model.clashRules.approved);
+    checks::trackFindings(run.issues, model.clashRules.previousKeys);
     auto stock = checks::stockLength(run.bars, model.standard.stockLength);
     run.issues.insert(run.issues.end(), stock.begin(), stock.end());
     return run;

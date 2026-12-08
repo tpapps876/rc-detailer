@@ -8,13 +8,15 @@ namespace RcDetailer.Revit.RevitIO
 {
     /// <summary>
     /// Shows the engine's located findings (bar clashes, cover, bars outside concrete) in a 3D
-    /// view "RCD Clashes": the bars involved drawn red and unobscured, the rest halftone, and a
+    /// view "RCD Clashes": the bars involved drawn unobscured (red: new since the last run,
+    /// orange: still open), the rest halftone, and a
     /// section box round the findings. The engine decides what is a finding; this only displays it.
     /// </summary>
     internal sealed class ClashHighlighter
     {
         private const string ViewName = "RCD Clashes";
         private static readonly Color Red = new(214, 39, 40);
+        private static readonly Color Orange = new(255, 127, 14);
         private readonly Document _doc;
 
         public ClashHighlighter(Document doc) => _doc = doc;
@@ -27,6 +29,7 @@ namespace RcDetailer.Revit.RevitIO
         {
             var findings = result.Issues.Where(i => i.Severity != "INFO" && i.Bars.Count > 0).ToList();
             var flaggedBars = new HashSet<string>(findings.SelectMany(i => i.Bars));
+            var newBars = new HashSet<string>(findings.Where(i => i.Status != "active").SelectMany(i => i.Bars));
             var rebar = new FilteredElementCollector(_doc).OfClass(typeof(Rebar)).Cast<Rebar>()
                 .Select(r => (Rebar: r, BarId: ProjectStore.BarIdOf(r)))
                 .Where(x => x.BarId != null)
@@ -36,11 +39,12 @@ namespace RcDetailer.Revit.RevitIO
             if (view == null) return;
 
             var red = new OverrideGraphicSettings().SetProjectionLineColor(Red).SetProjectionLineWeight(8);
+            var orange = new OverrideGraphicSettings().SetProjectionLineColor(Orange).SetProjectionLineWeight(8);
             var halftone = new OverrideGraphicSettings().SetHalftone(true);
             foreach (var (r, barId) in rebar)
             {
                 var flagged = flaggedBars.Contains(barId!);
-                view.SetElementOverrides(r.Id, flagged ? red : halftone);
+                view.SetElementOverrides(r.Id, !flagged ? halftone : newBars.Contains(barId!) ? red : orange);
                 r.SetUnobscuredInView(view, flagged);
                 if (flagged) Flagged.Add(r.Id);
             }
