@@ -46,7 +46,7 @@ namespace RcDetailer.Revit.Native
         }
     }
 
-    public sealed class RcdException : Exception
+    internal sealed class RcdException : Exception
     {
         public RcdNative.Status Status { get; }
 
