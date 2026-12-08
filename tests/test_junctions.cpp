@@ -221,3 +221,53 @@ TEST_CASE("Junctions: no bar clashes in the examples and junction models") {
     CHECK(clashCount(runDetailing(beamFrameWithSlab())) == 0);
     CHECK(clashCount(runDetailing(primarySecondary())) == 0);
 }
+
+namespace {
+
+// Through wall TW along X; stem SW along Y meets its side (T) or its end (L corner).
+Model wallJunction(bool corner) {
+    Model m;
+    m.elements = {{"TW", ElementKind::Wall, {{0, -100, 0}, {6000, 100, 3000}}, ""},
+                  corner ? ConcreteElement{"SW", ElementKind::Wall, {{-100, -100, 0}, {100, 4000, 3000}}, ""}
+                         : ConcreteElement{"SW", ElementKind::Wall, {{2900, 100, 0}, {3100, 4000, 3000}}, ""}};
+    m.pourRecipe = {CombineOp{{"TW", "SW"}, "W", std::nullopt}};
+    for (const char* id : {"TW", "SW"}) {
+        WallInput w;
+        w.id = w.elementId = id;  // V H12@200, H H10@200, cover 30
+        m.walls.push_back(w);
+    }
+    return m;
+}
+
+}  // namespace
+
+TEST_CASE("Junctions: wall T-junction, stem horizontals turn along the far face") {
+    const auto run = runDetailing(wallJunction(false));
+    CHECK(clashCount(run) == 0);
+    const auto sw = barsWith(run, "SW-H-");
+    CHECK(!sw.empty());
+    const Bar* h = sw[0];
+    // Turn just inside TW's far verticals: -100 + 30 + 10 + 12 + 5 = -43.
+    CHECK_NEAR(h->path[1].y, -43, 1e-9);
+    // Lap H10, C32, good bond: 1.5 x 342.3 = 513.5 -> 525; leg turns away from SW's centre.
+    CHECK(h->shape.code == "11");
+    CHECK_NEAR(h->shape.dims[1], 525, 1e-9);
+    CHECK_NEAR(h->shape.dims[0], 4020, 1e-9);  // -48 to 3970 = 4018 -> 4020
+    CHECK(h->path[0].x < h->path[1].x);         // x = 2935 face turns to -X
+    // SW horizontals sit one bar above TW's: 50 -> 60.
+    CHECK_NEAR(h->path[0].z, 60, 1e-9);
+    // SW verticals stop at TW's face: first at 100 + 30 + 10 + 6 = 146.
+    double yMin = 1e9;
+    for (const auto* b : barsWith(run, "SW-V1-")) yMin = std::min(yMin, b->path[0].y);
+    CHECK_NEAR(yMin, 146, 1e-9);
+}
+
+TEST_CASE("Junctions: wall L corner, both faces turn the same way without crossing") {
+    const auto run = runDetailing(wallJunction(true));
+    CHECK(clashCount(run) == 0);
+    const auto sw = barsWith(run, "SW-H-");
+    // Outer face (x = -65) turns at -43 back across the wall; the inner face (x = 65) one bar earlier.
+    CHECK_NEAR(sw[0]->path[1].y, -43, 1e-9);
+    CHECK_NEAR(sw[1]->path[1].y, -33, 1e-9);
+    CHECK(sw[0]->path[0].x > 0 && sw[1]->path[0].x > 0);  // both legs run along TW
+}

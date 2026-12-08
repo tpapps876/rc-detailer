@@ -29,12 +29,113 @@ struct Frame {
 
 double area(int dia) { return std::numbers::pi * dia * dia / 4.0; }
 
+const ConcreteElement* elementOf(const std::string& id, const std::vector<ConcreteElement>& elements) {
+    const auto it =
+        std::find_if(elements.begin(), elements.end(), [&](const ConcreteElement& e) { return e.id == id; });
+    return it == elements.end() ? nullptr : &*it;
+}
+
+bool headBobbed(const std::optional<SlabTopMat>& head, const Box3& box) {
+    return head && std::abs(head->topZ - box.max.z) < 1.0;
+}
+
+// Positions moved off crossing lines (towards the side with room), like slab bars off beams.
+double stepOff(double u, int dia, const std::vector<CrossingLine>& lines, double lo, double hi) {
+    for (const auto& line : lines) {
+        const double need = (dia + line.dia) / 2.0;
+        if (std::abs(u - line.u) >= need) continue;
+        const double up = line.u + need, down = line.u - need;
+        u = (u >= line.u && up <= hi) || down < lo ? up : down;
+    }
+    return u;
+}
+
 }  // namespace
 
+std::vector<double> wallHorizontalLevels(const WallInput& wall, const Box3& box, const DetailingStandard& st,
+                                         const std::optional<SlabTopMat>& head, const std::vector<Span>& keepOutZ) {
+    const auto& d = wall.design;
+    const auto& V = d.vertical;
+    const auto& H = d.horizontal;
+    // Below the lower of the head bobs (see detailWall), which cross both faces.
+    const double zMax = headBobbed(head, box)
+                            ? head->topZ - head->depth - V.dia / 2.0 - V.dia - (V.dia + H.dia) / 2.0
+                            : box.max.z - d.cover;
+    std::vector<double> out;
+    for (double nominal = box.min.z + st.firstLinkOffset; nominal <= zMax; nominal += H.spacing) {
+        double z = nominal;
+        for (int pass = 0; pass < 8; ++pass) {
+            bool moved = false;
+            for (const auto& band : keepOutZ)
+                if (z + H.dia / 2.0 > band.t0 + 1e-6 && z - H.dia / 2.0 < band.t1 - 1e-6) {
+                    z = band.t1 + H.dia / 2.0;
+                    moved = true;
+                }
+            if (!moved) break;
+        }
+        if (z <= zMax) out.push_back(z);
+    }
+    return out;
+}
+
+WallContext wallContext(const WallInput& wall, const std::vector<WallInput>& walls,
+                        const std::vector<SlabInput>& slabs, const std::vector<ConcreteElement>& elements,
+                        const DetailingStandard& st) {
+    WallContext ctx;
+    const ConcreteElement* el = elementOf(wall.elementId, elements);
+    if (!el) return ctx;
+    ctx.head = slabTopMatOver(el->box, slabs, elements);
+    const Frame f = Frame::of(el->box);
+    constexpr double kTol = 1.0;
+
+    // Does wall a's end (start or end) meet wall b's side? (b's thickness range along a.)
+    auto endMeets = [&](const Frame& a, const Frame& b, bool atStart) {
+        const double end = atStart ? a.u0 : a.u1;
+        const double across = (a.v0 + a.v1) / 2;  // a's centreline, in b's u
+        return end >= b.v0 - kTol && end <= b.v1 + kTol && across >= b.u0 - kTol && across <= b.u1 + kTol &&
+               a.z0 < b.z1 && b.z0 < a.z1;
+    };
+    auto meetsAt = [&](const Frame& a, const Frame& b) -> std::optional<bool> {
+        if (endMeets(a, b, true)) return true;
+        if (endMeets(a, b, false)) return false;
+        return std::nullopt;
+    };
+
+    for (const auto& other : walls) {
+        const ConcreteElement* oe = elementOf(other.elementId, elements);
+        if (!oe || other.id == wall.id) continue;
+        const Frame g = Frame::of(oe->box);
+        if (g.alongX == f.alongX) continue;
+        const auto mine = meetsAt(f, g), theirs = meetsAt(g, f);
+        if (!mine && !theirs) continue;
+        // Stem: the wall whose end meets the other's side; at an L corner, the shorter (then higher id).
+        const bool corner = mine && theirs;
+        const bool iAmStem = corner ? ((f.u1 - f.u0) != (g.u1 - g.u0) ? (f.u1 - f.u0) < (g.u1 - g.u0)
+                                                                         : wall.id > other.id)
+                                    : mine.has_value();
+        const auto& od = other.design;
+        if (iAmStem) {
+            const bool atStart = *mine;
+            const double s = atStart ? 1.0 : -1.0;  // into this wall
+            const double nearU = atStart ? g.v1 : g.v0, farU = atStart ? g.v0 : g.v1;
+            const double inside = od.cover + od.horizontal.dia + od.vertical.dia + wall.design.horizontal.dia / 2.0;
+            const double room = od.cover + od.horizontal.dia + od.vertical.dia;
+            ctx.ends.push_back({atStart, other.id, nearU, farU + s * inside, g.u0 + room, g.u1 - room});
+            for (double z : wallHorizontalLevels(other, oe->box, st, slabTopMatOver(oe->box, slabs, elements), {}))
+                ctx.keepOutZ.push_back({z - od.horizontal.dia / 2.0, z + od.horizontal.dia / 2.0});
+        } else {
+            // The other wall's horizontals cross this one at its two face lines.
+            const double hInset = od.cover + od.horizontal.dia / 2.0;
+            for (double u : {g.v0 + hInset, g.v1 - hInset}) ctx.crossings.push_back({u, od.horizontal.dia});
+        }
+    }
+    return ctx;
+}
+
 WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>& elements,
-                      const std::vector<Pour>& pours, const DetailingStandard& st,
-                      const std::optional<SlabTopMat>& head) {
+                      const std::vector<Pour>& pours, const DetailingStandard& st, const WallContext& ctx) {
     WallDetail out;
+    const auto& head = ctx.head;
     const auto el = std::find_if(elements.begin(), elements.end(),
                                  [&](const ConcreteElement& e) { return e.id == wall.elementId; });
     if (el == elements.end()) {
@@ -68,7 +169,15 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
     out.spliceLevels = spliceLevelsAt(mid.x, mid.y, f.z0, f.z1, pours);
     const double vInset = d.cover + H.dia + V.dia / 2.0;  // horizontals are outside
     const double faces[] = {f.v0 + vInset, f.v1 - vInset};
-    const auto uPositions = positionsAtSpacing(f.u0 + vInset, f.u1 - vInset, V.spacing);
+    // Verticals stop at the face of a wall this one frames into, and step off crossing bars.
+    double uLo = f.u0 + vInset, uHi = f.u1 - vInset;
+    for (const auto& e : ctx.ends) {
+        if (e.atStart) uLo = std::max(uLo, e.nearU + vInset);
+        else uHi = std::min(uHi, e.nearU - vInset);
+    }
+    std::vector<double> uPositions;
+    for (double u : positionsAtSpacing(uLo, uHi, V.spacing))
+        uPositions.push_back(stepOff(u, V.dia, ctx.crossings, uLo, uHi));
 
     const Pour* base = supportPourBelow(mid.x, mid.y, f.z0, pours);
     int k = 0;
@@ -94,7 +203,7 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
     }
     // Head: under a flush slab both faces bob towards the side the slab extends. The face
     // away from the slab bobs just under the top mat; the slab-side face one bar lower.
-    const bool bobbed = head && std::abs(head->topZ - f.z1) < 1.0;
+    const bool bobbed = headBobbed(head, el->box);
     double bobDir = 1.0;
     if (bobbed) {
         const double s0 = f.alongX ? head->box.min.y : head->box.min.x;
@@ -139,17 +248,35 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
             }
     }
 
-    // --- Horizontal bars: outer layer on each face, lapped at vertical joints.
+    // --- Horizontal bars: outer layer on each face, lapped at vertical joints. At an end
+    // framing into another wall they run through it and turn along its far face (L-bars).
     const double hInset = d.cover + H.dia / 2.0;
     const double hFaces[] = {f.v0 + hInset, f.v1 - hInset};
-    const double ua = f.u0 + d.cover, ub = f.u1 - d.cover;
-    // Horizontals stay below the head bobs, which cross both faces.
-    const double zHMax = bobbed ? std::min(headZ(faces[0]), headZ(faces[1])) - (V.dia + H.dia) / 2.0 : f.z1 - d.cover;
+    const WallEnd* startEnd = nullptr;
+    const WallEnd* endEnd = nullptr;
+    for (const auto& e : ctx.ends) (e.atStart ? startEnd : endEnd) = &e;
     k = 0;
-    for (double z = f.z0 + st.firstLinkOffset; z <= zHMax; z += H.spacing) {
+    for (double z : wallHorizontalLevels(wall, el->box, st, head, ctx.keepOutZ)) {
         const double lap = bs8666::roundUp(
             ec2::lapLength({H.dia, d.fck, d.fyk, ec2::goodBond(z - f.z0, height), 100.0}), st.lapRounding);
-        for (double v : hFaces) {
+        // Turned leg direction (sign along v): away from this wall's centreline, unless the
+        // through wall ends that way (an L corner), then back across.
+        auto legDir = [&](const WallEnd& e, double v) {
+            const double away = v < vm ? -1.0 : 1.0;
+            const double tip = v + away * (lap - H.dia / 2.0);
+            return (tip >= e.lo && tip <= e.hi) ? away : -away;
+        };
+        // Where a face turns: at barU, or one bar earlier when the other face's leg turns
+        // across this face (so that leg passes over this bar's corner).
+        auto turnU = [&](const WallEnd& e, double v, double other) {
+            const bool crossed = legDir(e, other) * (v - other) > 0;
+            const double s = e.atStart ? 1.0 : -1.0;
+            return e.barU + (crossed ? s * H.dia : 0.0) - s * H.dia / 2.0;  // outer face of the turn
+        };
+        for (int face = 0; face < 2; ++face) {
+            const double v = hFaces[face], other = hFaces[1 - face];
+            const double ua = startEnd ? turnU(*startEnd, v, other) : f.u0 + d.cover;
+            const double ub = endEnd ? turnU(*endEnd, v, other) : f.u1 - d.cover;
             const auto segs = splitAtJoints(f.at(ua, v, z), f.dir(), ub - ua, pours, lap);
             for (size_t s = 0; s < segs.size(); ++s) {
                 Bar bar;
@@ -157,12 +284,24 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
                 bar.memberId = wall.id;
                 bar.role = BarRole::Main;
                 bar.dia = H.dia;
-                bar.path = {f.at(ua + segs[s].from, v, z), f.at(ua + segs[s].to, v, z)};
-                bar.shape = bs8666::straight(segs[s].to - segs[s].from);
+                const double a = ua + segs[s].from, b = ua + segs[s].to;
+                const bool turnA = startEnd && segs[s].atRunStart, turnB = endEnd && segs[s].atRunEnd;
+                const double ca = turnA ? a + H.dia / 2.0 : a, cb = turnB ? b - H.dia / 2.0 : b;
+                const double legLen = lap - H.dia / 2.0;
+                if (turnA) bar.path.push_back(f.at(ca, v + legDir(*startEnd, v) * legLen, z));
+                bar.path.push_back(f.at(ca, v, z));
+                bar.path.push_back(f.at(cb, v, z));
+                if (turnB) bar.path.push_back(f.at(cb, v + legDir(*endEnd, v) * legLen, z));
+                if (turnA && turnB) bar.shape = bs8666::uBar(lap, b - a, lap);
+                else if (turnA || turnB) bar.shape = bs8666::lBar(b - a, lap);
+                else bar.shape = bs8666::straight(b - a);
                 out.bars.push_back(std::move(bar));
             }
         }
     }
+    for (const auto& e : ctx.ends)
+        out.issues.push_back({Severity::Info, wall.id,
+                              "Horizontals run into " + e.throughId + " and turn along its far face (lap length)"});
     return out;
 }
 

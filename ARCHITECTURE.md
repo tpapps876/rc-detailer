@@ -126,10 +126,11 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Column links clear the bars of beams and slab mats through the column (`ColumnContext::keepOut`): a link in a band moves down below it.
 - Starter feet and head bobs point out of the bar's own face (no foot crosses another bar); head bobs go outwards into the slab where it extends far enough, else inwards.
 - Slab bars parallel to a beam inside the slab step off the beam's bar lines (`SlabContext`), clearing its end bobs.
+- Wall T-junctions and L corners: the stem's horizontals run through the through wall and turn along its far face, just inside its far verticals, with a lap-length leg (non-contact lap with the far-face bars). Legs turn away from the stem's centre, or back across at an L corner, where the crossed face turns one bar earlier. Stem verticals stop at the through wall's face; stem horizontals sit one bar above the through wall's; the through wall's verticals step off the stem's bar lines. At an L corner the shorter wall is the stem.
 - Each detailer takes a `*Context` built from the model (`columnContext`, `beamContext`, `slabContext`, slab head for walls), so the junction rules sit in one place per member and detailers stay pure.
 - `detailing/junctions` answers the geometric questions; the engine passes the answers to each detailer, so detailers never look at other members.
 - Bar-to-bar clash check runs on every result; laps are coaxial in the prototype, so coaxial bars of the same member are treated as laps, not clashes. One warning per pair of marks.
-- Not yet: wall corners and T-junctions, openings, user override of which beam is primary.
+- Not yet: openings, user override of which beam is primary or which wall is the stem, chains of wall junctions (a stem's own keep-outs are not seen by walls framing into it).
 
 ### Laps follow pours, not elements
 - Column splice levels = the column base + the top of every Foundation/Horizontal pour the column passes through, where that pour actually casts the concrete at the column (a ground slab poured later round the column is not a splice).
@@ -143,7 +144,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 
 ## Planned modules (not built yet)
 - C++ IFC import (IfcOpenShell + Open CASCADE) replacing the Python importer once real solids are needed.
-- More junction rules: wall corners/T-junctions, openings, user junction overrides (e.g. which beam is primary).
+- More junction rules: openings, user junction overrides (e.g. which beam is primary, which wall is the stem), corner U-bar option for wall corners.
 - Sheets: a sheet/view model so styles can be set per sheet and view from the UI; Revit: map styles to rebar presentation modes and view-level visibility.
 - More styles (e.g. schematic "bar range" only, section-only views).
 - `zones/` user detailing zones with rule priority.
