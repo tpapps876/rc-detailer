@@ -92,5 +92,59 @@ class Ifc2RcdTest(unittest.TestCase):
         self.assertTrue(bolts and all(c["pour"] == "F1" for c in bolts))
 
 
+class RealShapesTest(unittest.TestCase):
+    """Round column, ramp slab and L wall: non-box solids."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.ifc = os.path.join(cls.tmp.name, "shapes.ifc")
+        make_fixture.make_shapes(cls.ifc)
+        cls.warnings = []
+        cls.model = ifc2rcd.convert(ifcopenshell.open(cls.ifc), "name", cls.warnings)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def element(self, eid):
+        return next(e for e in self.model["elements"] if e["id"] == eid)
+
+    def test_round_column_gets_a_diameter(self):
+        (c,) = self.model["columns"]
+        self.assertEqual((c["id"], c["diameter"], c["design"]["barCount"]), ("C2", 500, 8))
+        self.assertNotIn("brep", self.element("C2"))  # the engine builds the cylinder
+
+    def test_boxes_stay_boxes(self):
+        self.assertNotIn("brep", self.element("F2"))
+
+    def test_sloped_and_l_shapes_carry_their_solid(self):
+        for eid in ("RAMP", "WL"):
+            e = self.element(eid)
+            self.assertIn("CASCADE Topology", e["brep"])
+            self.assertEqual(e["brepScale"], 1000)
+        self.assertEqual(self.element("RAMP")["box"], {"min": [4000, -4000, 3000], "max": [10000, 0, 3850]})
+        self.assertFalse([w for w in self.warnings if "curved" in w])
+
+    @unittest.skipUnless(os.environ.get("RCD_BIN"), "set RCD_BIN to the rcd executable for end-to-end tests")
+    def test_end_to_end_real_shapes(self):
+        d = pathlib.Path(self.tmp.name)
+        ifc2rcd.main([self.ifc, "-o", str(d / "shapes.json"), "--ids", "name"])
+        run = subprocess.run([os.environ["RCD_BIN"], "--model", str(d / "shapes.json"), "--out", str(d / "out")],
+                             capture_output=True, text=True)
+        if "needs Open CASCADE" in run.stderr:
+            self.skipTest("rcd built without Open CASCADE")
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        result = json.loads((d / "out" / "result.json").read_text())
+        pours = {p["id"]: p for p in result["pours"]}
+        self.assertIn("pieces", pours["RAMP"])          # sloped faces
+        self.assertEqual(len(pours["WL"]["boxes"]), 2)  # L wall: two legs
+        members = {b["member"] for b in result["bars"]}
+        self.assertTrue({"C2", "RAMP", "WL/1", "WL/2"} <= members)
+        self.assertFalse([i for i in result["issues"] if i["severity"] in ("ERROR", "WARNING") and "EC2 9.6" not in i["message"]])
+        hoops = [b for b in result["bars"] if b["member"] == "C2" and b["role"] == "link"]
+        self.assertTrue(hoops and all(b["shape"]["code"] == "75" for b in hoops))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,6 +6,7 @@
 //   rcd.result/1 : pours, bars (path, shape, host pour, export host), issues, BBS
 //
 // See docs/exchange-format.md for the field-by-field description.
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -24,8 +25,16 @@ struct FormatError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
-// Throws FormatError on malformed input or a wrong schema.
-Model modelFromJson(const std::string& json);
+// Turns an element's `brep` (a real solid as Open CASCADE .brep text, from an importer) into
+// engine pieces, or nullopt (left as its box). Supplied by front ends built with rcd_occt, so
+// this layer stays free of geometry kernels.
+// `scale` converts the brep's units to mm (element `brepScale`, default 1).
+using BrepReader =
+    std::function<std::optional<Solid>(const std::string& elementId, const std::string& brep, double scale)>;
+
+// Throws FormatError on malformed input or a wrong schema. Elements with `brep` and no
+// `pieces` are converted with `readBrep` when one is given; otherwise they stay boxes.
+Model modelFromJson(const std::string& json, const BrepReader& readBrep = {});
 
 // Stable signature of what a host builds a bar from (dia, role, host pour, export host, path to
 // 0.1 mm): unchanged signature = the host may keep its rebar (update in place).

@@ -147,7 +147,7 @@ TEST_CASE("Round column: bars on a circle, shape 75 hoops, cover and clashes cle
     CHECK(hoops > 20);
     for (const auto& i : run.issues) {
         CHECK(i.severity != Severity::Error);
-        if (!i.key.empty()) CHECK(i.key.rfind("cover:C1", 0) != 0 && i.key.rfind("outside:", 0) != 0);
+        CHECK(i.key.empty());  // no clash, cover or outside findings
     }
 }
 
@@ -197,6 +197,32 @@ TEST_CASE("Sloped slab: mats follow the soffit and top with cover square to the 
     for (const auto& b : withU.bars) uBars += b.id.find("-U-") != std::string::npos;
     CHECK(uBars > 0);
     for (const auto& i : withU.issues) {
+        CHECK(i.severity != Severity::Error);
+        CHECK(i.key.empty());
+    }
+}
+
+TEST_CASE("L-shaped wall element: one wall member per straight leg, detailed clean") {
+    // One element, two legs: along X (x 0..4000, y 0..200) and along Y (x 0..200, y 200..3000), 3000 high.
+    ConcreteElement el{"WL", ElementKind::Wall, {{0, 0, 0}, {4000, 3000, 3000}}, ""};
+    el.shape = Solid({Box3{{0, 0, 0}, {4000, 200, 3000}}, Box3{{0, 200, 0}, {200, 3000, 3000}}});
+    Model m;
+    m.elements = {el};
+    m.walls = {{"WL", "WL", {}}};
+    const Model n = normalised(m);
+    CHECK(n.walls.size() == 2);
+    CHECK(n.walls.size() == 2 && n.walls[0].id == "WL/1" && n.walls[1].id == "WL/2");
+    CHECK(n.walls.size() == 2 && n.walls[1].leg && n.walls[1].leg->max.y == 3000);
+    CHECK(normalised(n).walls.size() == 2);  // idempotent
+
+    const auto run = runDetailing(m);
+    int leg1 = 0, leg2 = 0;
+    for (const auto& b : run.bars) {
+        leg1 += b.memberId == "WL/1";
+        leg2 += b.memberId == "WL/2";
+    }
+    CHECK(leg1 > 0 && leg2 > 0);
+    for (const auto& i : run.issues) {
         CHECK(i.severity != Severity::Error);
         CHECK(i.key.empty());
     }

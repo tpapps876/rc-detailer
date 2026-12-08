@@ -45,7 +45,38 @@ std::map<std::string, double> nominalCovers(const Model& model) {
 
 }  // namespace
 
-DetailingRun runDetailing(const Model& model) {
+Model normalised(const Model& in) {
+    Model m = in;
+    // Round columns: the element is the cylinder (an inscribed 32-gon) unless the host sent a shape.
+    for (const auto& c : m.columns) {
+        if (!c.column.round()) continue;
+        for (auto& e : m.elements)
+            if (e.id == c.column.elementId && e.shape.empty())
+                e.shape = Solid({roundPiece(c.column.x, c.column.y, c.column.diameter / 2, e.box.min.z, e.box.max.z)});
+    }
+    // Walls whose element is several boxes (straight legs): one member per leg.
+    std::vector<WallInput> walls;
+    for (const auto& w : m.walls) {
+        const auto el = std::find_if(m.elements.begin(), m.elements.end(),
+                                     [&](const ConcreteElement& e) { return e.id == w.elementId; });
+        if (w.leg || el == m.elements.end() || el->shape.pieces().size() < 2 || !el->shape.isBoxes()) {
+            walls.push_back(w);
+            continue;
+        }
+        int i = 0;
+        for (const auto& piece : el->shape.pieces()) {
+            WallInput leg = w;
+            leg.id = w.id + "/" + std::to_string(++i);
+            leg.leg = piece.bounds();
+            walls.push_back(std::move(leg));
+        }
+    }
+    m.walls = std::move(walls);
+    return m;
+}
+
+DetailingRun runDetailing(const Model& input) {
+    const Model model = normalised(input);
     DetailingRun run;
     run.elements = model.elements;
     {

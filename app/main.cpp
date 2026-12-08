@@ -59,7 +59,7 @@ int main(int argc, char** argv) {
         }
 
         const std::string modelText = modelPath.empty() ? "" : rcd::cli::readFile(modelPath);
-        rcd::Model model = modelPath.empty() ? rcd::cli::example(exampleName) : rcd::exchange::modelFromJson(modelText);
+        rcd::Model model = modelPath.empty() ? rcd::cli::example(exampleName) : rcd::cli::readModel(modelText);
         if (!previousPath.empty())
             model.clashRules.previousKeys = rcd::exchange::openFindingKeysFromResult(rcd::cli::readFile(previousPath));
         return rcd::cli::exitCodeOf(rcd::cli::runAndWrite(model, modelText, outDir, styleOverride));

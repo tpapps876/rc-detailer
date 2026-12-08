@@ -11,7 +11,7 @@ Revit add-in ──rcd.model/1──► rcd_capi.dll (rcd_run) ──rcd.result/
 
 | Field | Meaning |
 |---|---|
-| `elements[]` | Concrete elements: `id`, `kind` (`Foundation`, `Pad`, `Column`, `Wall`, `Beam`, `Slab`), `box` {`min`,`max`} (bounds), `externalId` (Revit UniqueId / IFC GlobalId), optional `pieces[]` (real shape as convex pieces, see Geometry; absent = the box). From Revit, `id` = UniqueId. |
+| `elements[]` | Concrete elements: `id`, `kind` (`Foundation`, `Pad`, `Column`, `Wall`, `Beam`, `Slab`), `box` {`min`,`max`} (bounds), `externalId` (Revit UniqueId / IFC GlobalId), optional `pieces[]` (real shape as convex pieces, see Geometry; absent = the box), or optional `brep` (the real solid as Open CASCADE .brep text) with `brepScale` (factor to mm, default 1): front ends built with Open CASCADE turn it into pieces (curved solids stay boxes, with a warning). From Revit, `id` = UniqueId. |
 | `pourRecipe[]` | The user's hosts, as replayable operations (below). Stored in the Revit project, replayed on every run so pours survive model edits. |
 | `columns[]` | Column members: `id`, `elementId`, `x`, `y`, `b`, `h`, `zBase`, `zTop`, optional `diameter` (round column: bars on a circle, shape 75 hoops), `design` {`barDia`, `barsAlongB`, `barsAlongH`, `barCount` (round columns, default 6, EC2 9.5.2(4) min 4), `linkDia`, `cover`, `fck`, `fyk`}. |
 | `beams[]` | Beam members: `id`, `elementId` (geometry comes from that element; span along its longer plan side), `design` {`bottom` {`count`,`dia`}, `top` {`count`,`dia`}, `linkDia`, `linkSpacing`, `cover`, `fck`, `fyk`}. |
@@ -39,6 +39,7 @@ Every element starts as its own pour (pour id = element id). Then, in order:
 
 ### Geometry
 - A **plane** is {`normal` [x, y, z], `offset`}: the points with normal · p = offset (normal unit length; any length is normalised on input). Its -ve side is "below". On input {`normal`, `point`} is also accepted.
+- The engine details what it can see: a wall element made of several straight box pieces (an L or T in one element) is detailed as one wall member per leg (`<id>/1`, `<id>/2`, ...); a round column's element without pieces is its cylinder (an inscribed 32-gon). Bars and findings name the leg members.
 - A **piece** is a convex volume: {`box` {`min`, `max`}, `cuts[]` (planes; optional)}: the box less everything above any cut. A piece with no cuts is its box. Sloped soffits, raking joints and polygonal or round sections (as polygons) are pieces; a non-convex shape is several pieces.
 
 ## `rcd.result/1` (engine → host)

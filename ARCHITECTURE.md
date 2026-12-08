@@ -5,7 +5,7 @@ Host-independent RC detailing engine. A bar's host is the **pour it is cast in**
 ## Principles
 
 - **Core has no I/O, UI or host-app code.** The engine is a library; CLI, desktop UI and the Revit add-in are thin front ends.
-- **Dependencies point one way:** `app → project → exchange → io → core`, `capi → exchange`, `examples → core`, `occt → core`. Core never includes from any other module.
+- **Dependencies point one way:** `app → project → exchange → io → core`, `capi → exchange`, `examples → core`, `app → occt → core`. Core never includes from any other module.
 - **Every host app (Revit, IFC, UI) talks to the engine through one contract:** versioned JSON over a tiny C ABI ([docs/exchange-format.md](docs/exchange-format.md)). No host-app types cross into the engine.
 - **Third-party libraries stay at the edges.** Core has no dependencies; `exchange` uses nlohmann/json; `project` uses SQLite (optional, `RCD_WITH_PROJECT`); `occt` uses Open CASCADE (optional, `RCD_WITH_OCCT`).
 - **Rules are pure functions** (`codes/`): EC2 UK NA and BS 8666 values in, numbers out. Easy to test against hand calcs.
@@ -163,6 +163,8 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - `elementCuts` works on pieces: a raking joint gives a tilted cut (`partCuts[].cuts[]` with `axis: tilted`); Revit divides parts along its trace when the plane is square to the element's thickness.
 - Round columns (`Column::diameter`): bars equally spaced on the circle (`ColumnDesign::barCount`, EC2 9.5.2(4) at least 4), links are BS 8666 shape 75 hoops (A = outside diameter, B = a full tension lap of the link bar, L = pi (A - d) + B); starter feet and bobs point radially. The element's shape is `roundPiece`.
 - Sloped slabs: the slab detailer reads the soffit and top planes from the element's pieces; mats follow them (bars stay straight, along X / Y in plan), depths are square to each face (vertical offset = depth x sec slope), laps run along the 3D bar, free-edge U-bar legs follow the faces with a vertical back. Flat slabs are unchanged byte for byte.
+- `normalised(model)` (engine.hpp) is the model as detailed: round columns' elements get their cylinder; a wall element of several straight box legs becomes one wall member per leg (`WallInput::leg`), so L / T walls in one element get corner and tee details. `runDetailing`, the CLI and the C API all use it.
+- Import edge: the IFC importer sends non-box solids as `brep` (from IfcOpenShell's Open CASCADE kernel) and round columns as a diameter; `rcd` built with `RCD_WITH_OCCT` turns breps into pieces through the `exchange::BrepReader` hook (exchange stays kernel-free). Revit's `ShapeExporter` does the same decomposition with the Revit API (`BooleanOperationsUtils.CutWithHalfSpace` along re-entrant faces) and sends `pieces`; cylinders become round columns.
 - Elements carry an optional real shape (`ConcreteElement::shape`, JSON `pieces[]`); empty = the box. Pours built from an element take its shape.
 - Edge conversion (`occt/`, `rcd_occt`, optional `RCD_WITH_OCCT`, depends on core only; no OCCT type in its header): `occt::Shape` answers the same queries on Open CASCADE solids (tests prove parity with `Solid`) and `Shape::asPieces` turns any planar solid into engine pieces by splitting along re-entrant face planes until each part is convex (volume-checked). Curved solids return none: importers recognise those members (round columns) instead.
 

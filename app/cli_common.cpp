@@ -14,6 +14,9 @@
 #include "rcd/io/pour_view_svg.hpp"
 #include "rcd/io/schedule.hpp"
 #include "rcd/io/svg_elevation.hpp"
+#ifdef RCD_WITH_OCCT
+#include "rcd/occt/shape.hpp"
+#endif
 
 namespace fs = std::filesystem;
 
@@ -33,6 +36,28 @@ void writeFile(const fs::path& p, const std::string& text) {
     f << text;
 }
 
+Model readModel(const std::string& modelText) {
+    const exchange::BrepReader reader = [](const std::string& id, const std::string& brep,
+                                           double scale) -> std::optional<Solid> {
+#ifdef RCD_WITH_OCCT
+        try {
+            auto pieces = occt::Shape::readBrep(brep).scaled(scale).asPieces();
+            if (!pieces) std::cerr << "Element " << id << ": curved faces; using its box\n";
+            return pieces;
+        } catch (const std::exception& e) {
+            std::cerr << "Element " << id << ": " << e.what() << "; using its box\n";
+            return std::nullopt;
+        }
+#else
+        (void)brep;
+        (void)scale;
+        std::cerr << "Element " << id << ": real shape needs Open CASCADE (build with RCD_WITH_OCCT); using its box\n";
+        return std::nullopt;
+#endif
+    };
+    return exchange::modelFromJson(modelText, reader);
+}
+
 Model example(const std::string& name) {
     if (name == "column") return examples::twoStoreyColumn();
     if (name == "beam") return examples::beamFrame();
@@ -40,8 +65,9 @@ Model example(const std::string& name) {
     throw std::runtime_error("Unknown example: " + name + " (column, beam, wall)");
 }
 
-DetailingRun runAndWrite(const Model& model, const std::string& modelText, const fs::path& outDir,
+DetailingRun runAndWrite(const Model& input, const std::string& modelText, const fs::path& outDir,
                          const std::string& styleOverride) {
+    const Model model = normalised(input);  // what the run details (wall legs, round columns)
     io::PresentationSettings presentation =
         modelText.empty() ? io::PresentationSettings{} : exchange::presentationFromJson(modelText);
     if (!styleOverride.empty()) {

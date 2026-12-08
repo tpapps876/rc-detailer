@@ -3,24 +3,28 @@
     python ifc2rcd.py model.ifc -o model.json [--recipe saved.json] [--ids guid|name]
 
 * Concrete elements (footings, columns, walls, beams, slabs) -> `elements` (world AABB, mm).
+  Elements that are not boxes also carry their real solid as `brep` (Open CASCADE text, metres,
+  `brepScale` 1000): rcd built with Open CASCADE turns it into convex pieces (sloped slabs, L walls,
+  raking faces). Round columns are recognised from their geometry and get a `diameter` instead.
 * Columns -> `columns`, design from the `RCD_ColumnDesign` property set if present.
 * Cast-ins (anchor bolts, anchor plates, base plates, anything with `RCD_CastIn.Type`) -> `castIns`.
 * Openings (IfcOpeningElement voiding a concrete element) -> `openings`.
 * `--recipe` merges the user's pour recipe, detail groups, junction overrides, drawing styles and standard from a saved
   rcd.model/1 file, so pours are re-applied to the fresh geometry (same as the Revit add-in).
 
-Prototype limits: bounding boxes only, rectangular columns. A C++ importer replaces this
-when the Open CASCADE kernel lands (see ARCHITECTURE.md).
+Curved solids other than round columns fall back to their bounding box (rcd warns).
 """
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import multiprocessing
 import sys
 
 import ifcopenshell
 import ifcopenshell.geom
+import ifcopenshell.ifcopenshell_wrapper
 import ifcopenshell.util.element as uel
 
 SCHEMA = "rcd.model/1"
@@ -66,24 +70,59 @@ def is_concrete(e) -> bool:
     return any("concrete" in ((m.Name or "") + " " + (getattr(m, "Category", None) or "")).lower() for m in mats)
 
 
-def bounding_boxes(f, products) -> dict[int, tuple[list[float], list[float]]]:
-    """World-space AABB in mm per product id."""
+class Geometry:
+    """World-space bounds (mm) of a product, whether it is exactly its box, and the radius (mm)
+    when it is a vertical cylinder (a round column)."""
+
+    def __init__(self, verts):
+        xs, ys, zs = verts[0::3], verts[1::3], verts[2::3]
+        self.min = [min(xs) * 1000, min(ys) * 1000, min(zs) * 1000]
+        self.max = [max(xs) * 1000, max(ys) * 1000, max(zs) * 1000]
+        tol = 1e-6  # m
+        self.is_box = all(
+            any(abs(v - e) <= tol for e in (lo / 1000, hi / 1000))
+            for axis, lo, hi in zip((xs, ys, zs), self.min, self.max) for v in axis)
+        cx, cy = (self.min[0] + self.max[0]) / 2000, (self.min[1] + self.max[1]) / 2000
+        radii = [((x - cx) ** 2 + (y - cy) ** 2) ** 0.5 for x, y in zip(xs, ys)]
+        angles = {round(math.atan2(y - cy, x - cx), 3) for x, y in zip(xs, ys)}
+        self.radius = None
+        if not self.is_box and len(angles) >= 12 and max(radii) - min(radii) <= 1e-3:
+            self.radius = round(sum(radii) / len(radii) * 1000, 1)
+
+
+def geometries(f, products) -> dict[int, Geometry]:
+    """Geometry per product id."""
     settings = ifcopenshell.geom.settings()
     settings.set("use-world-coords", True)
-    boxes = {}
+    out = {}
     if not products:
-        return boxes
+        return out
     it = ifcopenshell.geom.iterator(settings, f, max(1, multiprocessing.cpu_count()), include=products)
     if it.initialize():
         while True:
             shape = it.get()
-            v = shape.geometry.verts
-            xs, ys, zs = v[0::3], v[1::3], v[2::3]
-            boxes[shape.id] = ([min(xs) * 1000, min(ys) * 1000, min(zs) * 1000],
-                               [max(xs) * 1000, max(ys) * 1000, max(zs) * 1000])
+            out[shape.id] = Geometry(shape.geometry.verts)
             if not it.next():
                 break
-    return boxes
+    return out
+
+
+def breps(f, products) -> dict[int, str]:
+    """Open CASCADE .brep text (world coordinates, metres) per product id."""
+    settings = ifcopenshell.geom.settings()
+    settings.set("use-world-coords", True)
+    settings.set("iterator-output", ifcopenshell.ifcopenshell_wrapper.SERIALIZED)
+    out = {}
+    if not products:
+        return out
+    it = ifcopenshell.geom.iterator(settings, f, 1, include=products, geometry_library="opencascade")
+    if it.initialize():
+        while True:
+            shape = it.get()
+            out[shape.id] = shape.geometry.brep_data
+            if not it.next():
+                break
+    return out
 
 
 def rounded(p):
@@ -106,7 +145,9 @@ def convert(f, ids: str = "guid", warnings: list[str] | None = None) -> dict:
             candidates.append((e, kind, cast, psets))
     openings = [o for o in f.by_type("IfcOpeningElement") if o.VoidsElements]
 
-    boxes = bounding_boxes(f, [c[0] for c in candidates] + openings)
+    geom = geometries(f, [c[0] for c in candidates] + openings)
+    solids = breps(f, [c[0] for c in candidates
+                       if c[1] and c[0].id() in geom and not geom[c[0].id()].is_box and geom[c[0].id()].radius is None])
     element_ids: dict[int, str] = {}  # IFC entity id -> rcd element id
     names = [c[0].Name for c in candidates if c[1]]
     used: set[str] = set()
@@ -119,10 +160,11 @@ def convert(f, ids: str = "guid", warnings: list[str] | None = None) -> dict:
         return e.GlobalId
 
     for e, kind, cast, psets in candidates:
-        if e.id() not in boxes:
+        if e.id() not in geom:
             warnings.append(f"{e.is_a()} {e.GlobalId} has no geometry, skipped")
             continue
-        mn, mx = boxes[e.id()]
+        g = geom[e.id()]
+        mn, mx = g.min, g.max
         box = {"min": rounded(mn), "max": rounded(mx)}
         if cast:
             model["castIns"].append({"id": e.Name or e.GlobalId, "type": cast, "box": box,
@@ -133,10 +175,16 @@ def convert(f, ids: str = "guid", warnings: list[str] | None = None) -> dict:
         if eid in used:
             eid = e.GlobalId
         used.add(eid)
-        model["elements"].append({"id": eid, "kind": kind, "box": box, "externalId": e.GlobalId})
+        element = {"id": eid, "kind": kind, "box": box, "externalId": e.GlobalId}
+        if e.id() in solids:
+            element["brep"] = solids[e.id()]
+            element["brepScale"] = 1000
+        elif not g.is_box and not (kind == "Column" and g.radius):
+            warnings.append(f"{e.is_a()} {eid}: curved shape, using its bounding box")
+        model["elements"].append(element)
         element_ids[e.id()] = eid
         if kind == "Column":
-            model["columns"].append(column(eid, mn, mx, psets, warnings))
+            model["columns"].append(column(eid, mn, mx, psets, warnings, g.radius))
         elif kind == "Beam":
             model["beams"].append(beam(eid, psets, warnings))
         elif kind == "Slab":
@@ -149,28 +197,29 @@ def convert(f, ids: str = "guid", warnings: list[str] | None = None) -> dict:
         host = o.VoidsElements[0].RelatingBuildingElement
         if host.id() not in element_ids:
             continue
-        if o.id() not in boxes:
+        if o.id() not in geom:
             warnings.append(f"Opening {o.GlobalId} has no geometry, skipped")
             continue
-        mn, mx = boxes[o.id()]
+        mn, mx = geom[o.id()].min, geom[o.id()].max
         model["openings"].append({"id": o.Name or o.GlobalId, "element": element_ids[host.id()],
                                   "box": {"min": rounded(mn), "max": rounded(mx)}, "externalId": o.GlobalId})
     return model
 
 
-def column(eid, mn, mx, psets, warnings) -> dict:
+def column(eid, mn, mx, psets, warnings, radius=None) -> dict:
     d = psets.get("RCD_ColumnDesign")
     design = {}
     if d:
         for src, dst in [("BarDia", "barDia"), ("BarsAlongB", "barsAlongB"), ("BarsAlongH", "barsAlongH"),
+                         ("BarCount", "barCount"),
                          ("LinkDia", "linkDia"), ("Cover", "cover"), ("Fck", "fck"), ("Fyk", "fyk")]:
             if src in d:
                 design[dst] = d[src]
     else:
         warnings.append(f"Column {eid}: no RCD_ColumnDesign property set, using defaults")
-    return {"id": eid, "elementId": eid, "x": round((mn[0] + mx[0]) / 2, 1), "y": round((mn[1] + mx[1]) / 2, 1),
+    return {"id": eid, "elementId": eid, "x": round((mn[0] + mx[0]) / 2, 1) + 0.0, "y": round((mn[1] + mx[1]) / 2, 1) + 0.0,
             "b": round(mx[0] - mn[0], 1), "h": round(mx[1] - mn[1], 1), "zBase": round(mn[2], 1),
-            "zTop": round(mx[2], 1), "design": design}
+            "zTop": round(mx[2], 1), "design": design, **({"diameter": round(2 * radius, 1)} if radius else {})}
 
 
 def beam(eid, psets, warnings) -> dict:

@@ -69,5 +69,58 @@ def make(path):
     f.write(path)
 
 
+def make_shapes(path):
+    """Real (non-box) shapes: a round column C2 on a pad F2, a ramp slab RAMP rising 1 in 10
+    along X (250 thick vertically), and an L-shaped wall WL (two 200 thick legs, 3000 high)."""
+    f = ifcopenshell.api.run("project.create_file", version="IFC4")
+    project = run("root.create_entity", f, ifc_class="IfcProject", name="RCD shapes")
+    run("unit.assign_unit", f, length={"is_metric": True, "raw": "MILLIMETERS"})
+    model = run("context.add_context", f, context_type="Model")
+    body = run("context.add_context", f, context_type="Model", context_identifier="Body",
+               target_view="MODEL_VIEW", parent=model)
+    storey = run("root.create_entity", f, ifc_class="IfcBuildingStorey", name="GF")
+    run("aggregate.assign_object", f, relating_object=project, products=[storey])
+
+    def place(e, solid, props=None):
+        rep = f.create_entity("IfcShapeRepresentation", ContextOfItems=body, RepresentationIdentifier="Body",
+                              RepresentationType="SweptSolid", Items=[solid])
+        e.Representation = f.create_entity("IfcProductDefinitionShape", Representations=[rep])
+        run("geometry.edit_object_placement", f, product=e, matrix=np.eye(4), is_si=True)
+        run("spatial.assign_container", f, relating_structure=storey, products=[e])
+        for pset, values in (props or {}).items():
+            p = run("pset.add_pset", f, product=e, name=pset)
+            run("pset.edit_pset", f, pset=p, properties=values)
+
+    def axis(origin, z=(0.0, 0.0, 1.0), x=(1.0, 0.0, 0.0)):
+        return f.create_entity("IfcAxis2Placement3D", Location=f.create_entity("IfcCartesianPoint", origin),
+                               Axis=f.create_entity("IfcDirection", z), RefDirection=f.create_entity("IfcDirection", x))
+
+    def polygon(points):
+        pts = [f.create_entity("IfcCartesianPoint", (float(x), float(y))) for x, y in points]
+        return f.create_entity("IfcArbitraryClosedProfileDef", ProfileType="AREA",
+                               OuterCurve=f.create_entity("IfcPolyline", pts + [pts[0]]))
+
+    def extrude(profile, position, depth):
+        return f.create_entity("IfcExtrudedAreaSolid", SweptArea=profile, Position=position,
+                               ExtrudedDirection=f.create_entity("IfcDirection", (0.0, 0.0, 1.0)), Depth=depth)
+
+    pad = run("root.create_entity", f, ifc_class="IfcFooting", name="F2", predefined_type="PAD_FOOTING")
+    place(pad, extrude(f.create_entity("IfcRectangleProfileDef", ProfileType="AREA", XDim=1500.0, YDim=1500.0),
+                       axis((0.0, 0.0, -600.0)), 600.0))
+    col = run("root.create_entity", f, ifc_class="IfcColumn", name="C2", predefined_type="COLUMN")
+    place(col, extrude(f.create_entity("IfcCircleProfileDef", ProfileType="AREA", Radius=250.0),
+                       axis((0.0, 0.0, 0.0)), 3000.0),
+          {"RCD_ColumnDesign": {"BarDia": 20, "BarCount": 8, "LinkDia": 8, "Cover": 40.0}})
+    # Ramp: side profile in XZ (local x = world X, local y = world Z), extruded along world -Y.
+    ramp = run("root.create_entity", f, ifc_class="IfcSlab", name="RAMP", predefined_type="FLOOR")
+    place(ramp, extrude(polygon([(4000, 3000), (10000, 3600), (10000, 3850), (4000, 3250)]),
+                        axis((0.0, 0.0, 0.0), z=(0.0, -1.0, 0.0)), 4000.0))
+    # L wall in plan: leg along X (x 0..4000, y 6000..6200) and along Y (x 0..200, y 6000..9000).
+    wall = run("root.create_entity", f, ifc_class="IfcWall", name="WL", predefined_type="SOLIDWALL")
+    place(wall, extrude(polygon([(0, 6000), (4000, 6000), (4000, 6200), (200, 6200), (200, 9000), (0, 9000)]),
+                        axis((0.0, 0.0, 0.0)), 3000.0))
+    f.write(path)
+
+
 if __name__ == "__main__":
     make(sys.argv[1] if len(sys.argv) > 1 else "fixture.ifc")

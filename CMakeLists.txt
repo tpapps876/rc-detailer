@@ -119,6 +119,10 @@ if(RCD_WITH_PROJECT)
   target_link_libraries(rcd PRIVATE rcd_project)
   target_compile_definitions(rcd PRIVATE RCD_WITH_PROJECT)
 endif()
+if(RCD_WITH_OCCT)
+  target_link_libraries(rcd PRIVATE rcd_occt)
+  target_compile_definitions(rcd PRIVATE RCD_WITH_OCCT)
+endif()
 rcd_set_warnings(rcd)
 
 # --- tests

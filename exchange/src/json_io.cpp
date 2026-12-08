@@ -305,7 +305,7 @@ DetailingStandard standardFromJson(const json& j) {
 
 }  // namespace
 
-Model modelFromJson(const std::string& text) {
+Model modelFromJson(const std::string& text, const BrepReader& readBrep) {
     try {
         const json j = json::parse(text);
         if (j.value("schema", "") != kModelSchema)
@@ -318,6 +318,9 @@ Model modelFromJson(const std::string& text) {
                 std::vector<Piece> pieces;
                 for (const auto& p : e["pieces"]) pieces.push_back(pieceFrom(p));
                 el.shape = Solid(std::move(pieces));
+            } else if (e.contains("brep") && readBrep) {
+                if (auto shape = readBrep(el.id, e["brep"].get<std::string>(), e.value("brepScale", 1.0)))
+                    el.shape = std::move(*shape);
             }
             m.elements.push_back(std::move(el));
         }
@@ -676,7 +679,7 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
 }
 
 std::string runFromJson(const std::string& modelJson) {
-    const Model m = modelFromJson(modelJson);
+    const Model m = normalised(modelFromJson(modelJson));
     const DetailingRun run = runDetailing(m);
     const auto saved = drawingSetFromJson(modelJson);
     return resultToJson(run, m, saved ? *saved : io::defaultDrawingSet(run, m), presentationFromJson(modelJson));

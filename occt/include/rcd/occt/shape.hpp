@@ -31,6 +31,7 @@ public:
     // (a sloped slab).
     static Shape slab(const std::vector<Vec3>& soffit, double thickness);
     static Shape readBrep(const std::string& text);  // OCCT .brep text
+    Shape scaled(double factor) const;               // about the origin (metres -> mm: 1000)
     std::string writeBrep() const;
 
     bool empty() const;

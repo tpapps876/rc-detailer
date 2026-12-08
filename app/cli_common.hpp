@@ -10,6 +10,11 @@ namespace rcd::cli {
 std::string readFile(const std::filesystem::path& p);
 void writeFile(const std::filesystem::path& p, const std::string& text);
 
+// Reads model JSON, turning element breps into pieces when built with Open CASCADE
+// (RCD_WITH_OCCT); otherwise, or when a solid has curved faces, the element stays its box and a
+// warning is printed.
+Model readModel(const std::string& modelText);
+
 // Built-in example model by name (column, beam, wall); throws for anything else.
 Model example(const std::string& name);
 

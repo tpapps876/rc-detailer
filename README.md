@@ -68,6 +68,7 @@ python tools/ifc2rcd/ifc2rcd.py model.ifc -o model.json --recipe my-pours.json
 - Footings, columns, walls, beams and slabs (concrete or no material) become elements; columns become members (design from the `RCD_ColumnDesign` property set).
 - Anchor bolts, anchor plates, base plates and anything with `RCD_CastIn.Type` become cast-ins.
 - Openings (`IfcOpeningElement` voiding a wall or slab) become openings: bars stop at them and trimmers, corner diagonals and (walls) U-bars are added.
+- Real shapes: sloped slabs, raking faces and L-shaped walls are sent as solids and detailed on their true geometry when `rcd` is built with `-DRCD_WITH_OCCT=ON` (otherwise they fall back to their bounding box, with a warning). Round columns are recognised and detailed with bars on a circle and shape 75 hoops (`BarCount` in `RCD_ColumnDesign`).
 - `--recipe` re-applies your saved pours, detail groups and standard to the fresh geometry. `--ids name` uses element names as ids (readable recipes); the default is GlobalIds.
 
 ## Revit add-in (Revit 2025+)
@@ -96,6 +97,6 @@ Beam design: `RCD Bottom Count`, `RCD Bottom Dia`, `RCD Top Count`, `RCD Top Dia
 
 Slab design: `RCD B1 Dia`, `RCD B1 Spacing` (and B2, T1, T2), `RCD Cover`, `RCD fck`; IFC `RCD_SlabDesign` (`B1Dia`, `B1Spacing`, ..., `CoverBottom`, `CoverTop`, `Fck`). Wall design: `RCD Vertical Dia/Spacing`, `RCD Horizontal Dia/Spacing`, `RCD Cover`, `RCD fck`; IFC `RCD_WallDesign` (`VerticalDia`, `VerticalSpacing`, `HorizontalDia`, `HorizontalSpacing`, `Cover`, `Fck`).
 
-Column design comes from optional instance parameters `RCD Bar Dia`, `RCD Bars Along B`, `RCD Bars Along H`, `RCD Link Dia`, `RCD Cover`, `RCD fck`.
+Column design comes from optional instance parameters `RCD Bar Dia`, `RCD Bars Along B`, `RCD Bars Along H`, `RCD Bar Count` (round columns), `RCD Link Dia`, `RCD Cover`, `RCD fck`. Elements that are not boxes (sloped floors, raking faces) are sent with their real shape; round columns are recognised from their geometry.
 
 The example is a 400×400 column (8H20, H8 links, C32/40) on a pad base, through a level 1 slab (cast in two bays split by a break line) to a roof slab.

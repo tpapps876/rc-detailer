@@ -303,9 +303,13 @@ ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::v
             const double sweep = 2 * kPi + hoopLap / rl;
             constexpr int kSegments = 36;
             const int n = static_cast<int>(std::ceil(kSegments * sweep / (2 * kPi)));
+            // Circumscribed polygon: every chord touches the true circle at its middle, so the
+            // hoop never comes closer to the main bars than the circle does.
+            const double rv = rl / std::cos(sweep / n / 2);
             for (int i = 0; i <= n; ++i) {
                 const double a = sweep * i / n;
-                bar.path.push_back({col.x + rl * std::cos(a), col.y + rl * std::sin(a), z});
+                const double r = i == 0 || i == n ? rl : rv;  // ends on the circle
+                bar.path.push_back({col.x + r * std::cos(a), col.y + r * std::sin(a), z});
             }
             bar.shape = bs8666::circularLink(col.diameter - 2 * d.cover, hoopLap);
         } else {

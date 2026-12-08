@@ -7,7 +7,8 @@ namespace RcDetailer.Revit.RevitIO
     /// <summary>
     /// Revit → engine: concrete elements and column members.
     /// Element ids are Revit UniqueIds so the stored pour recipe stays valid across sessions.
-    /// Prototype limits: axis-aligned bounding boxes, rectangular columns.
+    /// Elements that are not boxes also send their real shape as convex pieces (ShapeExporter);
+    /// round columns send a diameter.
     /// </summary>
     internal static class ConcreteExporter
     {
@@ -24,6 +25,7 @@ namespace RcDetailer.Revit.RevitIO
         public const string ParamBarDia = "RCD Bar Dia";
         public const string ParamBarsAlongB = "RCD Bars Along B";
         public const string ParamBarsAlongH = "RCD Bars Along H";
+        public const string ParamBarCount = "RCD Bar Count";  // round columns
         public const string ParamLinkDia = "RCD Link Dia";
         public const string ParamCover = "RCD Cover";
         public const string ParamFck = "RCD fck";
@@ -62,8 +64,19 @@ namespace RcDetailer.Revit.RevitIO
                         ExternalId = e.UniqueId,
                         Box = new BoxDto { Min = Units.ToMm(bb.Min), Max = Units.ToMm(bb.Max) },
                     };
+                    var shape = ShapeExporter.Of(e, dto.Box, $"{kind} {e.Name}", warnings);
+                    if (shape.Diameter == null) dto.Pieces = shape.Pieces;
                     model.Elements.Add(dto);
-                    if (kind == "Column") model.Columns.Add(ToColumn(e, dto, warnings));
+                    if (kind == "Column")
+                    {
+                        var column = ToColumn(e, dto, warnings);
+                        if (shape.Diameter is { } dia)
+                        {
+                            column.Diameter = dia;
+                            column.B = column.H = dia;
+                        }
+                        model.Columns.Add(column);
+                    }
                     if (kind == "Beam") model.Beams.Add(ToBeam(e, dto, warnings));
                     if (kind == "Slab") model.Slabs.Add(ToSlab(e, dto, warnings));
                     if (kind == "Wall") model.Walls.Add(ToWall(e, dto, warnings));
@@ -117,6 +130,7 @@ namespace RcDetailer.Revit.RevitIO
             d.BarDia = ReadInt(e, ParamBarDia, d.BarDia, ref found);
             d.BarsAlongB = ReadInt(e, ParamBarsAlongB, d.BarsAlongB, ref found);
             d.BarsAlongH = ReadInt(e, ParamBarsAlongH, d.BarsAlongH, ref found);
+            d.BarCount = ReadInt(e, ParamBarCount, d.BarCount, ref found);
             d.LinkDia = ReadInt(e, ParamLinkDia, d.LinkDia, ref found);
             d.Cover = ReadInt(e, ParamCover, (int)d.Cover, ref found);
             d.Fck = ReadInt(e, ParamFck, d.Fck, ref found);

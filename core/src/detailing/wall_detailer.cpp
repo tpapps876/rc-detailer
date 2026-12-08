@@ -89,8 +89,9 @@ WallContext wallContext(const WallInput& wall, const Model& model) {
         if (o.elementId == wall.elementId) ctx.openings.push_back(o);
     const ConcreteElement* el = elementOf(wall.elementId, elements);
     if (!el) return ctx;
-    ctx.head = slabTopMatOver(el->box, slabs, elements);
-    const Frame f = Frame::of(el->box);
+    const Box3 box = wall.leg.value_or(el->box);
+    ctx.head = slabTopMatOver(box, slabs, elements);
+    const Frame f = Frame::of(box);
     constexpr double kTol = 1.0;
 
     // Does wall a's end (start or end) meet wall b's side? (b's thickness range along a.)
@@ -109,7 +110,8 @@ WallContext wallContext(const WallInput& wall, const Model& model) {
     for (const auto& other : walls) {
         const ConcreteElement* oe = elementOf(other.elementId, elements);
         if (!oe || other.id == wall.id) continue;
-        const Frame g = Frame::of(oe->box);
+        const Box3 obox = other.leg.value_or(oe->box);
+        const Frame g = Frame::of(obox);
         if (g.alongX == f.alongX) continue;
         const auto mine = meetsAt(f, g), theirs = meetsAt(g, f);
         if (!mine && !theirs) continue;
@@ -128,7 +130,7 @@ WallContext wallContext(const WallInput& wall, const Model& model) {
             const double inside = od.cover + od.horizontal.dia + od.vertical.dia + wall.design.horizontal.dia / 2.0;
             const double room = od.cover + od.horizontal.dia + od.vertical.dia;
             ctx.ends.push_back({atStart, other.id, nearU, farU + s * inside, g.u0 + room, g.u1 - room});
-            for (double z : wallHorizontalLevels(other, oe->box, st, slabTopMatOver(oe->box, slabs, elements), {}))
+            for (double z : wallHorizontalLevels(other, obox, st, slabTopMatOver(obox, slabs, elements), {}))
                 ctx.keepOutZ.push_back({z - od.horizontal.dia / 2.0, z + od.horizontal.dia / 2.0});
         } else {
             // The other wall's horizontals cross this one at its two face lines.
@@ -149,7 +151,8 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
         out.issues.push_back({Severity::Error, wall.id, "Wall element " + wall.elementId + " not found"});
         return out;
     }
-    const Frame f = Frame::of(el->box);
+    const Box3 box = wall.leg.value_or(el->box);
+    const Frame f = Frame::of(box);
     const auto& d = wall.design;
     const auto& V = d.vertical;
     const auto& H = d.horizontal;
@@ -210,7 +213,7 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
     }
     // Head: under a flush slab both faces bob towards the side the slab extends. The face
     // away from the slab bobs just under the top mat; the slab-side face one bar lower.
-    const bool bobbed = headBobbed(head, el->box);
+    const bool bobbed = headBobbed(head, box);
     double bobDir = 1.0;
     if (bobbed) {
         const double s0 = f.alongX ? head->box.min.y : head->box.min.x;
@@ -266,7 +269,7 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
     for (const auto& e : ctx.ends) (e.atStart ? startEnd : endEnd) = &e;
     k = 0;
     std::set<const WallEnd*> uCornerEnds;
-    for (double z : wallHorizontalLevels(wall, el->box, st, head, ctx.keepOutZ)) {
+    for (double z : wallHorizontalLevels(wall, box, st, head, ctx.keepOutZ)) {
         const double lap = bs8666::roundUp(
             ec2::lapLength({H.dia, d.fck, d.fyk, ec2::goodBond(z - f.z0, height), 100.0}), st.lapRounding);
         // Turned leg direction (sign along v): away from this wall's centreline, unless the
@@ -337,7 +340,7 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
         }
     }
     applyOpenings(out.bars, ctx.openings,
-                  {f.alongX ? Axis::Y : Axis::X, d.cover, d.fck, d.fyk, el->box, st.wallOpeningUBars}, st, out.issues);
+                  {f.alongX ? Axis::Y : Axis::X, d.cover, d.fck, d.fyk, box, st.wallOpeningUBars}, st, out.issues);
     for (const auto& e : ctx.ends)
         out.issues.push_back({Severity::Info, wall.id,
                               uCornerEnds.count(&e)

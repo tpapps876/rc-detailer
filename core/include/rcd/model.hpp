@@ -239,6 +239,9 @@ struct WallInput {
     std::string id;
     std::string elementId;  // geometry from the element's box (length along the longer plan side)
     WallDesign design;
+    // One straight leg of a wall element that is not straight (an L or T in one element): the
+    // leg's box replaces the element's. Set by `normalised`, not by hosts.
+    std::optional<Box3> leg{};
 };
 
 struct BeamInput {

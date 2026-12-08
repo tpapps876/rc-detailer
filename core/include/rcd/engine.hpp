@@ -23,6 +23,12 @@ struct DetailingRun {
     std::map<std::string, MemberSummary> members;
 };
 
+// The model as the engine details it: round columns' elements get their cylinder (when the host
+// sent no shape), and a wall element made of several straight legs (an L or T in one element)
+// becomes one wall member per leg (`<id>/1`, `<id>/2`, ... with `leg` set). Idempotent.
+// runDetailing applies it; front ends that draw or export a run use it too.
+Model normalised(const Model& model);
+
 // Throws std::invalid_argument if the pour recipe is invalid.
 DetailingRun runDetailing(const Model& model);
 

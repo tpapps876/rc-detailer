@@ -94,7 +94,7 @@ int projectCommand(const std::vector<std::string>& args) {
         const auto o = options(args, 2);
         const std::string text = p.model().value_or("");
         if (text.empty()) throw std::runtime_error(file + " has no model");
-        Model model = exchange::modelFromJson(text);
+        Model model = readModel(text);
         if (const auto last = p.lastRun()) model.clashRules.previousKeys = last->openKeys;
         const DetailingRun run = runAndWrite(model, text, option(o, "out", "out"), option(o, "style"));
         const auto record = project::recordOf(run, nowUtc(), option(o, "note"));

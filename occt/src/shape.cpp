@@ -7,6 +7,7 @@
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -146,6 +147,13 @@ Shape Shape::readBrep(const std::string& text) {
     BRepTools::Read(s, in, builder);
     if (s.IsNull()) throw std::runtime_error("Not an Open CASCADE .brep shape");
     return Shape(std::make_shared<const Impl>(Impl{s}));
+}
+
+Shape Shape::scaled(double factor) const {
+    if (empty()) return *this;
+    gp_Trsf t;
+    t.SetScale(gp::Origin(), factor);
+    return Shape(std::make_shared<const Impl>(Impl{BRepBuilderAPI_Transform(impl_->shape, t, true).Shape()}));
 }
 
 std::string Shape::writeBrep() const {
