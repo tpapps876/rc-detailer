@@ -50,6 +50,7 @@ add_library(rcd_io
   io/src/pour_view_svg.cpp
   io/src/presentation.cpp
   io/src/bar_painter.cpp
+  io/src/drawing_set.cpp
 )
 target_include_directories(rcd_io PUBLIC io/include)
 target_link_libraries(rcd_io PUBLIC rcd_core)

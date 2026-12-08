@@ -79,3 +79,43 @@ TEST_CASE("Presentation: round-trips through the model JSON") {
     CHECK(exchange::modelFromJson(text).walls.size() == 1);  // model unaffected
     CHECK_THROWS(exchange::presentationFromJson(R"({"presentation":{"project":"Fancy"}})"));
 }
+
+#include "rcd/examples/two_storey_column.hpp"
+#include "rcd/io/drawing_set.hpp"
+
+TEST_CASE("Drawings: default set is one sheet per pour plus the column sheet") {
+    const Model m = examples::twoStoreyColumn();
+    const auto run = runDetailing(m);
+    const auto set = io::defaultDrawingSet(run, m);
+    CHECK(set.sheets.size() == 8);  // 7 pours + COLUMNS
+    CHECK(set.sheets.front().id == "P1" && set.sheets.front().views[0].id == "pour:F1");
+    CHECK(set.sheets.back().id == "COLUMNS" && set.sheets.back().views[0].kind == io::ViewKind::ColumnElevation);
+    CHECK(io::validateDrawingSet(set, run, m).empty());
+}
+
+TEST_CASE("Drawings: sheet and view styles, validation, JSON round trip") {
+    const Model m = examples::twoStoreyColumn();
+    const auto run = runDetailing(m);
+    io::DrawingSet set{{{"S01", "C1 base", {{"v-f1", io::ViewKind::PourView, "F1"},
+                                             {"v-el", io::ViewKind::ColumnElevation, "C1"},
+                                             {"v-bad", io::ViewKind::PourView, "NOPE"}}}}};
+    const auto problems = io::validateDrawingSet(set, run, m);
+    CHECK(problems.size() == 1 && problems[0].find("unknown pour NOPE") != std::string::npos);
+
+    io::PresentationSettings p;
+    p.sheets["S01"] = PresentationStyle::Typical;
+    p.views["v-el"] = PresentationStyle::SingleLine;
+    std::ostringstream os;
+    io::writeSheetSvg(os, run, m, set.sheets[0], p);
+    const std::string svg = os.str();
+    CHECK(occurrences(svg, "<svg ") == 3);                 // the sheet + two drawable views
+    CHECK(svg.find("Style: Typical") != std::string::npos);  // the sheet's style
+    CHECK(svg.find("8 x C1/01") != std::string::npos);       // pour view drawn Typical (from the sheet)
+    CHECK(svg.find("stroke-width='0.8'") != std::string::npos);  // elevation drawn SingleLine (its view)
+    CHECK(svg.find("clip-v-f1") != std::string::npos);       // clip ids unique per view
+
+    const std::string json = exchange::withDrawingSet(exchange::modelToJson(m), set);
+    const auto back = exchange::drawingSetFromJson(json);
+    CHECK(back && back->sheets.size() == 1 && back->sheets[0].views[1].kind == io::ViewKind::ColumnElevation);
+    CHECK(!exchange::drawingSetFromJson(exchange::modelToJson(m)));  // absent -> default set
+}

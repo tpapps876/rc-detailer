@@ -350,6 +350,40 @@ std::string withPresentation(const std::string& modelJson, const io::Presentatio
     return j.dump(2);
 }
 
+std::optional<io::DrawingSet> drawingSetFromJson(const std::string& text) {
+    try {
+        const json j = json::parse(text);
+        const json dj = optional(j, "drawings", nullptr);
+        if (dj.is_null()) return std::nullopt;
+        io::DrawingSet set;
+        for (const auto& sj : optional(dj, "sheets", json::array())) {
+            io::SheetDef sheet{sj.at("id"), sj.value("title", sj.at("id").get<std::string>()), {}};
+            for (const auto& vj : optional(sj, "views", json::array())) {
+                const std::string kind = vj.at("kind");
+                const auto k = io::parseViewKind(kind);
+                if (!k) throw FormatError("Unknown view kind: " + kind + " (PourView, ColumnElevation)");
+                sheet.views.push_back({vj.at("id"), *k, vj.at("target")});
+            }
+            set.sheets.push_back(std::move(sheet));
+        }
+        return set;
+    } catch (const json::exception& e) {
+        throw FormatError(std::string("Invalid drawings JSON: ") + e.what());
+    }
+}
+
+std::string withDrawingSet(const std::string& modelJson, const io::DrawingSet& set) {
+    json j = json::parse(modelJson);
+    json sheets = json::array();
+    for (const auto& s : set.sheets) {
+        json views = json::array();
+        for (const auto& v : s.views) views.push_back({{"id", v.id}, {"kind", io::toString(v.kind)}, {"target", v.target}});
+        sheets.push_back({{"id", s.id}, {"title", s.title}, {"views", views}});
+    }
+    j["drawings"] = {{"sheets", sheets}};
+    return j.dump(2);
+}
+
 std::string resultToJson(const DetailingRun& run, const Model& model) {
     std::map<std::string, std::string> externalOf;
     for (const auto& e : run.elements) externalOf[e.id] = e.externalId;

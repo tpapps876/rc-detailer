@@ -13,6 +13,7 @@
 #include "rcd/examples/two_storey_column.hpp"
 #include "rcd/examples/wall_slab.hpp"
 #include "rcd/exchange/json_io.hpp"
+#include "rcd/io/drawing_set.hpp"
 #include "rcd/io/pour_view_svg.hpp"
 #include "rcd/io/schedule.hpp"
 #include "rcd/io/svg_elevation.hpp"
@@ -109,9 +110,22 @@ int main(int argc, char** argv) {
             writeFile(outDir / "pour_views" / (std::to_string(p.sequence) + "_" + p.id + ".svg"), s.str());
         }
 
+        // Sheets: the model's drawing set, or one sheet per pour plus a column sheet.
+        const auto saved = modelPath.empty() ? std::nullopt : rcd::exchange::drawingSetFromJson(modelText);
+        const rcd::io::DrawingSet drawings = saved ? *saved : rcd::io::defaultDrawingSet(run, model);
+        for (const auto& problem : rcd::io::validateDrawingSet(drawings, run, model))
+            std::cerr << "Drawings: " << problem << "\n";
+        fs::create_directories(outDir / "sheets");
+        for (const auto& sheet : drawings.sheets) {
+            std::ostringstream s;
+            rcd::io::writeSheetSvg(s, run, model, sheet, presentation);
+            writeFile(outDir / "sheets" / (sheet.id + ".svg"), s.str());
+        }
+
         rcd::io::writePourCards(std::cout, run, rows);
         rcd::io::writeIssues(std::cout, run.issues);
-        std::cout << "\nWrote result.json, schedule.csv, pour_cards.txt, elevation and pour view SVGs to " << outDir << "\n";
+        std::cout << "\nWrote result.json, schedule.csv, pour_cards.txt, elevation, pour view and sheet SVGs to "
+                  << outDir << "\n";
 
         const bool errors = std::any_of(run.issues.begin(), run.issues.end(),
                                         [](const rcd::Issue& i) { return i.severity == rcd::Severity::Error; });

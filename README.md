@@ -40,7 +40,7 @@ ctest --test-dir build -C Release --output-on-failure
 ./build/rcd --style Typical --out out          # drawing style: AllBars | SingleLine | Typical
 ```
 
-Writes `result.json`, `schedule.csv`, `pour_cards.txt`, `<column>_elevation.svg` and `pour_views/<seq>_<pour>.svg`. Drawing styles can also be set per sheet, view or member in the model's `presentation` section.
+Writes `result.json`, `schedule.csv`, `pour_cards.txt`, `<column>_elevation.svg`, `pour_views/<seq>_<pour>.svg` and `sheets/<sheet>.svg`. Sheets come from the model's `drawings` section (default: one per pour plus a column sheet); drawing styles can be set per sheet, view or member in its `presentation` section.
 
 ## IFC import
 

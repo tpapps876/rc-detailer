@@ -1,6 +1,7 @@
 #include "rcd/io/pour_view_svg.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <ostream>
 #include <set>
 #include <stdexcept>
@@ -46,13 +47,16 @@ void writePourViewSvg(std::ostream& os, const DetailingRun& run, const std::stri
     const View v{x0, x1, z0, z1, scale, 30};
     const double w = v.px(x1) + 280, h = v.pz(z0) + v.margin;
 
+    // Clip id unique per view, so several views can sit on one sheet.
+    std::string clipId = "clip-" + view.viewId;
+    std::replace_if(clipId.begin(), clipId.end(), [](char c) { return !std::isalnum(static_cast<unsigned char>(c)) && c != '-'; }, '-');
     os << "<svg xmlns='http://www.w3.org/2000/svg' width='" << w << "' height='" << h
        << "' font-family='Segoe UI, Arial, sans-serif' font-size='12'>\n"
        << "<rect width='100%' height='100%' fill='white'/>\n"
-       << "<defs><clipPath id='win'><rect x='" << v.px(x0) << "' y='" << v.pz(z1) << "' width='"
+       << "<defs><clipPath id='" << clipId << "'><rect x='" << v.px(x0) << "' y='" << v.pz(z1) << "' width='"
        << (x1 - x0) * scale << "' height='" << (z1 - z0) * scale << "'/></clipPath></defs>\n"
        << "<text x='" << v.margin << "' y='24' font-size='15' font-weight='600'>Pour " << focus->sequence << ": "
-       << focus->name << "</text>\n<g clip-path='url(#win)'>\n";
+       << focus->name << "</text>\n<g clip-path='url(#" << clipId << ")'>\n";
 
     auto drawPour = [&](const Pour& p, bool isFocus) {
         for (const auto& b : p.solid.boxes())

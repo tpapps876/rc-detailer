@@ -6,10 +6,12 @@
 //   rcd.result/1 : pours, bars (path, shape, host pour, export host), issues, BBS
 //
 // See docs/exchange-format.md for the field-by-field description.
+#include <optional>
 #include <stdexcept>
 #include <string>
 
 #include "rcd/engine.hpp"
+#include "rcd/io/drawing_set.hpp"
 #include "rcd/io/presentation.hpp"
 
 namespace rcd::exchange {
@@ -28,6 +30,10 @@ std::string modelToJson(const Model& model);
 // Optional "presentation" section of an rcd.model/1 document (drawing styles).
 io::PresentationSettings presentationFromJson(const std::string& modelJson);
 std::string withPresentation(const std::string& modelJson, const io::PresentationSettings& p);
+
+// Optional "drawings" section (sheets of views). nullopt when absent: use io::defaultDrawingSet.
+std::optional<io::DrawingSet> drawingSetFromJson(const std::string& modelJson);
+std::string withDrawingSet(const std::string& modelJson, const io::DrawingSet& set);
 
 std::string resultToJson(const DetailingRun& run, const Model& model);
 
