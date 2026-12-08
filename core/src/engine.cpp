@@ -1,6 +1,7 @@
 #include "rcd/engine.hpp"
 
 #include <algorithm>
+#include <iterator>
 
 #include "rcd/detailing/column_detailer.hpp"
 #include "rcd/detailing/marking.hpp"

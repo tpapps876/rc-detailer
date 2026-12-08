@@ -1,6 +1,7 @@
 #include "rcd/io/svg_elevation.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <cmath>
 #include <map>
 #include <ostream>
