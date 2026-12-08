@@ -46,6 +46,8 @@ add_library(rcd_io
   io/src/schedule.cpp
   io/src/svg_elevation.cpp
   io/src/pour_view_svg.cpp
+  io/src/presentation.cpp
+  io/src/bar_painter.cpp
 )
 target_include_directories(rcd_io PUBLIC io/include)
 target_link_libraries(rcd_io PUBLIC rcd_core)
@@ -98,6 +100,7 @@ if(BUILD_TESTING)
     tests/test_castin_views.cpp
     tests/test_beam.cpp
     tests/test_slab_wall.cpp
+    tests/test_presentation.cpp
   )
   target_include_directories(rcd_tests PRIVATE tests)
   target_link_libraries(rcd_tests PRIVATE rcd_exchange rcd_examples rcd_capi nlohmann_json::nlohmann_json)

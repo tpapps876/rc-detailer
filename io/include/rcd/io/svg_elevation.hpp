@@ -5,9 +5,12 @@
 #include <string>
 
 #include "rcd/engine.hpp"
+#include "rcd/io/presentation.hpp"
 
 namespace rcd::io {
 
-void writeColumnElevationSvg(std::ostream& os, const DetailingRun& run, const Column& column);
+// View id defaults to "elevation:<column id>" for presentation lookup.
+void writeColumnElevationSvg(std::ostream& os, const DetailingRun& run, const Column& column,
+                             const PresentationSettings& presentation = {}, ViewContext view = {});
 
 }  // namespace rcd::io

@@ -37,6 +37,8 @@ core/                    rcd_core: the engine (no I/O)
     checks/bar_checks.hpp          checks on every bar (stock length)
     detailing/marking.hpp      bar marks, shared across detail groups
 io/                      rcd_io: outputs (BBS CSV, pour cards, column elevation, pour views with faded context)
+  presentation.hpp       detailing styles (AllBars, SingleLine, Typical) and style resolution
+  src/bar_painter        internal: draws bars in the resolved style, shared by every drawing writer
 exchange/                rcd_exchange: rcd.model/1 and rcd.result/1 JSON (nlohmann/json)
 capi/                    rcd_capi: shared library with a C ABI (rcd_run) for P/Invoke
 revit/RcDetailer.Revit/  C# Revit 2025+ add-in (.NET 8): thin host over rcd_capi
@@ -104,6 +106,13 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - `hosting::interactions` finds the pours a pour meets (joints) or shares bars with.
 - Pour views draw the focus pour solid and those pours, their bars and cast-ins faded (e.g. pad with the column lift and ground slab above).
 
+### Detailing presentation styles
+- Styles: `AllBars` (every bar at true width), `SingleLine` (every bar as a thin line), `Typical` (one representative bar per mark per pour, with a range line and "n x mark" label).
+- Set at project, sheet or view level and overridable per member. Resolution: member > view > sheet > project (`io::resolveStyle`).
+- Presentation only: the engine, the BBS and the Revit rebar are unchanged by style. Lives in `io/`, never `core/`.
+- Every drawing writer paints bars through `bar_painter`, so a new style is added in one place.
+- Stored in the model JSON as `presentation` (see exchange format); CLI `--style` sets the project default.
+
 ### Junction hierarchy (so far)
 - Column > beam: column bars and links run through the beam-column node; beam links stop at column faces; beam longitudinal bars run through.
 - Not yet: bar-to-bar layering at nodes (slab T1/T2 over beam top bars, secondary under primary beams), free-edge U-bars, corner bars, openings.
@@ -120,7 +129,9 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 
 ## Planned modules (not built yet)
 - C++ IFC import (IfcOpenShell + Open CASCADE) replacing the Python importer once real solids are needed.
-- `detailing/` beams, slabs, walls; junction objects and rules.
+- Junction objects and rules (slab/beam layering, corner and U-bars, openings).
+- Sheets: a sheet/view model so styles can be set per sheet and view from the UI; Revit: map styles to rebar presentation modes and view-level visibility.
+- More styles (e.g. schematic "bar range" only, section-only views).
 - `zones/` user detailing zones with rule priority.
 - `project/` SQLite project file (pours, overrides, history).
 - Revit: pour editor UI, Parts-based hosting, update-in-place.

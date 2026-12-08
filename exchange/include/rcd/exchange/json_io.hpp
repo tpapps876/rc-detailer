@@ -10,6 +10,7 @@
 #include <string>
 
 #include "rcd/engine.hpp"
+#include "rcd/io/presentation.hpp"
 
 namespace rcd::exchange {
 
@@ -23,6 +24,10 @@ struct FormatError : std::runtime_error {
 // Throws FormatError on malformed input or a wrong schema.
 Model modelFromJson(const std::string& json);
 std::string modelToJson(const Model& model);
+
+// Optional "presentation" section of an rcd.model/1 document (drawing styles).
+io::PresentationSettings presentationFromJson(const std::string& modelJson);
+std::string withPresentation(const std::string& modelJson, const io::PresentationSettings& p);
 
 std::string resultToJson(const DetailingRun& run, const Model& model);
 

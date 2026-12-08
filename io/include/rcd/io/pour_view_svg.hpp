@@ -6,6 +6,7 @@
 #include <string>
 
 #include "rcd/engine.hpp"
+#include "rcd/io/presentation.hpp"
 
 namespace rcd::io {
 
@@ -16,7 +17,9 @@ struct PourViewOptions {
     double marginAbove = 2000;
 };
 
+// View id defaults to "pour:<focusPourId>" for presentation lookup.
 void writePourViewSvg(std::ostream& os, const DetailingRun& run, const std::string& focusPourId,
-                      const PourViewOptions& opt = {});
+                      const PourViewOptions& opt = {}, const PresentationSettings& presentation = {},
+                      ViewContext view = {});
 
 }  // namespace rcd::io

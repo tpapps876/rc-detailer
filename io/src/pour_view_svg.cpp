@@ -5,6 +5,7 @@
 #include <set>
 #include <stdexcept>
 
+#include "bar_painter.hpp"
 #include "rcd/hosting/pour_relations.hpp"
 
 namespace rcd::io {
@@ -23,7 +24,8 @@ struct View {
 }  // namespace
 
 void writePourViewSvg(std::ostream& os, const DetailingRun& run, const std::string& focusPourId,
-                      const PourViewOptions& opt) {
+                      const PourViewOptions& opt, const PresentationSettings& presentation, ViewContext view) {
+    if (view.viewId.empty()) view.viewId = "pour:" + focusPourId;
     const auto focus = std::find_if(run.pours.begin(), run.pours.end(),
                                     [&](const Pour& p) { return p.id == focusPourId; });
     if (focus == run.pours.end()) throw std::invalid_argument("Unknown pour: " + focusPourId);
@@ -65,15 +67,15 @@ void writePourViewSvg(std::ostream& os, const DetailingRun& run, const std::stri
         if (context.count(p.id)) drawPour(p, false);
     drawPour(*focus, true);
 
+    std::vector<detail::PaintedBar> painted;
     for (const auto& b : run.bars) {
         const bool isFocus = b.hostPourId == focusPourId;
         if (!isFocus && !context.count(b.hostPourId)) continue;
-        os << "<polyline fill='none' stroke='" << (isFocus ? kFocus : kContext) << "' stroke-opacity='"
-           << (isFocus ? 1.0 : opt.contextOpacity) << "' stroke-width='" << std::max(1.2, b.dia * scale)
-           << "' points='";
-        for (const auto& p : b.path) os << v.px(p.x) << ',' << v.pz(p.z) << ' ';
-        os << "'><title>" << b.mark << " host " << b.hostPourId << "</title></polyline>\n";
+        painted.push_back({&b, isFocus ? kFocus : kContext, isFocus ? 1.0 : opt.contextOpacity, 0});
     }
+    detail::paintBars(
+        os, painted, [&](Vec3 p) { return std::pair{v.px(p.x), v.pz(p.z)}; }, scale,
+        [&](const Bar& b) { return resolveStyle(presentation, view, b.memberId); });
 
     for (const auto& c : run.castIns) {
         const bool isFocus = c.pourId == focusPourId;

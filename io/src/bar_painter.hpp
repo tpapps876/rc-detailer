@@ -1,0 +1,29 @@
+#pragma once
+// Internal to rcd_io: draws bars into an SVG in the resolved presentation style.
+#include <functional>
+#include <iosfwd>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "rcd/io/presentation.hpp"
+#include "rcd/model.hpp"
+
+namespace rcd::io::detail {
+
+struct PaintedBar {
+    const Bar* bar;
+    std::string colour;
+    double opacity = 1.0;
+    double dx = 0;  // drawing offset along x (mm), e.g. to separate lapped bars
+};
+
+using Projector = std::function<std::pair<double, double>(Vec3)>;  // model mm -> SVG px
+using StyleOf = std::function<PresentationStyle(const Bar&)>;
+
+// AllBars: true thickness. SingleLine: hairline. Typical: one bar per set (member, mark, pour)
+// plus a range line through the set labelled "n x mark".
+void paintBars(std::ostream& os, const std::vector<PaintedBar>& bars, const Projector& project, double scale,
+               const StyleOf& styleOf);
+
+}  // namespace rcd::io::detail

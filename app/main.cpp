@@ -37,6 +37,7 @@ void writeFile(const fs::path& p, const std::string& text) {
 
 int usage() {
     std::cerr << "usage: rcd [--model model.json | --example column|beam|wall] [--out dir]\n"
+                 "           [--style AllBars|SingleLine|Typical]\n"
                  "       rcd [--example column|beam|wall] --write-example model.json\n";
     return 1;
 }
@@ -53,7 +54,7 @@ rcd::Model example(const std::string& name) {
 int main(int argc, char** argv) {
     try {
         fs::path modelPath, outDir = "out", examplePath;
-        std::string exampleName = "column";
+        std::string exampleName = "column", styleOverride;
         for (int i = 1; i < argc; ++i) {
             const std::string a = argv[i];
             if (i + 1 >= argc) return usage();
@@ -61,6 +62,7 @@ int main(int argc, char** argv) {
             else if (a == "--out") outDir = argv[++i];
             else if (a == "--write-example") examplePath = argv[++i];
             else if (a == "--example") exampleName = argv[++i];
+            else if (a == "--style") styleOverride = argv[++i];
             else return usage();
         }
 
@@ -70,8 +72,15 @@ int main(int argc, char** argv) {
             return 0;
         }
 
-        const rcd::Model model = modelPath.empty() ? example(exampleName)
-                                                   : rcd::exchange::modelFromJson(readFile(modelPath));
+        const std::string modelText = modelPath.empty() ? "" : readFile(modelPath);
+        const rcd::Model model = modelPath.empty() ? example(exampleName) : rcd::exchange::modelFromJson(modelText);
+        rcd::io::PresentationSettings presentation =
+            modelPath.empty() ? rcd::io::PresentationSettings{} : rcd::exchange::presentationFromJson(modelText);
+        if (!styleOverride.empty()) {
+            const auto s = rcd::io::parsePresentationStyle(styleOverride);
+            if (!s) throw std::runtime_error("Unknown style: " + styleOverride + " (AllBars, SingleLine, Typical)");
+            presentation.project = *s;
+        }
         const rcd::DetailingRun run = rcd::runDetailing(model);
         const auto rows = rcd::io::buildSchedule(run, model.standard.lengthRounding);
 
@@ -89,14 +98,14 @@ int main(int argc, char** argv) {
         }
         for (const auto& c : model.columns) {
             std::ostringstream s;
-            rcd::io::writeColumnElevationSvg(s, run, c.column);
+            rcd::io::writeColumnElevationSvg(s, run, c.column, presentation);
             writeFile(outDir / (c.column.id + "_elevation.svg"), s.str());
         }
 
         fs::create_directories(outDir / "pour_views");
         for (const auto& p : run.pours) {
             std::ostringstream s;
-            rcd::io::writePourViewSvg(s, run, p.id);
+            rcd::io::writePourViewSvg(s, run, p.id, {}, presentation);
             writeFile(outDir / "pour_views" / (std::to_string(p.sequence) + "_" + p.id + ".svg"), s.str());
         }
 

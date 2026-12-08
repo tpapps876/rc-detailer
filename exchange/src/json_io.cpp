@@ -298,6 +298,41 @@ std::string modelToJson(const Model& m) {
     return j.dump(2);
 }
 
+io::PresentationSettings presentationFromJson(const std::string& text) {
+    try {
+        const json j = json::parse(text);
+        io::PresentationSettings p;
+        const json pj = optional(j, "presentation", json::object());
+        auto style = [](const json& v) {
+            const auto s = io::parsePresentationStyle(v.get<std::string>());
+            if (!s) throw FormatError("Unknown presentation style: " + v.get<std::string>());
+            return *s;
+        };
+        if (pj.contains("project")) p.project = style(pj["project"]);
+        for (auto [key, target] : {std::pair{"sheets", &p.sheets}, std::pair{"views", &p.views},
+                                   std::pair{"members", &p.members}}) {
+            // Bind to a local: iterating items() of a temporary would dangle.
+            const json section = optional(pj, key, json::object());
+            for (const auto& [id, v] : section.items()) (*target)[id] = style(v);
+        }
+        return p;
+    } catch (const json::exception& e) {
+        throw FormatError(std::string("Invalid presentation JSON: ") + e.what());
+    }
+}
+
+std::string withPresentation(const std::string& modelJson, const io::PresentationSettings& p) {
+    json j = json::parse(modelJson);
+    json pj{{"project", io::toString(p.project)}};
+    for (auto [key, source] : {std::pair{"sheets", &p.sheets}, std::pair{"views", &p.views},
+                               std::pair{"members", &p.members}}) {
+        pj[key] = json::object();
+        for (const auto& [id, s] : *source) pj[key][id] = io::toString(s);
+    }
+    j["presentation"] = pj;
+    return j.dump(2);
+}
+
 std::string resultToJson(const DetailingRun& run, const Model& model) {
     std::map<std::string, std::string> externalOf;
     for (const auto& e : run.elements) externalOf[e.id] = e.externalId;

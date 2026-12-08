@@ -37,9 +37,10 @@ ctest --test-dir build -C Release --output-on-failure
 ./build/rcd --example wall --out out           # wall on a strip footing under a slab cast in two bays
 ./build/rcd --write-example model.json         # example as rcd.model/1 JSON
 ./build/rcd --model model.json --out out       # run any model file
+./build/rcd --style Typical --out out          # drawing style: AllBars | SingleLine | Typical
 ```
 
-Writes `result.json`, `schedule.csv`, `pour_cards.txt`, `<column>_elevation.svg` and `pour_views/<seq>_<pour>.svg`.
+Writes `result.json`, `schedule.csv`, `pour_cards.txt`, `<column>_elevation.svg` and `pour_views/<seq>_<pour>.svg`. Drawing styles can also be set per sheet, view or member in the model's `presentation` section.
 
 ## IFC import
 

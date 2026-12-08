@@ -142,6 +142,8 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("detailGroups")] public List<DetailGroupDto> DetailGroups { get; set; } = new();
         [JsonPropertyName("castIns")] public List<CastInDto> CastIns { get; set; } = new();
         [JsonPropertyName("standard")] public JsonObject? Standard { get; set; }
+        // Drawing styles (project/sheets/views/members). Kept raw: the add-in stores and passes it through.
+        [JsonPropertyName("presentation")] public JsonObject? Presentation { get; set; }
     }
 
     public sealed class ExportHostDto

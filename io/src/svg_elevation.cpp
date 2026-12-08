@@ -1,5 +1,7 @@
 #include "rcd/io/svg_elevation.hpp"
 
+#include "bar_painter.hpp"
+
 #include <algorithm>
 #include <iterator>
 #include <cmath>
@@ -23,7 +25,9 @@ struct View {
 
 }  // namespace
 
-void writeColumnElevationSvg(std::ostream& os, const DetailingRun& run, const Column& col) {
+void writeColumnElevationSvg(std::ostream& os, const DetailingRun& run, const Column& col,
+                             const PresentationSettings& presentation, ViewContext view) {
+    if (view.viewId.empty()) view.viewId = "elevation:" + col.id;
     std::vector<const Bar*> bars;
     for (const auto& b : run.bars)
         if (b.memberId == col.id) bars.push_back(&b);
@@ -67,22 +71,20 @@ void writeColumnElevationSvg(std::ostream& os, const DetailingRun& run, const Co
         return std::distance(liftStarts.begin(), liftStarts.find(std::lround(b->path.front().z)));
     };
 
+    std::vector<detail::PaintedBar> painted;
     for (const auto* b : bars) {
         const char* c = colourFor(seqOf[b->hostPourId]);
         if (b->role == BarRole::Link) {
-            os << "<line x1='" << v.px(b->path[0].x) << "' y1='" << v.pz(b->path[0].z) << "' x2='"
-               << v.px(b->path[1].x) << "' y2='" << v.pz(b->path[1].z) << "' stroke='" << c
-               << "' stroke-width='1.2'/>\n";
+            painted.push_back({b, c, 1.0, 0});
             continue;
         }
-        if (std::abs(b->path.back().y - frontY) > 1) continue;
+        if (std::abs(b->path.back().y - frontY) > 1) continue;  // front row only
         const double inward = b->path.back().x < col.x ? 1.0 : -1.0;
-        const double off = (liftIndex(b) % 2 == 1 ? 1.3 * b->dia : 0.0) * inward;
-        os << "<polyline fill='none' stroke='" << c << "' stroke-width='"
-           << std::max(1.5, b->dia * v.scale) << "' points='";
-        for (const auto& p : b->path) os << v.px(p.x + off) << ',' << v.pz(p.z) << ' ';
-        os << "'><title>" << b->mark << " (" << b->id << ") host " << b->hostPourId << "</title></polyline>\n";
+        painted.push_back({b, c, 1.0, (liftIndex(b) % 2 == 1 ? 1.3 * b->dia : 0.0) * inward});
     }
+    detail::paintBars(
+        os, painted, [&](Vec3 p) { return std::pair{v.px(p.x), v.pz(p.z)}; }, v.scale,
+        [&](const Bar& b) { return resolveStyle(presentation, view, b.memberId); });
 
     // Legend.
     double ly = 60;

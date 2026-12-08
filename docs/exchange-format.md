@@ -19,6 +19,7 @@ Revit add-in ──rcd.model/1──► rcd_capi.dll (rcd_run) ──rcd.result/
 | `walls[]` | Wall members: `id`, `elementId`, `design` {`vertical`,`horizontal`: {`dia`,`spacing`} per face, `cover`, `fck`, `fyk`}. |
 | `detailGroups[]` | `id` (mark prefix), `name`, `members[]`. Members detailed as one: shared marks, "No. of mbrs" on the BBS. Independent of pours. A member is in at most one group. |
 | `castIns[]` | Cast-in items: `id`, `type` (`BasePlate`, `HoldingDownBolt`, `Anchor`, `Sleeve`, `Duct`, `Other`), `box`, `description`, `externalId`, optional `pour` (user override; otherwise the engine places it). |
+| `presentation` | Optional drawing styles: `project`, and maps `sheets`, `views`, `members` (id → style). Styles: `AllBars`, `SingleLine`, `Typical`. Resolution member > view > sheet > project. Does not change the result. |
 | `standard` | Optional company standard overrides (`lapRounding`, `lengthRounding`, `starterFootMin`, ...). Missing/null = defaults. |
 
 ### Pour operations
