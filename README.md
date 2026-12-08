@@ -68,6 +68,7 @@ Ribbon tab **RC Detailer**:
 - **Detail rebar:** exports concrete, runs the engine, creates Rebar (replaces rebar it made before).
 - **Load pours:** stores a pour recipe from an `rcd.model/1` file (pour ids = Revit UniqueIds).
 - **Set junction:** pick the primary beam (or the wall that runs through), then the other member; or clear the choice. Stored with the recipe.
+- **Make sheets:** creates or updates `RCD-<id>` sheets and `RCD <view>` section views from the drawing set, with detailing styles applied to the rebar (run Detail rebar first).
 - **Export model:** writes the model as JSON for the CLI.
 
 Cast-ins come from structural connection plates/anchors, and from generic models or specialty equipment with a text parameter `RCD Cast In` (`BasePlate`, `HoldingDownBolt`, `Anchor`, `Sleeve`, `Duct`, `Other`).

@@ -36,6 +36,11 @@ std::optional<io::DrawingSet> drawingSetFromJson(const std::string& modelJson);
 std::string withDrawingSet(const std::string& modelJson, const io::DrawingSet& set);
 
 std::string resultToJson(const DetailingRun& run, const Model& model);
+// As above, plus the resolved drawing set for host apps: `drawings` (sheets, views with their
+// resolved style, region and view direction), `memberStyles`, and per bar `typical` (true for
+// the representative bar of its Typical set).
+std::string resultToJson(const DetailingRun& run, const Model& model, const io::DrawingSet& drawings,
+                         const io::PresentationSettings& presentation);
 
 // Convenience: model JSON in, result JSON out. Throws FormatError / std::invalid_argument.
 std::string runFromJson(const std::string& modelJson);

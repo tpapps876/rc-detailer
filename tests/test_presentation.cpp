@@ -163,3 +163,42 @@ TEST_CASE("Drawings: beam and wall elevations") {
     }
     CHECK(threw);
 }
+
+#include <nlohmann/json.hpp>
+
+TEST_CASE("Drawings: view regions frame the target for host apps") {
+    const Model m = examples::beamFrame();
+    const auto run = runDetailing(m);
+    // B1 box (-200,-150,2400)-(6200,150,3000), grown 500 along its length and 300 above/below,
+    // looking across its thickness (Y).
+    const auto beam = io::viewRegion({"v", io::ViewKind::BeamElevation, "B1"}, run, m);
+    CHECK(beam && beam->lookAlong == Axis::Y);
+    CHECK(beam->box.min.x == -700 && beam->box.max.x == 6700);
+    CHECK(beam->box.min.z == 2100 && beam->box.max.z == 3300);
+    CHECK(beam->box.min.y == -150 && beam->box.max.y == 150);
+    CHECK(!io::viewRegion({"v", io::ViewKind::BeamElevation, "NOPE"}, run, m));
+}
+
+TEST_CASE("Drawings: result JSON carries sheets, view regions, styles and typical bars") {
+    const Model m = examples::beamFrame();
+    const auto run = runDetailing(m);
+    io::DrawingSet set{{{"S01", "B1", {{"v-b1", io::ViewKind::BeamElevation, "B1"},
+                                       {"v-bad", io::ViewKind::BeamElevation, "NOPE"}}}}};
+    io::PresentationSettings p;
+    p.sheets["S01"] = PresentationStyle::Typical;
+    p.members["B1"] = PresentationStyle::SingleLine;
+    const auto j = nlohmann::json::parse(exchange::resultToJson(run, m, set, p));
+
+    const auto& views = j.at("drawings").at("sheets").at(0).at("views");
+    CHECK(views.size() == 1);  // the unknown target is dropped
+    CHECK(views[0].at("style") == "Typical" && views[0].at("lookAlong") == "Y");
+    CHECK(views[0].at("box").at("min").at(0) == -700.0);
+    CHECK(j.at("memberStyles").at("B1") == "SingleLine");
+
+    // One typical bar per (member, mark, pour) set.
+    std::vector<const Bar*> all;
+    for (const auto& b : run.bars) all.push_back(&b);
+    const auto typical = std::count_if(j.at("bars").begin(), j.at("bars").end(),
+                                       [](const nlohmann::json& b) { return b.at("typical").get<bool>(); });
+    CHECK(typical == static_cast<std::ptrdiff_t>(io::typicalSets(all).size()));
+}

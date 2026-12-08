@@ -48,8 +48,8 @@ capi/                    rcd_capi: shared library with a C ABI (rcd_run) for P/I
 revit/RcDetailer.Revit/  C# Revit 2025+ add-in (.NET 8): thin host over rcd_capi
   Native/                P/Invoke wrapper
   Exchange/              DTOs mirroring the JSON schemas
-  RevitIO/               Revit → model (ConcreteExporter), result → Rebar (RebarWriter), extensible storage (ProjectStore)
-  Commands/              Detail rebar, Load pours, Export model
+  RevitIO/               Revit → model (ConcreteExporter), result → Rebar (RebarWriter), drawing set → sheets/section views (SheetWriter), extensible storage (ProjectStore)
+  Commands/              Detail rebar, Load pours, Set junction, Make sheets, Export model
 tools/ifc2rcd/           IFC → rcd.model/1 importer (Python, IfcOpenShell), fixture builder and tests
 docs/exchange-format.md  the engine ↔ host contract
 examples/                rcd_examples: sample models (stand-ins for IFC import)
@@ -67,6 +67,7 @@ Revit elements ──ConcreteExporter──► rcd.model/1 (+ pour recipe from P
 ```
 - **Pours live in the engine, stored in Revit.** The pour recipe (combine/split/sequence operations) is saved in the Revit project (extensible storage) and replayed against live Revit geometry on every run.
 - **Engine is master for rebar.** Each Rebar is tagged with its engine bar id and pour; a re-run replaces what the engine made. Rebar hosts come from `exportHost` (host follows the pour, member wins ties).
+- **Sheets follow the engine's drawing set.** `rcd.result/1` carries each view's region (`box`, `lookAlong`) and resolved style, so Revit makes the same views without re-deriving geometry. `SheetWriter` finds or creates sheet `RCD-<id>` and section view `RCD <view id>` (section box = region, viewer on the low-coordinate side), places views on the sheet, and maps styles: SingleLine → Coarse detail level, AllBars/Typical → Fine; Typical hides non-typical rebar; member styles override per member (detail level is per view, so a SingleLine member in a Fine view is reported); bars not hosted by a pour view's pour are halftone.
 - **Planned (Phase 0 spike):** host to Revit Parts per pour instead of source elements; update-in-place instead of replace; pull Revit-side edits back as overrides.
 
 ## Data flow (engine)
@@ -150,7 +151,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 ## Planned modules (not built yet)
 - C++ IFC import (IfcOpenShell + Open CASCADE) replacing the Python importer once real solids are needed.
 - More junction rules: U-bars round wall openings, corner U-bar option for wall corners; Revit UI for opening/standard switches.
-- Sheets: more view kinds (sections, slab plans, far-face wall elevations), sheet sizes and title blocks, PDF output; UI to arrange sheets; Revit: map sheets/views and styles to Revit sheets, rebar presentation modes and view-level visibility.
+- Sheets: more view kinds (sections, slab plans, far-face wall elevations), sheet sizes and title blocks, PDF output; UI to arrange sheets; Revit: sheet layout and title block choice.
 - More styles (e.g. schematic "bar range" only, section-only views).
 - `zones/` user detailing zones with rule priority.
 - Integral clash detection (`checks/`, built into the workflow, not a separate step):

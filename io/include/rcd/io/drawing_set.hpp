@@ -38,6 +38,15 @@ struct DrawingSet {
 // View ids match the writers' defaults: "pour:<id>", "elevation:<id>".
 DrawingSet defaultDrawingSet(const DetailingRun& run, const Model& model);
 
+// The model region a view frames and the horizontal axis it looks along (its view direction),
+// so host apps (Revit) can make the same view: pour and column views look along Y; beam and
+// wall elevations look across their thickness. nullopt if the target is unknown.
+struct ViewRegion {
+    Box3 box;
+    Axis lookAlong = Axis::Y;
+};
+std::optional<ViewRegion> viewRegion(const ViewDef& view, const DetailingRun& run, const Model& model);
+
 // Problems that would stop a view being drawn: unknown targets, duplicate ids.
 std::vector<std::string> validateDrawingSet(const DrawingSet& set, const DetailingRun& run, const Model& model);
 

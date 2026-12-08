@@ -214,6 +214,33 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("hostPour")] public string HostPour { get; set; } = "";
         [JsonPropertyName("pours")] public List<string> Pours { get; set; } = new();
         [JsonPropertyName("exportHost")] public ExportHostDto ExportHost { get; set; } = new();
+        // True for the representative bar of its Typical set (member, mark, pour).
+        [JsonPropertyName("typical")] public bool Typical { get; set; }
+    }
+
+    /// <summary>A view as resolved by the engine: what it frames, how it looks, its style.</summary>
+    public sealed class ResultViewDto
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+        [JsonPropertyName("target")] public string Target { get; set; } = "";
+        [JsonPropertyName("style")] public string Style { get; set; } = "AllBars";
+        // Horizontal axis the view looks along: "X" or "Y".
+        [JsonPropertyName("lookAlong")] public string LookAlong { get; set; } = "Y";
+        [JsonPropertyName("box")] public BoxDto Box { get; set; } = new();
+    }
+
+    public sealed class ResultSheetDto
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("title")] public string Title { get; set; } = "";
+        [JsonPropertyName("style")] public string Style { get; set; } = "AllBars";
+        [JsonPropertyName("views")] public List<ResultViewDto> Views { get; set; } = new();
+    }
+
+    public sealed class ResultDrawingsDto
+    {
+        [JsonPropertyName("sheets")] public List<ResultSheetDto> Sheets { get; set; } = new();
     }
 
     public sealed class PourDto
@@ -249,6 +276,9 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("bars")] public List<BarDto> Bars { get; set; } = new();
         [JsonPropertyName("castIns")] public List<CastInDto> CastIns { get; set; } = new();
         [JsonPropertyName("issues")] public List<IssueDto> Issues { get; set; } = new();
+        [JsonPropertyName("drawings")] public ResultDrawingsDto Drawings { get; set; } = new();
+        // Member id -> style, overriding the view's style for that member's bars.
+        [JsonPropertyName("memberStyles")] public Dictionary<string, string> MemberStyles { get; set; } = new();
     }
 
     public static class Json

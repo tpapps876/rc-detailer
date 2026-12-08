@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <map>
 #include <ostream>
-#include <tuple>
+
 
 namespace rcd::io::detail {
 
@@ -26,22 +26,13 @@ void polyline(std::ostream& os, const PaintedBar& pb, const Projector& project, 
        << "</title></polyline>\n";
 }
 
-Vec3 midpoint(const Bar& b) {
-    Vec3 lo = b.path.front(), hi = b.path.front();
-    for (const auto& p : b.path) {
-        lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
-        hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
-    }
-    return (lo + hi) * 0.5;
-}
 
 }  // namespace
 
 void paintBars(std::ostream& os, const std::vector<PaintedBar>& bars, const Projector& project, double scale,
                const StyleOf& styleOf) {
-    using SetKey = std::tuple<std::string, std::string, std::string>;  // member, mark, pour
-    std::map<SetKey, std::vector<const PaintedBar*>> typicalSets;
-
+    std::vector<const Bar*> typical;
+    std::map<const Bar*, const PaintedBar*> paintedOf;
     for (const auto& pb : bars) {
         switch (styleOf(*pb.bar)) {
             case PresentationStyle::AllBars:
@@ -51,24 +42,20 @@ void paintBars(std::ostream& os, const std::vector<PaintedBar>& bars, const Proj
                 polyline(os, pb, project, 0.8);
                 break;
             case PresentationStyle::Typical:
-                typicalSets[{pb.bar->memberId, pb.bar->mark, pb.bar->hostPourId}].push_back(&pb);
+                typical.push_back(pb.bar);
+                paintedOf[pb.bar] = &pb;
                 break;
         }
     }
 
-    for (auto& [key, set] : typicalSets) {
-        // Order the set along the screen so the representative bar is at one end.
-        std::sort(set.begin(), set.end(), [&](const PaintedBar* a, const PaintedBar* b) {
-            const auto pa = project(midpoint(*a->bar)), pb = project(midpoint(*b->bar));
-            return std::tie(pa.first, pa.second) < std::tie(pb.first, pb.second);
-        });
-        const PaintedBar& rep = *set.front();
+    for (const auto& set : typicalSets(typical)) {
+        const PaintedBar& rep = *paintedOf[set.front()];
         polyline(os, rep, project, std::max(1.2, rep.bar->dia * scale));
         int n = 0;
-        for (const auto* pb : set) n += pb->bar->count;
+        for (const auto* b : set) n += b->count;
         if (set.size() < 2) continue;
-        const auto [x0, y0] = project(midpoint(*set.front()->bar));
-        const auto [x1, y1] = project(midpoint(*set.back()->bar));
+        const auto [x0, y0] = project(barMidpoint(*set.front()));
+        const auto [x1, y1] = project(barMidpoint(*set.back()));
         os << "<g stroke='" << rep.colour << "' stroke-opacity='" << rep.opacity << "' stroke-width='0.8'>"
            << "<line x1='" << x0 << "' y1='" << y0 << "' x2='" << x1 << "' y2='" << y1 << "'/>"
            << "<circle cx='" << x0 << "' cy='" << y0 << "' r='2' fill='" << rep.colour << "'/>"

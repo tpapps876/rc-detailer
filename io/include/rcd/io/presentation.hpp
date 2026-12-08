@@ -10,6 +10,9 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
+
+#include "rcd/model.hpp"
 
 namespace rcd::io {
 
@@ -32,5 +35,11 @@ struct ViewContext {
 };
 
 PresentationStyle resolveStyle(const PresentationSettings& s, const ViewContext& view, const std::string& memberId);
+
+// Typical style sets: bars grouped by (member, mark, host pour), each set ordered by bar
+// midpoint (x, then y, then z). The first bar of a set is its representative, drawn in full;
+// the same rule drives the SVG views and the Revit views (result `typical`), so they agree.
+std::vector<std::vector<const Bar*>> typicalSets(const std::vector<const Bar*>& bars);
+Vec3 barMidpoint(const Bar& bar);  // centre of the bar's bounding box
 
 }  // namespace rcd::io

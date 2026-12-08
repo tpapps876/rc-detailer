@@ -42,10 +42,12 @@ Every element starts as its own pour (pour id = element id). Then, in order:
 |---|---|
 | `pours[]` | `id`, `name`, `sequence`, `kind`, `sourceElements[]`, `boxes[]`, `interactions[]` {`pour`, `touches`, `barsOut`, `barsIn`}: the pours to show faded in this pour's views |
 | `castIns[]` | As in the model, with `pour` = the pour it is cast in (earliest pour it sits in or touches) |
-| `bars[]` | `id` (stable), `mark`, `member`, `role` (`main`/`starter`/`link`), `dia`, `count`, `shape` {`code`, `A`..`E`}, `length`, `path[]` (centreline points), `hostPour`, `pours[]`, `projections[]` {`pour`, `length`}, `exportHost` {`elementId`, `externalId`} |
+| `bars[]` | `id` (stable), `mark`, `member`, `role` (`main`/`starter`/`link`), `dia`, `count`, `shape` {`code`, `A`..`E`}, `length`, `path[]` (centreline points), `hostPour`, `pours[]`, `projections[]` {`pour`, `length`}, `exportHost` {`elementId`, `externalId`}, `typical` (the representative bar of its member/mark/pour set, drawn in Typical views) |
 | `issues[]` | `severity` (`INFO`/`WARNING`/`ERROR`), `member`, `message` |
 | `schedule[]` | BS 8666 rows grouped by pour |
 | `members` | Per member: `lapLength`, `spliceLevels` |
+| `drawings` | The model's drawing set (or the default) resolved for hosts: `sheets[]` {`id`, `title`, `style`, `views[]` {`id`, `kind`, `target`, `style` (resolved view/sheet/project), `lookAlong` (`X`/`Y`: view direction), `box` {`min`, `max`}: the model region the view frames}}. Views with unknown targets are left out. |
+| `memberStyles` | Member id → style overrides from `presentation.members` |
 
 ### Export host
 Revit needs one host element per bar. The engine picks it (`exportHost`):

@@ -86,7 +86,6 @@ int main(int argc, char** argv) {
         const auto rows = rcd::io::buildSchedule(run, model.standard.lengthRounding);
 
         fs::create_directories(outDir);
-        writeFile(outDir / "result.json", rcd::exchange::resultToJson(run, model));
         {
             std::ostringstream s;
             rcd::io::writeScheduleCsv(s, rows);
@@ -115,6 +114,7 @@ int main(int argc, char** argv) {
         const rcd::io::DrawingSet drawings = saved ? *saved : rcd::io::defaultDrawingSet(run, model);
         for (const auto& problem : rcd::io::validateDrawingSet(drawings, run, model))
             std::cerr << "Drawings: " << problem << "\n";
+        writeFile(outDir / "result.json", rcd::exchange::resultToJson(run, model, drawings, presentation));
         fs::create_directories(outDir / "sheets");
         for (const auto& sheet : drawings.sheets) {
             std::ostringstream s;

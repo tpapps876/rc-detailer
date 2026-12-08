@@ -5,6 +5,7 @@ using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using RcDetailer.Revit.Exchange;
+using RcDetailer.Revit.Native;
 using RcDetailer.Revit.RevitIO;
 
 namespace RcDetailer.Revit.Commands
@@ -60,6 +61,43 @@ namespace RcDetailer.Revit.Commands
                 ProjectStore.SaveModelJson(doc, Json.Write(model));
                 tx.Commit();
                 TaskDialog.Show("RC Detailer", $"Stored {model.PourRecipe.Count} pour operations.");
+                return Result.Succeeded;
+            }
+            catch (Exception ex)
+            {
+                message = ex.Message;
+                return Result.Failed;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Creates or updates sheets and section views from the engine's drawing set (stored with the
+    /// pour recipe, or the default: a sheet per pour plus elevations), styled per sheet/view.
+    /// Run 'Detail rebar' first: views show the rebar it made.
+    /// </summary>
+    [Transaction(TransactionMode.Manual)]
+    public sealed class MakeSheetsCommand : IExternalCommand
+    {
+        public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
+        {
+            var doc = data.Application.ActiveUIDocument.Document;
+            try
+            {
+                var warnings = new List<string>();
+                var model = ModelBuilder.Build(doc, warnings);
+                var result = Json.ReadResult(RcdNative.Run(Json.Write(model)));
+                var writer = new SheetWriter(doc);
+                using (var tx = new Transaction(doc, "RC Detailer: sheets"))
+                {
+                    tx.Start();
+                    writer.Write(result);
+                    tx.Commit();
+                }
+                warnings.AddRange(writer.Warnings);
+                TaskDialog.Show("RC Detailer",
+                    $"Sheets: {result.Drawings.Sheets.Count} ({writer.SheetsCreated} new), views created: {writer.ViewsCreated}\n" +
+                    string.Join("\n", warnings));
                 return Result.Succeeded;
             }
             catch (Exception ex)

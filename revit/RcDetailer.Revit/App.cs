@@ -18,6 +18,10 @@ namespace RcDetailer.Revit
             {
                 ToolTip = "Export concrete, run the pour-based detailing engine and create rebar.",
             });
+            panel.AddItem(new PushButtonData("rcd_sheets", "Make\nsheets", asm, typeof(MakeSheetsCommand).FullName)
+            {
+                ToolTip = "Create or update sheets and section views from the drawing set, styled per sheet/view.",
+            });
             panel.AddItem(new PushButtonData("rcd_load_pours", "Load\npours", asm, typeof(LoadPoursCommand).FullName)
             {
                 ToolTip = "Store a pour recipe (rcd.model/1 JSON) in this project.",

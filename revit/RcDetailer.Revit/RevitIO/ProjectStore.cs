@@ -70,5 +70,12 @@ namespace RcDetailer.Revit.RevitIO
         }
 
         public static bool IsOurs(Element e) => e.GetEntity(BarSchema()).IsValid();
+
+        /// <summary>The engine bar id a rebar was created from, or null if not ours.</summary>
+        public static string? BarIdOf(Element e)
+        {
+            var ent = e.GetEntity(BarSchema());
+            return ent.IsValid() ? ent.Get<string>("BarId") : null;
+        }
     }
 }

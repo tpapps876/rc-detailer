@@ -106,6 +106,50 @@ DrawingSet defaultDrawingSet(const DetailingRun& run, const Model& model) {
     return set;
 }
 
+std::optional<ViewRegion> viewRegion(const ViewDef& v, const DetailingRun& run, const Model& model) {
+    auto elementBox = [&](const std::string& elementId) -> std::optional<Box3> {
+        for (const auto& e : run.elements)
+            if (e.id == elementId) return e.box;
+        return std::nullopt;
+    };
+    auto grow = [](Box3 b, double along, double below, double above, bool alongX) {
+        (alongX ? b.min.x : b.min.y) -= along;
+        (alongX ? b.max.x : b.max.y) += along;
+        b.min.z -= below;
+        b.max.z += above;
+        return b;
+    };
+    switch (v.kind) {
+        case ViewKind::PourView:
+            for (const auto& p : run.pours)
+                if (p.id == v.target) return ViewRegion{grow(p.solid.bounds(), 1000, 500, 2000, true), Axis::Y};
+            return std::nullopt;
+        case ViewKind::ColumnElevation:
+            if (const Column* c = columnOf(model, v.target)) {
+                double zMin = c->zBase;
+                for (const auto& b : run.bars)
+                    if (b.memberId == c->id)
+                        for (const auto& p : b.path) zMin = std::min(zMin, p.z);
+                const Box3 box{{c->x - 1500, c->y - c->h / 2, zMin - 300}, {c->x + 1500, c->y + c->h / 2, c->zTop + 300}};
+                return ViewRegion{box, Axis::Y};
+            }
+            return std::nullopt;
+        case ViewKind::BeamElevation:
+        case ViewKind::WallElevation: {
+            std::string elementId;
+            for (const auto& b : model.beams)
+                if (v.kind == ViewKind::BeamElevation && b.id == v.target) elementId = b.elementId;
+            for (const auto& w : model.walls)
+                if (v.kind == ViewKind::WallElevation && w.id == v.target) elementId = w.elementId;
+            const auto box = elementBox(elementId);
+            if (!box) return std::nullopt;
+            const bool alongX = (box->max.x - box->min.x) >= (box->max.y - box->min.y);
+            return ViewRegion{grow(*box, 500, 300, 300, alongX), alongX ? Axis::Y : Axis::X};
+        }
+    }
+    return std::nullopt;
+}
+
 std::vector<std::string> validateDrawingSet(const DrawingSet& set, const DetailingRun& run, const Model& model) {
     std::vector<std::string> problems;
     std::set<std::string> sheets, views;

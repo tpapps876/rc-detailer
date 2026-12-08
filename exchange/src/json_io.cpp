@@ -1,5 +1,8 @@
 #include "rcd/exchange/json_io.hpp"
 
+#include <map>
+#include <set>
+
 #include <nlohmann/json.hpp>
 
 #include "rcd/codes/bs8666.hpp"
@@ -385,6 +388,17 @@ std::string withDrawingSet(const std::string& modelJson, const io::DrawingSet& s
 }
 
 std::string resultToJson(const DetailingRun& run, const Model& model) {
+    return resultToJson(run, model, io::defaultDrawingSet(run, model), {});
+}
+
+std::string resultToJson(const DetailingRun& run, const Model& model, const io::DrawingSet& drawings,
+                         const io::PresentationSettings& presentation) {
+    std::set<const Bar*> representatives;
+    {
+        std::vector<const Bar*> all;
+        for (const auto& b : run.bars) all.push_back(&b);
+        for (const auto& set : io::typicalSets(all)) representatives.insert(set.front());
+    }
     std::map<std::string, std::string> externalOf;
     for (const auto& e : run.elements) externalOf[e.id] = e.externalId;
 
@@ -422,6 +436,7 @@ std::string resultToJson(const DetailingRun& run, const Model& model) {
             {"pours", b.pours},
             {"projections", proj},
             {"exportHost", {{"elementId", b.sourceElementId}, {"externalId", externalOf[b.sourceElementId]}}},
+            {"typical", representatives.count(&b) > 0},
         });
     }
     j["castIns"] = json::array();
@@ -441,12 +456,36 @@ std::string resultToJson(const DetailingRun& run, const Model& model) {
     j["members"] = json::object();
     for (const auto& [id, s] : run.members)
         j["members"][id] = {{"lapLength", s.lapLength}, {"spliceLevels", s.spliceLevels}};
+
+    json sheets = json::array();
+    for (const auto& s : drawings.sheets) {
+        json views = json::array();
+        for (const auto& v : s.views) {
+            const auto region = io::viewRegion(v, run, model);
+            if (!region) continue;  // unknown target (validateDrawingSet reports it)
+            views.push_back({{"id", v.id},
+                             {"kind", io::toString(v.kind)},
+                             {"target", v.target},
+                             {"style", io::toString(io::resolveStyle(presentation, {v.id, s.id}, ""))},
+                             {"lookAlong", region->lookAlong == Axis::X ? "X" : "Y"},
+                             {"box", box(region->box)}});
+        }
+        sheets.push_back({{"id", s.id},
+                          {"title", s.title},
+                          {"style", io::toString(io::resolveStyle(presentation, {"", s.id}, ""))},
+                          {"views", views}});
+    }
+    j["drawings"] = {{"sheets", sheets}};
+    j["memberStyles"] = json::object();
+    for (const auto& [id, st] : presentation.members) j["memberStyles"][id] = io::toString(st);
     return j.dump(2);
 }
 
 std::string runFromJson(const std::string& modelJson) {
     const Model m = modelFromJson(modelJson);
-    return resultToJson(runDetailing(m), m);
+    const DetailingRun run = runDetailing(m);
+    const auto saved = drawingSetFromJson(modelJson);
+    return resultToJson(run, m, saved ? *saved : io::defaultDrawingSet(run, m), presentationFromJson(modelJson));
 }
 
 }  // namespace rcd::exchange
