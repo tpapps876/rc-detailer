@@ -102,7 +102,7 @@ endif()
 #     default (Linux: libocct-modeling-algorithms-dev). Depends on core only; OCCT stays inside.
 option(RCD_WITH_OCCT "Build the Open CASCADE geometry module" OFF)
 if(RCD_WITH_OCCT)
-  find_package(OpenCASCADE REQUIRED)
+  find_package(OpenCASCADE REQUIRED COMPONENTS FoundationClasses ModelingData ModelingAlgorithms)
   add_library(rcd_occt occt/src/shape.cpp)
   target_include_directories(rcd_occt PUBLIC occt/include)
   target_include_directories(rcd_occt SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})

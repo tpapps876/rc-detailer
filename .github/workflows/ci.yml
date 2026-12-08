@@ -57,7 +57,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Open CASCADE
-        # Ubuntu's 7.6 packaging puts NCollection_AliasedArray.hxx in the visualization package.
+        # Ubuntu 24.04 (OCCT 7.6) ships NCollection_AliasedArray.hxx in the visualization package.
         run: |
           sudo apt-get update
           sudo apt-get install -y libsqlite3-dev libtbb-dev libocct-foundation-dev libocct-modeling-data-dev \
