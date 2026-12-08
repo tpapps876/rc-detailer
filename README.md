@@ -36,6 +36,18 @@ ctest --test-dir build -C Release --output-on-failure
 
 Writes `result.json`, `schedule.csv`, `pour_cards.txt`, `<column>_elevation.svg` and `pour_views/<seq>_<pour>.svg`.
 
+## IFC import
+
+```bash
+pip install ifcopenshell
+python tools/ifc2rcd/ifc2rcd.py model.ifc -o model.json --recipe my-pours.json
+./build/rcd --model model.json --out out
+```
+
+- Footings, columns, walls, beams and slabs (concrete or no material) become elements; columns become members (design from the `RCD_ColumnDesign` property set).
+- Anchor bolts, anchor plates, base plates and anything with `RCD_CastIn.Type` become cast-ins.
+- `--recipe` re-applies your saved pours, detail groups and standard to the fresh geometry. `--ids name` uses element names as ids (readable recipes); the default is GlobalIds.
+
 ## Revit add-in (Revit 2025+)
 
 ```bat

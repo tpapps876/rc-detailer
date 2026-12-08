@@ -13,3 +13,4 @@ Standing rule from Tom: code must always be well architected and structured.
 - Build must stay warning-free (`-Werror` / `/WX` on by default).
 - Build and test: `cmake -S . -B build && cmake --build build && ctest --test-dir build --output-on-failure`.
 - Units are millimetres and MPa throughout.
+- IFC importer tests: `cd tools/ifc2rcd && RCD_BIN=../../build/rcd python -m unittest test_ifc2rcd` (needs `pip install ifcopenshell`).

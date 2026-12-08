@@ -38,6 +38,7 @@ revit/RcDetailer.Revit/  C# Revit 2025+ add-in (.NET 8): thin host over rcd_capi
   Exchange/              DTOs mirroring the JSON schemas
   RevitIO/               Revit → model (ConcreteExporter), result → Rebar (RebarWriter), extensible storage (ProjectStore)
   Commands/              Detail rebar, Load pours, Export model
+tools/ifc2rcd/           IFC → rcd.model/1 importer (Python, IfcOpenShell), fixture builder and tests
 docs/exchange-format.md  the engine ↔ host contract
 examples/                rcd_examples: sample models (stand-ins for IFC import)
 app/                     rcd CLI
@@ -106,7 +107,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Phase 0 spike replaces `Solid` internals with Open CASCADE (arbitrary solids, sloped/curved break planes) behind the same queries: `spans`, `topAt`, `bottomAt`, `split`.
 
 ## Planned modules (not built yet)
-- `import/` IFC import via IfcOpenShell → `ConcreteElement`s.
+- C++ IFC import (IfcOpenShell + Open CASCADE) replacing the Python importer once real solids are needed.
 - `detailing/` beams, slabs, walls; junction objects and rules.
 - `zones/` user detailing zones with rule priority.
 - `project/` SQLite project file (pours, overrides, history).

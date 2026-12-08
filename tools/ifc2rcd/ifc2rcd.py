@@ -1,0 +1,195 @@
+"""IFC -> rcd.model/1 JSON importer (IfcOpenShell).
+
+    python ifc2rcd.py model.ifc -o model.json [--recipe saved.json] [--ids guid|name]
+
+* Concrete elements (footings, columns, walls, beams, slabs) -> `elements` (world AABB, mm).
+* Columns -> `columns`, design from the `RCD_ColumnDesign` property set if present.
+* Cast-ins (anchor bolts, anchor plates, base plates, anything with `RCD_CastIn.Type`) -> `castIns`.
+* `--recipe` merges the user's pour recipe, detail groups and standard from a saved
+  rcd.model/1 file, so pours are re-applied to the fresh geometry (same as the Revit add-in).
+
+Prototype limits: bounding boxes only, rectangular columns. A C++ importer replaces this
+when the Open CASCADE kernel lands (see ARCHITECTURE.md).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import multiprocessing
+import sys
+
+import ifcopenshell
+import ifcopenshell.geom
+import ifcopenshell.util.element as uel
+
+SCHEMA = "rcd.model/1"
+
+CAST_IN_TYPES = {"BasePlate", "HoldingDownBolt", "Anchor", "Sleeve", "Duct", "Other"}
+
+
+def element_kind(e) -> str | None:
+    """rcd element kind for a concrete element, or None if not one."""
+    pt = (uel.get_predefined_type(e) or "").upper()
+    if e.is_a("IfcFooting"):
+        return "Pad" if pt == "PAD_FOOTING" else "Foundation"
+    if e.is_a("IfcColumn"):
+        return "Column"
+    if e.is_a("IfcWall"):
+        return "Wall"
+    if e.is_a("IfcBeam"):
+        return "Beam"
+    if e.is_a("IfcSlab"):
+        return "Slab"
+    return None
+
+
+def cast_in_type(e, psets) -> str | None:
+    tagged = psets.get("RCD_CastIn", {}).get("Type")
+    if tagged:
+        return tagged if tagged in CAST_IN_TYPES else "Other"
+    pt = (uel.get_predefined_type(e) or "").upper()
+    if e.is_a("IfcMechanicalFastener"):
+        return "HoldingDownBolt" if pt == "ANCHORBOLT" else "Anchor"
+    if e.is_a("IfcDiscreteAccessory") and pt == "ANCHORPLATE":
+        return "Anchor"
+    if e.is_a("IfcPlate") and "base" in (e.Name or "").lower():
+        return "BasePlate"
+    return None
+
+
+def is_concrete(e) -> bool:
+    """True if the element has a concrete material, or no material at all."""
+    mats = uel.get_materials(e)
+    if not mats:
+        return True
+    return any("concrete" in ((m.Name or "") + " " + (getattr(m, "Category", None) or "")).lower() for m in mats)
+
+
+def bounding_boxes(f, products) -> dict[int, tuple[list[float], list[float]]]:
+    """World-space AABB in mm per product id."""
+    settings = ifcopenshell.geom.settings()
+    settings.set("use-world-coords", True)
+    boxes = {}
+    if not products:
+        return boxes
+    it = ifcopenshell.geom.iterator(settings, f, max(1, multiprocessing.cpu_count()), include=products)
+    if it.initialize():
+        while True:
+            shape = it.get()
+            v = shape.geometry.verts
+            xs, ys, zs = v[0::3], v[1::3], v[2::3]
+            boxes[shape.id] = ([min(xs) * 1000, min(ys) * 1000, min(zs) * 1000],
+                               [max(xs) * 1000, max(ys) * 1000, max(zs) * 1000])
+            if not it.next():
+                break
+    return boxes
+
+
+def rounded(p):
+    return [round(c, 1) for c in p]
+
+
+def convert(f, ids: str = "guid", warnings: list[str] | None = None) -> dict:
+    warnings = warnings if warnings is not None else []
+    model = {"schema": SCHEMA, "units": "mm", "elements": [], "pourRecipe": [], "columns": [],
+             "detailGroups": [], "castIns": []}
+
+    candidates = []
+    for e in f.by_type("IfcElement"):
+        psets = uel.get_psets(e)
+        kind = element_kind(e)
+        cast = cast_in_type(e, psets) if kind is None else None
+        if kind and not is_concrete(e):
+            continue
+        if kind or cast:
+            candidates.append((e, kind, cast, psets))
+
+    boxes = bounding_boxes(f, [c[0] for c in candidates])
+    names = [c[0].Name for c in candidates if c[1]]
+    used: set[str] = set()
+
+    def ident(e) -> str:
+        if ids == "name" and e.Name and names.count(e.Name) == 1:
+            return e.Name
+        if ids == "name":
+            warnings.append(f"{e.is_a()} '{e.Name}' has no unique name, using GlobalId")
+        return e.GlobalId
+
+    for e, kind, cast, psets in candidates:
+        if e.id() not in boxes:
+            warnings.append(f"{e.is_a()} {e.GlobalId} has no geometry, skipped")
+            continue
+        mn, mx = boxes[e.id()]
+        box = {"min": rounded(mn), "max": rounded(mx)}
+        if cast:
+            model["castIns"].append({"id": e.Name or e.GlobalId, "type": cast, "box": box,
+                                     "description": psets.get("RCD_CastIn", {}).get("Description", e.Name or ""),
+                                     "externalId": e.GlobalId})
+            continue
+        eid = ident(e)
+        if eid in used:
+            eid = e.GlobalId
+        used.add(eid)
+        model["elements"].append({"id": eid, "kind": kind, "box": box, "externalId": e.GlobalId})
+        if kind == "Column":
+            model["columns"].append(column(eid, mn, mx, psets, warnings))
+    return model
+
+
+def column(eid, mn, mx, psets, warnings) -> dict:
+    d = psets.get("RCD_ColumnDesign")
+    design = {}
+    if d:
+        for src, dst in [("BarDia", "barDia"), ("BarsAlongB", "barsAlongB"), ("BarsAlongH", "barsAlongH"),
+                         ("LinkDia", "linkDia"), ("Cover", "cover"), ("Fck", "fck"), ("Fyk", "fyk")]:
+            if src in d:
+                design[dst] = d[src]
+    else:
+        warnings.append(f"Column {eid}: no RCD_ColumnDesign property set, using defaults")
+    return {"id": eid, "elementId": eid, "x": round((mn[0] + mx[0]) / 2, 1), "y": round((mn[1] + mx[1]) / 2, 1),
+            "b": round(mx[0] - mn[0], 1), "h": round(mx[1] - mn[1], 1), "zBase": round(mn[2], 1),
+            "zTop": round(mx[2], 1), "design": design}
+
+
+def merge_recipe(model: dict, saved: dict) -> None:
+    if saved.get("schema") != SCHEMA:
+        raise ValueError(f"--recipe file is not {SCHEMA}")
+    for key in ("pourRecipe", "detailGroups", "standard"):
+        if saved.get(key) is not None:
+            model[key] = saved[key]
+    # Column designs saved by the user win over IFC property sets.
+    saved_cols = {c["id"]: c for c in saved.get("columns", [])}
+    for c in model["columns"]:
+        if c["id"] in saved_cols and saved_cols[c["id"]].get("design"):
+            c["design"] = saved_cols[c["id"]]["design"]
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("ifc")
+    ap.add_argument("-o", "--out", default="-")
+    ap.add_argument("--recipe", help="rcd.model/1 file with the pour recipe, groups and standard to apply")
+    ap.add_argument("--ids", choices=["guid", "name"], default="guid",
+                    help="element ids: IFC GlobalId (stable) or element Name (readable, must be unique)")
+    a = ap.parse_args(argv)
+
+    warnings: list[str] = []
+    model = convert(ifcopenshell.open(a.ifc), a.ids, warnings)
+    if a.recipe:
+        with open(a.recipe, encoding="utf-8") as fh:
+            merge_recipe(model, json.load(fh))
+    text = json.dumps(model, indent=2)
+    if a.out == "-":
+        print(text)
+    else:
+        with open(a.out, "w", encoding="utf-8") as fh:
+            fh.write(text)
+    for w in warnings:
+        print(f"[WARNING] {w}", file=sys.stderr)
+    print(f"{len(model['elements'])} elements, {len(model['columns'])} columns, "
+          f"{len(model['castIns'])} cast-ins", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

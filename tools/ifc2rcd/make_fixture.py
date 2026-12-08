@@ -1,0 +1,67 @@
+"""Builds the test IFC fixture: the two-storey column example, as an IFC4 model.
+
+    python make_fixture.py out.ifc
+
+Elements are rectangular extrusions (mm project units): pad, column, two slabs,
+a ground slab, plus cast-ins (anchor bolts, a sleeve proxy tagged via property set).
+"""
+import sys
+
+import numpy as np
+import ifcopenshell
+import ifcopenshell.api
+
+
+def run(cmd, f, **kw):
+    return ifcopenshell.api.run(cmd, f, **kw)
+
+
+def make(path):
+    f = ifcopenshell.api.run("project.create_file", version="IFC4")
+    project = run("root.create_entity", f, ifc_class="IfcProject", name="RCD fixture")
+    run("unit.assign_unit", f, length={"is_metric": True, "raw": "MILLIMETERS"})
+    model = run("context.add_context", f, context_type="Model")
+    body = run("context.add_context", f, context_type="Model", context_identifier="Body",
+               target_view="MODEL_VIEW", parent=model)
+    site = run("root.create_entity", f, ifc_class="IfcSite", name="Site")
+    building = run("root.create_entity", f, ifc_class="IfcBuilding", name="Building")
+    storey = run("root.create_entity", f, ifc_class="IfcBuildingStorey", name="GF")
+    run("aggregate.assign_object", f, relating_object=project, products=[site])
+    run("aggregate.assign_object", f, relating_object=site, products=[building])
+    run("aggregate.assign_object", f, relating_object=building, products=[storey])
+
+    def box(ifc_class, name, min_mm, max_mm, predefined=None, props=None):
+        """Rectangular extrusion occupying the axis-aligned box min..max (mm)."""
+        e = run("root.create_entity", f, ifc_class=ifc_class, name=name, predefined_type=predefined)
+        dx, dy, dz = (max_mm[i] - min_mm[i] for i in range(3))
+        profile = f.create_entity("IfcRectangleProfileDef", ProfileType="AREA", XDim=dx, YDim=dy)
+        rep = run("geometry.add_profile_representation", f, context=body, profile=profile, depth=dz / 1000.0)
+        run("geometry.assign_representation", f, product=e, representation=rep)
+        m = np.eye(4)
+        m[0][3] = (min_mm[0] + max_mm[0]) / 2000.0
+        m[1][3] = (min_mm[1] + max_mm[1]) / 2000.0
+        m[2][3] = min_mm[2] / 1000.0
+        run("geometry.edit_object_placement", f, product=e, matrix=m, is_si=True)
+        run("spatial.assign_container", f, relating_structure=storey, products=[e])
+        for pset, values in (props or {}).items():
+            p = run("pset.add_pset", f, product=e, name=pset)
+            run("pset.edit_pset", f, pset=p, properties=values)
+        return e
+
+    box("IfcFooting", "F1", (-900, -900, -600), (900, 900, 0), predefined="PAD_FOOTING")
+    box("IfcColumn", "C1", (-200, -200, 0), (200, 200, 6250), predefined="COLUMN",
+        props={"RCD_ColumnDesign": {"BarDia": 20, "BarsAlongB": 3, "BarsAlongH": 3, "LinkDia": 8,
+                                    "Cover": 40.0, "Fck": 32}})
+    box("IfcSlab", "S1", (-4000, -4000, 2750), (6000, 4000, 3000), predefined="FLOOR")
+    box("IfcSlab", "S2", (-4000, -4000, 6000), (6000, 4000, 6250), predefined="ROOF")
+    box("IfcSlab", "GF", (-4000, -4000, 0), (6000, 4000, 200), predefined="BASESLAB")
+    for i, (x, y) in enumerate([(-300, -300), (300, -300), (300, 300), (-300, 300)]):
+        box("IfcMechanicalFastener", f"HD{i + 1}", (x - 12, y - 12, -400), (x + 12, y + 12, 0),
+            predefined="ANCHORBOLT")
+    box("IfcBuildingElementProxy", "SL1", (2950, -50, 2750), (3050, 50, 3000),
+        props={"RCD_CastIn": {"Type": "Sleeve", "Description": "100 dia drainage sleeve"}})
+    f.write(path)
+
+
+if __name__ == "__main__":
+    make(sys.argv[1] if len(sys.argv) > 1 else "fixture.ifc")

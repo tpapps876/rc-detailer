@@ -1,0 +1,73 @@
+"""Tests for the IFC importer. Run from this folder:
+
+    python -m unittest test_ifc2rcd           # importer only
+    RCD_BIN=../../build/rcd python -m unittest test_ifc2rcd   # + end-to-end through the engine
+"""
+import json
+import os
+import pathlib
+import subprocess
+import tempfile
+import unittest
+
+import ifcopenshell
+
+import ifc2rcd
+import make_fixture
+
+
+class Ifc2RcdTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.ifc = os.path.join(cls.tmp.name, "fixture.ifc")
+        make_fixture.make(cls.ifc)
+        cls.warnings = []
+        cls.model = ifc2rcd.convert(ifcopenshell.open(cls.ifc), "name", cls.warnings)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def element(self, eid):
+        return next(e for e in self.model["elements"] if e["id"] == eid)
+
+    def test_elements_and_kinds(self):
+        kinds = {e["id"]: e["kind"] for e in self.model["elements"]}
+        self.assertEqual(kinds, {"F1": "Pad", "C1": "Column", "S1": "Slab", "S2": "Slab", "GF": "Slab"})
+
+    def test_boxes_in_mm(self):
+        self.assertEqual(self.element("C1")["box"], {"min": [-200, -200, 0], "max": [200, 200, 6250]})
+        self.assertEqual(self.element("F1")["box"]["min"], [-900, -900, -600])
+
+    def test_external_ids_are_globalids(self):
+        for e in self.model["elements"]:
+            self.assertEqual(len(e["externalId"]), 22)
+
+    def test_column_and_design(self):
+        (c,) = self.model["columns"]
+        self.assertEqual((c["x"], c["y"], c["b"], c["h"], c["zBase"], c["zTop"]), (0, 0, 400, 400, 0, 6250))
+        self.assertEqual(c["design"]["barsAlongB"], 3)
+        self.assertEqual(self.warnings, [])
+
+    def test_cast_ins(self):
+        types = sorted(c["type"] for c in self.model["castIns"])
+        self.assertEqual(types, ["HoldingDownBolt"] * 4 + ["Sleeve"])
+
+    @unittest.skipUnless(os.environ.get("RCD_BIN"), "set RCD_BIN to the rcd executable for end-to-end tests")
+    def test_end_to_end_matches_builtin_example(self):
+        rcd = os.environ["RCD_BIN"]
+        d = pathlib.Path(self.tmp.name)
+        subprocess.run([rcd, "--write-example", str(d / "example.json")], check=True, capture_output=True)
+        ifc2rcd.main([self.ifc, "-o", str(d / "model.json"), "--ids", "name", "--recipe", str(d / "example.json")])
+        subprocess.run([rcd, "--model", str(d / "model.json"), "--out", str(d / "from_ifc")], check=True, capture_output=True)
+        subprocess.run([rcd, "--out", str(d / "builtin")], check=True, capture_output=True)
+        # Same concrete + same pours => identical bar bending schedule.
+        self.assertEqual((d / "from_ifc" / "schedule.csv").read_text(), (d / "builtin" / "schedule.csv").read_text())
+        result = json.loads((d / "from_ifc" / "result.json").read_text())
+        bolts = [c for c in result["castIns"] if c["type"] == "HoldingDownBolt"]
+        self.assertTrue(bolts and all(c["pour"] == "F1" for c in bolts))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -37,3 +37,22 @@ jobs:
         with:
           name: RcDetailer.Revit
           path: revit/RcDetailer.Revit/bin/Release/net8.0-windows/
+
+  ifc-import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install IfcOpenShell
+        run: pip install ifcopenshell
+      - name: Build rcd
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target rcd
+      - name: Test importer end to end
+        working-directory: tools/ifc2rcd
+        env:
+          RCD_BIN: ${{ github.workspace }}/build/rcd
+        run: python -m unittest -v test_ifc2rcd
