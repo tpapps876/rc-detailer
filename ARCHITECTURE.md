@@ -131,7 +131,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Slab bars parallel to a beam inside the slab step off the beam's bar lines (`SlabContext`), clearing its end bobs.
 - Wall T-junctions and L corners: the stem's horizontals run through the through wall and turn along its far face, just inside its far verticals, with a lap-length leg (non-contact lap with the far-face bars). Legs turn away from the stem's centre, or back across at an L corner, where the crossed face turns one bar earlier. Stem verticals stop at the through wall's face; stem horizontals sit one bar above the through wall's; the through wall's verticals step off the stem's bar lines. At an L corner the shorter wall is the stem.
 - Openings (`Model::openings`, hosted by a wall or slab element): every bar whose main segment passes through the opening (grown by cover) is cut, its bobs kept on the remaining pieces. Trimmers replace the cut bars per layer (direction, level, size): half each side, opening + 2 lbd long (lb,rqd at fyd, EC2 8.4.3), at EC2 8.2 clear spacing, stepping off existing bars; sides at a member edge (a door at the wall base) get none. Corner diagonals (company standard `openingDiagonals`, on by default): one per face per corner at 45 deg, 2 lbd long, clear of the opening grown by cover, just inside each face's innermost layer; none at corners on a member edge. Applied last in the slab and wall detailers. Not yet: U-bars round wall openings.
-- User junction overrides (`Model::junctions`: members a/b, primary) replace the automatic choice of primary beam or through wall; stored with the pour recipe (Revit and IFC `--recipe` carry them). At a T the geometry decides which wall can be the stem. Bad overrides are reported.
+- User junction overrides (`Model::junctions`: members a/b, primary) replace the automatic choice of primary beam or through wall; stored with the pour recipe (Revit and IFC `--recipe` carry them); set in Revit with the Set junction command (pick primary, then the other member). At a T the geometry decides which wall can be the stem. Bad overrides are reported.
 - Each detailer takes a `*Context` built from the whole model (`columnContext`, `beamContext`, `slabContext`, `wallContext`), so the junction rules sit in one place per member and detailers stay pure.
 - `detailing/junctions` answers the geometric questions; the engine passes the answers to each detailer, so detailers never look at other members.
 - Bar-to-bar clash check runs on every result; laps are coaxial in the prototype, so coaxial bars of the same member are treated as laps, not clashes. One warning per pair of marks.
@@ -149,7 +149,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 
 ## Planned modules (not built yet)
 - C++ IFC import (IfcOpenShell + Open CASCADE) replacing the Python importer once real solids are needed.
-- More junction rules: U-bars round wall openings, corner U-bar option for wall corners; junction overrides in the Revit UI.
+- More junction rules: U-bars round wall openings, corner U-bar option for wall corners; Revit UI for opening/standard switches.
 - Sheets: more view kinds (beam/wall elevations, sections, plans), sheet sizes and title blocks, PDF output; UI to arrange sheets; Revit: map sheets/views and styles to Revit sheets, rebar presentation modes and view-level visibility.
 - More styles (e.g. schematic "bar range" only, section-only views).
 - `zones/` user detailing zones with rule priority.

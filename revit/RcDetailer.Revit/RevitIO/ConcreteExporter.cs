@@ -101,10 +101,9 @@ namespace RcDetailer.Revit.RevitIO
         {
             var min = el.Box.Min;
             var max = el.Box.Max;
-            var mark = e.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
             var column = new ColumnDto
             {
-                Id = string.IsNullOrWhiteSpace(mark) ? $"C{e.Id.Value}" : mark!,
+                Id = MemberId(e, "C"),
                 ElementId = el.Id,
                 X = (min[0] + max[0]) / 2,
                 Y = (min[1] + max[1]) / 2,
@@ -127,8 +126,7 @@ namespace RcDetailer.Revit.RevitIO
 
         private static BeamDto ToBeam(Element e, ElementDto el, List<string> warnings)
         {
-            var mark = e.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
-            var beam = new BeamDto { Id = string.IsNullOrWhiteSpace(mark) ? $"B{e.Id.Value}" : mark!, ElementId = el.Id };
+            var beam = new BeamDto { Id = MemberId(e, "B"), ElementId = el.Id };
             var d = beam.Design;
             var found = false;
             d.Bottom.Count = ReadInt(e, ParamBottomCount, d.Bottom.Count, ref found);
@@ -143,7 +141,8 @@ namespace RcDetailer.Revit.RevitIO
             return beam;
         }
 
-        private static string MemberId(Element e, string prefix)
+        /// <summary>Engine member id: the element's Mark, else prefix + element id (C, B, S, W).</summary>
+        public static string MemberId(Element e, string prefix)
         {
             var mark = e.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
             return string.IsNullOrWhiteSpace(mark) ? $"{prefix}{e.Id.Value}" : mark!;

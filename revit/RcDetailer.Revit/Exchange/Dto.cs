@@ -126,6 +126,22 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("primary")] public string Primary { get; set; } = "";
     }
 
+    /// <summary>Edits the user's junction overrides (pure; no Revit API).</summary>
+    public static class Junctions
+    {
+        /// <summary>Makes <paramref name="primary"/> the primary member where it meets <paramref name="other"/>,
+        /// replacing any earlier choice for the pair.</summary>
+        public static void SetPrimary(List<JunctionDto> overrides, string primary, string other)
+        {
+            overrides.RemoveAll(o => o.Members.Count == 2 && o.Members.Contains(primary) && o.Members.Contains(other));
+            overrides.Add(new JunctionDto { Members = new List<string> { primary, other }, Primary = primary });
+        }
+
+        /// <summary>Removes the choice for the pair, so the automatic rule applies again.</summary>
+        public static bool Clear(List<JunctionDto> overrides, string a, string b) =>
+            overrides.RemoveAll(o => o.Members.Count == 2 && o.Members.Contains(a) && o.Members.Contains(b)) > 0;
+    }
+
     public sealed class OpeningDto
     {
         [JsonPropertyName("id")] public string Id { get; set; } = "";

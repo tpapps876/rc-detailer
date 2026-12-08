@@ -4,7 +4,7 @@ using RcDetailer.Revit.Commands;
 
 namespace RcDetailer.Revit
 {
-    /// <summary>Ribbon tab with the three commands. No logic lives here.</summary>
+    /// <summary>Ribbon tab with the commands. No logic lives here.</summary>
     public sealed class App : IExternalApplication
     {
         public Result OnStartup(UIControlledApplication app)
@@ -21,6 +21,10 @@ namespace RcDetailer.Revit
             panel.AddItem(new PushButtonData("rcd_load_pours", "Load\npours", asm, typeof(LoadPoursCommand).FullName)
             {
                 ToolTip = "Store a pour recipe (rcd.model/1 JSON) in this project.",
+            });
+            panel.AddItem(new PushButtonData("rcd_junction", "Set\njunction", asm, typeof(SetJunctionCommand).FullName)
+            {
+                ToolTip = "Pick the primary beam (or through wall), then the other member at the junction.",
             });
             panel.AddItem(new PushButtonData("rcd_export", "Export\nmodel", asm, typeof(ExportModelCommand).FullName)
             {
