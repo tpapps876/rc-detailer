@@ -68,4 +68,10 @@ int columnMinLinkDia(int maxLongDia) {
     return std::max(6, static_cast<int>(std::ceil(maxLongDia / 4.0)));
 }
 
+double minCoverBond(int dia) { return dia; }
+
+double minPlacedCover(double nominalCover, int dia) {
+    return std::max({nominalCover - kCoverDeviation, minCoverBond(dia), 10.0});
+}
+
 }  // namespace rcd::ec2

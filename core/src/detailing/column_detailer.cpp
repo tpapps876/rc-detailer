@@ -186,7 +186,7 @@ ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::v
         }
     } else {
         out.issues.push_back({Severity::Info, col.id,
-                              "No foundation/slab pour found below the column base; no starters generated"});
+                              "No foundation/slab pour found below the column base; no starters generated, bars stop at cover"});
     }
 
     // 2. One lift of main bars per splice level; each laps onto the bars below.
@@ -205,7 +205,8 @@ ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::v
     const auto& lv = out.spliceLevels;
     for (size_t i = 0; i < lv.size(); ++i) {
         const bool last = i + 1 == lv.size();
-        const double z0 = lv[i];
+        // With nothing below to lap onto, the first lift stops at cover above the base.
+        const double z0 = i == 0 && !base ? lv[i] + d.cover : lv[i];
         const double z1 = last ? zHead : lv[i + 1] + lap;
         int k = 0;
         for (const auto& p : positions) {

@@ -6,6 +6,7 @@
 
 #include "rcd/checks/bar_checks.hpp"
 #include "rcd/checks/clash.hpp"
+#include "rcd/checks/cover.hpp"
 #include "rcd/detailing/beam_detailer.hpp"
 #include "rcd/detailing/column_detailer.hpp"
 #include "rcd/detailing/junctions.hpp"
@@ -18,6 +19,30 @@
 #include "rcd/hosting/pour_relations.hpp"
 
 namespace rcd {
+namespace {
+
+// All concrete cast (every pour) less the openings.
+checks::Concrete concreteOf(const DetailingRun& run, const Model& model) {
+    checks::Concrete c;
+    for (const auto& p : run.pours) {
+        const auto& boxes = p.solid.boxes();
+        c.solid.insert(c.solid.end(), boxes.begin(), boxes.end());
+    }
+    for (const auto& o : model.openings) c.voids.push_back(o.box);
+    return c;
+}
+
+// Nominal cover (to the outermost bar) of each designed member. Slabs: the lesser face.
+std::map<std::string, double> nominalCovers(const Model& model) {
+    std::map<std::string, double> covers;
+    for (const auto& c : model.columns) covers[c.column.id] = c.design.cover;
+    for (const auto& b : model.beams) covers[b.id] = b.design.cover;
+    for (const auto& s : model.slabs) covers[s.id] = std::min(s.design.coverBottom, s.design.coverTop);
+    for (const auto& w : model.walls) covers[w.id] = w.design.cover;
+    return covers;
+}
+
+}  // namespace
 
 DetailingRun runDetailing(const Model& model) {
     DetailingRun run;
@@ -95,6 +120,8 @@ DetailingRun runDetailing(const Model& model) {
     run.issues.insert(run.issues.end(), clashes.begin(), clashes.end());
     auto barClashes = checks::barClashes(run.bars);
     run.issues.insert(run.issues.end(), barClashes.begin(), barClashes.end());
+    auto cover = checks::concreteCover(run.bars, concreteOf(run, model), nominalCovers(model));
+    run.issues.insert(run.issues.end(), cover.begin(), cover.end());
     auto stock = checks::stockLength(run.bars, model.standard.stockLength);
     run.issues.insert(run.issues.end(), stock.begin(), stock.end());
     return run;

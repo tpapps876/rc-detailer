@@ -394,3 +394,62 @@ TEST_CASE("Openings: diagonal bars at the corners") {
     off.standard.openingDiagonals = false;
     CHECK(barsWith(runDetailing(off), "-DG-").empty());
 }
+
+#include <iostream>
+
+#include "rcd/checks/cover.hpp"
+#include "rcd/codes/ec2.hpp"
+
+TEST_CASE("EC2 4.4.1: least cover of a fixed bar") {
+    CHECK(ec2::minPlacedCover(40, 20) == 30);  // c_nom 40 - delta c_dev 10
+    CHECK(ec2::minPlacedCover(25, 32) == 32);  // c_min,b = bar diameter governs
+    CHECK(ec2::minPlacedCover(15, 8) == 10);   // never below 10 mm
+}
+
+TEST_CASE("Checks: bar vs concrete cover") {
+    // 1000 x 400 x 400 block; a 600 x 400 x 200 block on top at one end (an L in elevation).
+    checks::Concrete c{{{{0, 0, 0}, {1000, 400, 400}}, {{0, 0, 400}, {600, 400, 600}}}, {}};
+    CHECK_NEAR(c.depth({500, 200, 100}), 100, 1e-9);  // nearest face is the soffit
+    CHECK_NEAR(c.depth({300, 200, 400}), 200, 1e-9);  // across the joint between boxes: y faces 200 away
+    CHECK_NEAR(c.depth({550, 50, 500}), 50, 1e-9);    // upper block: 50 to the end face and side
+    CHECK(c.depth({800, 200, 500}) == 0);              // outside (above the lower block's end)
+
+    // A 600 x 400 hole through the lower block: the void's faces count as surface.
+    checks::Concrete holed{c.solid, {{{700, 0, 100}, {900, 400, 300}}}};
+    CHECK(!holed.contains({800, 200, 200}));
+    CHECK_NEAR(holed.depth({650, 200, 200}), 50, 1e-9);
+
+    const std::map<std::string, double> nominal{{"M", 40}};
+    // H20 at 40 from the soffit: cover 30 = 40 - 10 is allowed; at 38 it is 28 < 30.
+    CHECK(checks::concreteCover({straightBar("A", "M", 20, {100, 200, 40}, {900, 200, 40})}, c, nominal).empty());
+    const auto low = checks::concreteCover({straightBar("A", "M", 20, {100, 200, 38}, {900, 200, 38})}, c, nominal);
+    CHECK(low.size() == 1 && low[0].severity == Severity::Warning && low[0].message.find("28 mm cover") != std::string::npos);
+    // Running through the hole, or out of the end: an error.
+    const auto hole = checks::concreteCover({straightBar("A", "M", 20, {100, 200, 200}, {950, 200, 200})}, holed, nominal);
+    CHECK(hole.size() == 1 && hole[0].severity == Severity::Error);
+    const auto out = checks::concreteCover({straightBar("A", "M", 20, {100, 200, 200}, {1100, 200, 200})}, c, nominal);
+    CHECK(out.size() == 1 && out[0].message.find("100 mm outside") != std::string::npos);
+}
+
+namespace {
+std::vector<std::string> coverProblems(const DetailingRun& run) {
+    std::vector<std::string> out;
+    for (const auto& i : run.issues)
+        if (i.message.find("cover, below") != std::string::npos || i.message.find("leave the concrete") != std::string::npos) {
+            std::cerr << "  " << i.memberId << ": " << i.message << '\n';
+            out.push_back(i.message);
+        }
+    return out;
+}
+}  // namespace
+
+TEST_CASE("Checks: examples and junction models keep their bars in the concrete with cover") {
+    CHECK(coverProblems(runDetailing(examples::twoStoreyColumn())).empty());
+    CHECK(coverProblems(runDetailing(examples::beamFrame())).empty());
+    CHECK(coverProblems(runDetailing(examples::wallSlab())).empty());
+    CHECK(coverProblems(runDetailing(beamFrameWithSlab())).empty());
+    CHECK(coverProblems(runDetailing(primarySecondary())).empty());
+    CHECK(coverProblems(runDetailing(wallJunction(false))).empty());
+    CHECK(coverProblems(runDetailing(wallJunction(true))).empty());
+    CHECK(coverProblems(runDetailing(withOpenings())).empty());
+}

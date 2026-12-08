@@ -27,7 +27,6 @@ core/                    rcd_core: the engine (no I/O)
     hosting/pour_hosting.hpp   assign each bar to its pour; sequencing checks
     hosting/export_host.hpp    pick one source element per bar for Revit/IFC export
     hosting/pour_relations.hpp cast-in items placed in pours; how pours interact (joints, shared bars)
-    checks/clash.hpp           bar vs cast-in clash checks
     detailing/column_detailer.hpp  column bars: starters, lifts, laps, links
     detailing/beam_detailer.hpp    beam bars: top/bottom with end bobs, laps at joints, links stopping at columns
     detailing/slab_detailer.hpp    slab mats B1/B2/T1/T2, lapped at bay joints
@@ -36,6 +35,7 @@ core/                    rcd_core: the engine (no I/O)
     detailing/vertical_runs.hpp    splice levels and starter pour for vertical bars (columns, walls)
     checks/bar_checks.hpp          checks on every bar (stock length)
     checks/clash.hpp           clashes: bars vs cast-ins, bar vs bar (segment distance < sum of radii)
+    checks/cover.hpp           bar vs concrete: bars outside the cast concrete (pours less openings), cover below EC2 c_nom - 10 mm
     detailing/junctions.hpp    where members meet: slab top mat over beams/columns, slab free edges
     detailing/openings.hpp     openings in walls/slabs: bars cut at cover, trimmers added
     detailing/marking.hpp      bar marks, shared across detail groups
@@ -157,7 +157,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - `zones/` user detailing zones with rule priority.
 - Integral clash detection (`checks/`, built into the workflow, not a separate step):
   - Runs on every detailing run and incrementally as pours, designs or junction overrides are edited, so clashes show while working.
-  - Covers bar vs bar (built), bar vs cast-in (built), bar vs concrete (cover and bars outside the pour solid), and bar vs other disciplines' models (MEP, steel, precast) imported from IFC/Revit links as clash envelopes.
+  - Covers bar vs bar, bar vs cast-in and bar vs concrete (built: bars leaving the pours or entering openings are errors; cover below `ec2::minPlacedCover` = max(c_nom - 10, dia, 10) is a warning, one per mark), and bar vs other disciplines' models (MEP, steel, precast) imported from IFC/Revit links as clash envelopes.
   - Clashes carry both objects, the pour and the location, and are highlighted in pour views, elevations and Revit (3D view filter); rules can auto-resolve the common ones (nudge links, step bars), with the rest listed for the user.
   - Tolerances and ignore rules per project (company standard), with clash status (new/active/resolved/approved) kept between runs.
 - `project/` SQLite project file (pours, overrides, history).
@@ -166,6 +166,8 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 ## Known prototype limitations
 - Column top bars only bob into a slab that has a slab design (the mat depth needs its bar sizes); otherwise they stop straight at cover.
 - Free-edge detection uses bounding boxes, so a slab continuing beyond the modelled area reads as a free edge: switch U-bars off for that slab.
+- Cover depth is measured along the axes, so at re-entrant corners of the concrete it reads high (true distance is diagonal).
+- Members with nothing below them stop their bars at cover (no starters); model the foundation for starters.
 - Laps are modelled coaxially (no cranking or side-by-side offset).
 - Extra ties for middle bars > 150 mm from a restrained bar are flagged, not generated.
 - Revit export uses bounding boxes, so sloped or non-rectangular elements are approximated.

@@ -26,6 +26,7 @@ add_library(rcd_core
   core/src/codes/bs8666.cpp
   core/src/checks/bar_checks.cpp
   core/src/checks/clash.cpp
+  core/src/checks/cover.cpp
   core/src/hosting/export_host.cpp
   core/src/hosting/pour_relations.cpp
   core/src/hosting/pour_builder.cpp

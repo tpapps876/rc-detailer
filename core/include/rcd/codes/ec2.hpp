@@ -75,4 +75,14 @@ int columnMinLinkDia(int maxLongDia);
 // cl. 9.5.3(6): no compression bar further than 150 mm from a restrained bar.
 constexpr double kMaxUnrestrainedDistance = 150;
 
+// cl. 4.4.1.3(1)P + UK NA: allowance in design for deviation, delta c_dev = 10 mm.
+constexpr double kCoverDeviation = 10;
+
+// cl. 4.4.1.2(3) Table 4.2: minimum cover for bond, c_min,b = bar diameter (separated bars).
+double minCoverBond(int dia);
+
+// Least cover a fixed bar may have: c_min = c_nom - delta c_dev (cl. 4.4.1.1(2), 4.4.1.3), never
+// below c_min,b (Table 4.2) or 10 mm (eq. 4.2).
+double minPlacedCover(double nominalCover, int dia);
+
 }  // namespace rcd::ec2

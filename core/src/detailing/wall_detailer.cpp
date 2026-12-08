@@ -205,7 +205,7 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
                 out.bars.push_back(std::move(bar));
             }
     } else {
-        out.issues.push_back({Severity::Info, wall.id, "No foundation/slab pour below the wall; no starters"});
+        out.issues.push_back({Severity::Info, wall.id, "No foundation/slab pour below the wall; no starters, verticals stop at cover"});
     }
     // Head: under a flush slab both faces bob towards the side the slab extends. The face
     // away from the slab bobs just under the top mat; the slab-side face one bar lower.
@@ -237,7 +237,9 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
         k = 0;
         for (double v : faces)
             for (double u : uPositions) {
-                const double z0 = lv[i], z1 = last ? headZ(v) : lv[i + 1] + out.lapVertical;
+                // With nothing below to lap onto, the first lift stops at cover above the base.
+                const double z0 = i == 0 && !base ? lv[i] + d.cover : lv[i];
+                const double z1 = last ? headZ(v) : lv[i + 1] + out.lapVertical;
                 Bar bar;
                 bar.id = wall.id + "-V" + std::to_string(i + 1) + "-" + std::to_string(++k);
                 bar.memberId = wall.id;
