@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>RC Detailer</Name>
+    <Assembly>RcDetailer.Revit.dll</Assembly>
+    <AddInId>5B0F3E9A-7C41-4C8E-9D2B-6A1E4F7D3C21</AddInId>
+    <FullClassName>RcDetailer.Revit.App</FullClassName>
+    <VendorId>RCDT</VendorId>
+    <VendorDescription>RC Detailer prototype</VendorDescription>
+  </AddIn>
+</RevitAddIns>

@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  engine:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: SQLite (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+      - name: SQLite (Windows, vcpkg)
+        if: runner.os == 'Windows'
+        run: vcpkg install sqlite3:x64-windows-static-md
+      - name: Configure (Linux)
+        if: runner.os == 'Linux'
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_TOOLCHAIN_FILE="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+      - name: Build
+        run: cmake --build build --config Release
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+  revit-addin:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build engine DLL
+        run: |
+          cmake -S . -B build -DRCD_WITH_PROJECT=OFF
+          cmake --build build --config Release --target rcd_capi
+      - name: Build add-in
+        run: dotnet build revit/RcDetailer.Revit/RcDetailer.Revit.csproj -c Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RcDetailer.Revit
+          path: revit/RcDetailer.Revit/bin/Release/net8.0-windows/
+
+  occt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open CASCADE
+        # Ubuntu 24.04 (OCCT 7.6) ships NCollection_AliasedArray.hxx in the visualization package.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsqlite3-dev libtbb-dev libocct-foundation-dev libocct-modeling-data-dev \
+            libocct-modeling-algorithms-dev libocct-visualization-dev
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRCD_WITH_OCCT=ON
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  ifc-import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install IfcOpenShell
+        run: pip install ifcopenshell
+      - name: Build rcd (with Open CASCADE, for real IFC shapes)
+        run: |
+          sudo apt-get update && sudo apt-get install -y libsqlite3-dev libtbb-dev libocct-foundation-dev \
+            libocct-modeling-data-dev libocct-modeling-algorithms-dev libocct-visualization-dev
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRCD_WITH_OCCT=ON
+          cmake --build build --target rcd
+      - name: Test importer end to end
+        working-directory: tools/ifc2rcd
+        env:
+          RCD_BIN: ${{ github.workspace }}/build/rcd
+        run: python -m unittest -v test_ifc2rcd
