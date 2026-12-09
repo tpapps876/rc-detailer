@@ -27,6 +27,7 @@ core/                    rcd_core: the engine (no I/O)
     hosting/pour_hosting.hpp   assign each bar to its pour; sequencing checks
     hosting/export_host.hpp    pick one source element per bar for Revit/IFC export
     hosting/pour_relations.hpp cast-in items placed in pours; how pours interact (joints, shared bars)
+    detailing/overrides.hpp        the engineer's bar edits (remove, move, resize), applied after detailing
     detailing/zones.hpp            user detailing zones: slab strips and added bars, by priority
     detailing/column_detailer.hpp  column bars: starters, lifts, laps, links, cross-ties (EC2 9.5.3(6))
     detailing/beam_detailer.hpp    beam bars: top/bottom with end bobs, laps at joints, links stopping at columns
@@ -52,8 +53,8 @@ capi/                    rcd_capi: shared library with a C ABI (rcd_run) for P/I
 revit/RcDetailer.Revit/  C# Revit 2025+ add-in (.NET 8): thin host over rcd_capi
   Native/                P/Invoke wrapper
   Exchange/              DTOs mirroring the JSON schemas
-  RevitIO/               Revit → model (ConcreteExporter; linked models → obstructions, ObstructionExporter), result → Rebar updated in place (RebarWriter), pour cuts → parts (PartsWriter), findings → `RCD Clashes` 3D view (ClashHighlighter), drawing set → sheets/section views (SheetWriter), extensible storage (ProjectStore)
-  Commands/              Detail rebar, Make parts, Make sheets, Pours, Load pours, Set junction, Approve clashes, Standard, Export model
+  RevitIO/               Revit → model (ConcreteExporter; linked models → obstructions, ObstructionExporter), result → Rebar updated in place (RebarWriter), pour cuts → parts (PartsWriter), findings → `RCD Clashes` 3D view (ClashHighlighter), drawing set → sheets/section views (SheetWriter), edited rebar → bar overrides (EditReader), extensible storage (ProjectStore)
+  Commands/              Detail rebar, Make parts, Make sheets, Pours, Load pours, Set junction, Reset bars, Approve clashes, Standard, Export model
   UI/                    WinForms dialogs (StandardForm: standard switches, middle state = engine default; PourEditorForm: recipe steps + engine preview; Prompt)
 tools/ifc2rcd/           IFC → rcd.model/1 importer (Python, IfcOpenShell), fixture builder and tests
 docs/exchange-format.md  the engine ↔ host contract
@@ -124,6 +125,12 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - `detailing/zones.hpp` is the pure layout: `layerBands` (priority, then order), `bandPositions` (each band at most its spacing, half a spacing in from a shared edge), `addedPositions`, `resolveAdds`. No zones = the old layout exactly.
 - A layer is as thick as its largest bar, zones included (`zonedDesign`): inner mats, U-bars, column link keep-outs and the top-mat depth other members bob under all use it.
 - Hosts: Revit generic models with `RCD Zone Layer` (+ Mode, Dia, Spacing, Priority); IFC products with an `RCD_Zone` property set.
+
+### Bar overrides (the engineer's edits)
+- `Model::barOverrides` (`BarOverride`: bar id, `remove` / `move` offset / `diameter`): applied by `detailing::applyOverrides` right after the detailers, so hosting, marks, schedules and checks see the edited bars. A resize keeps the centreline and redoes the shape where it can (00/11/21 from the path, 51 grown by the change); a size must be a BS 8666 size (`bs8666::standardSize`).
+- Moved and resized bars are `Bar::userEdited`: `resolveClashes` moves the other bar, or neither when both are edited (the clash stays for the checks).
+- Overrides whose bar has gone are reported as stale, never silently dropped.
+- Revit (`EditReader`): compares each rebar whose stored signature equals the bar's signature this run (so the difference is the engineer's) with the bar: a uniform centreline shift > 1 mm is a move, another bar type size a diameter; a bar written last run (`ProjectStore` written ids) whose rebar is gone a removal. Detail merges them into the stored overrides (moves add up), runs again and writes. Reshaped rebar is reported and redetailed. **Reset bars** clears them.
 
 ### Obstructions (other disciplines)
 - `Model::obstructions`: MEP, steel and precast elements from linked models (Revit links, IFC). Box plus optional real shape (pieces or brep, like elements). Never detailed or hosted.

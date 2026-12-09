@@ -49,6 +49,8 @@ constexpr std::pair<const char*, CastInType> kCastInTypes[] = {
 constexpr std::pair<const char*, ZoneMode> kZoneModes[] = {{"replace", ZoneMode::Replace}, {"add", ZoneMode::Add}};
 constexpr const char* kZoneLayers[] = {"B1", "B2", "T1", "T2"};
 
+constexpr std::pair<const char*, BarEdit> kBarEdits[] = {
+    {"remove", BarEdit::Remove}, {"move", BarEdit::Move}, {"diameter", BarEdit::Diameter}};
 constexpr std::pair<const char*, Discipline> kDisciplines[] = {
     {"MEP", Discipline::Mep}, {"Steel", Discipline::Steel}, {"Precast", Discipline::Precast},
     {"Other", Discipline::Other}};
@@ -386,6 +388,14 @@ Model modelFromJson(const std::string& text, const BrepReader& readBrep) {
             if (ids.size() != 2) throw FormatError("A junction override needs exactly two members");
             m.junctions.push_back({ids[0], ids[1], o.at("primary")});
         }
+        for (const auto& o : optional(j, "barOverrides", json::array())) {
+            BarOverride bo{o.at("bar"), parseEnum(o.at("edit"), "bar edit", kBarEdits), {},
+                           o.value("dia", 0), o.value("note", "")};
+            if (bo.edit == BarEdit::Move) bo.offset = vecFrom(o.at("offset"));
+            if (bo.edit == BarEdit::Diameter && !o.contains("dia"))
+                throw FormatError("Bar override for " + bo.barId + ": a diameter edit needs 'dia'");
+            m.barOverrides.push_back(std::move(bo));
+        }
         for (const auto& o : optional(j, "openings", json::array()))
             m.openings.push_back({o.at("id"), o.at("element"), boxFrom(o.at("box")), o.value("externalId", "")});
         m.standard = standardFromJson(optional(j, "standard", json::object()));
@@ -451,6 +461,13 @@ std::string modelToJson(const Model& m) {
     }
     j["junctions"] = json::array();
     for (const auto& o : m.junctions) j["junctions"].push_back({{"members", {o.a, o.b}}, {"primary", o.primary}});
+    j["barOverrides"] = json::array();
+    for (const auto& o : m.barOverrides) {
+        json oj{{"bar", o.barId}, {"edit", toString(o.edit)}, {"note", o.note}};
+        if (o.edit == BarEdit::Move) oj["offset"] = vec(o.offset);
+        if (o.edit == BarEdit::Diameter) oj["dia"] = o.dia;
+        j["barOverrides"].push_back(oj);
+    }
     json approved = json::array();
     for (const auto& a : m.clashRules.approved) approved.push_back({{"key", a.key}, {"note", a.note}});
     j["clashRules"] = {{"barTolerance", m.clashRules.barTolerance},
@@ -689,6 +706,7 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
             {"signature", barSignature(b)},
         });
         if (const auto r = rangeOf.find(&b); r != rangeOf.end()) j["bars"].back()["range"] = r->second;
+        if (b.userEdited) j["bars"].back()["edited"] = true;
     }
     j["partCuts"] = json::array();
     for (const auto& e : run.elements) {

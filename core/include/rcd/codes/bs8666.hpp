@@ -7,6 +7,9 @@ namespace rcd::bs8666 {
 // Minimum scheduling radius r for B500 bars (BS 8666 Table 2).
 double minRadius(int dia);
 
+// A preferred B500 bar size (BS 8666 Table 2 / BS 4449: 6, 8, 10, 12, 16, 20, 25, 32, 40, 50 mm).
+bool standardSize(int dia);
+
 // Minimum end projection after a bend (5d, or 10d for link hooks < 150 deg).
 double minHookLength(int dia);
 

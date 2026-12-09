@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <stdexcept>
 
 namespace rcd::bs8666 {
@@ -21,6 +22,12 @@ double minRadius(int dia) {
         case 50: return 175;
         default: return dia <= 16 ? 2.0 * dia : 3.5 * dia;
     }
+}
+
+bool standardSize(int dia) {
+    // BS 8666 Table 2 (the sizes it tabulates radii for; BS 4449 preferred sizes).
+    constexpr int sizes[] = {6, 8, 10, 12, 16, 20, 25, 32, 40, 50};
+    return std::find(std::begin(sizes), std::end(sizes), dia) != std::end(sizes);
 }
 
 double minHookLength(int dia) { return std::max(10.0 * dia, 70.0); }

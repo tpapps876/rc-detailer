@@ -83,12 +83,13 @@ dotnet build revit\RcDetailer.Revit\RcDetailer.Revit.csproj -c Release
 Copy `RcDetailer.addin` and the contents of `revit\RcDetailer.Revit\bin\Release\net8.0-windows\` (including `rcd_capi.dll`) to `%APPDATA%\Autodesk\Revit\Addins\2025\`. CI also publishes the built add-in as an artifact.
 
 Ribbon tab **RC Detailer**:
-- **Detail rebar:** exports concrete, runs the engine, creates Rebar and updates it in place on re-runs (unchanged rebar is kept, changed replaced, removed deleted); hosts on parts where Make parts has divided the element. Rebar in clash or cover findings is selected and shown red in the `RCD Clashes` 3D view.
+- **Detail rebar:** exports concrete, runs the engine, creates Rebar and updates it in place on re-runs (unchanged rebar is kept, changed replaced, removed deleted); hosts on parts where Make parts has divided the element. Rebar in clash or cover findings is selected and shown red in the `RCD Clashes` 3D view. Edits made to our rebar in Revit are kept: a moved bar (whole-bar move), a changed bar size and a deleted bar become bar overrides, stored with the recipe and replayed by the engine on every run.
 - **Pours:** pour editor. Combine, split, sequence and rename pours; the pours are previewed after every step. Save stores the recipe.
 - **Load pours:** stores a pour recipe from an `rcd.model/1` file (pour ids = Revit UniqueIds).
 - **Set junction:** pick the primary beam (or the wall that runs through), then the other member; or clear the choice. Stored with the recipe.
 - **Make parts:** divides walls and floors into parts at the pour joints so rebar is hosted per pour. Re-running re-divides only elements whose pours changed. Run before Detail rebar.
 - **Make sheets:** creates or updates `RCD-<id>` sheets and `RCD <view>` views (sections; plans for slab mats and column sections) from the drawing set, with detailing styles applied to the rebar (run Detail rebar first). Paper sheets use a title block type with the size in its name (e.g. "A1"), the engine's view scale and placing, and fill drawn by, checked by and issue date.
+- **Reset bars:** undoes the kept edits of the selected rebar (or, with nothing selected, all of them, bringing deleted bars back); the next Detail redetails them.
 - **Approve clashes:** approves the clash/cover findings of the selected rebar; later runs report them as approved. Stored with the recipe.
 - **Standard:** company-standard switches (opening diagonals and U-bars, corner U-bars, clash fixing and cranks, shift limits); stored with the recipe; middle state / blank keeps the engine default.
 - **Export model:** writes the model as JSON for the CLI.

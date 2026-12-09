@@ -12,7 +12,8 @@ using RcDetailer.Revit.RevitIO;
 
 namespace RcDetailer.Revit.Commands
 {
-    /// <summary>Revit → engine → Revit: export concrete, run detailing, create rebar.</summary>
+    /// <summary>Revit → engine → Revit: export concrete, run detailing, read back the engineer's edits to
+    /// our rebar as bar overrides (and run again with them), then create / update rebar.</summary>
     [Transaction(TransactionMode.Manual)]
     public sealed class DetailCommand : IExternalCommand
     {
@@ -24,7 +25,17 @@ namespace RcDetailer.Revit.Commands
             {
                 var warnings = new List<string>();
                 var model = ModelBuilder.Build(doc, warnings);
-                var result = Json.ReadResult(RcdNative.Run(Json.Write(model)));
+                var result = Run(model);
+
+                // Edits made in Revit since the last run: keep them (the engine replays them every run).
+                var edits = new EditReader(doc);
+                var found = edits.Read(result);
+                warnings.AddRange(edits.Warnings);
+                if (found.Count > 0)
+                {
+                    BarOverrides.Merge(model.BarOverrides, found);
+                    result = Run(model);
+                }
 
                 var writer = new RebarWriter(doc);
                 var clashes = new ClashHighlighter(doc);
@@ -33,12 +44,15 @@ namespace RcDetailer.Revit.Commands
                     tx.Start();
                     writer.Write(result);
                     clashes.Write(result);
-                    SaveOpenFindings(doc, result);
+                    SaveRunState(doc, result, model.BarOverrides);
                     tx.Commit();
                 }
                 if (clashes.Flagged.Count > 0) uidoc.Selection.SetElementIds(clashes.Flagged);
 
                 var summary = Summary(result, writer, warnings);
+                if (found.Count > 0)
+                    summary += $"Kept {found.Count} edit(s) made in Revit as bar overrides " +
+                               $"({string.Join(", ", found.Select(f => $"{f.Bar} {f.Edit}"))}). 'Reset bars' undoes them.\n";
                 if (clashes.Flagged.Count > 0)
                     summary += $"{clashes.Flagged.Count} rebar in clash/cover findings: selected, and shown in the 'RCD Clashes' 3D view (red new, orange still open).\n";
                 summary += $"Findings: {Count(result, "new")} new, {Count(result, "active")} still open, {Count(result, "resolved")} resolved since the last run.";
@@ -52,14 +66,19 @@ namespace RcDetailer.Revit.Commands
             }
         }
 
+        private static ResultDto Run(ModelDto model) => Json.ReadResult(RcdNative.Run(Json.Write(model)));
+
         private static int Count(ResultDto result, string status) => result.Issues.Count(i => i.Status == status);
 
-        /// <summary>Stores this run's open finding keys with the recipe so the next run can mark new / resolved.</summary>
-        private static void SaveOpenFindings(Document doc, ResultDto result)
+        /// <summary>Stores with the recipe what the next run compares against: this run's open finding keys
+        /// (to mark new / resolved), the bar overrides, and the bar ids written as rebar.</summary>
+        private static void SaveRunState(Document doc, ResultDto result, List<BarOverrideDto> overrides)
         {
+            ProjectStore.SaveWrittenBarIds(doc, result.Bars.Select(b => b.Id));
             var stored = ProjectStore.LoadModelJson(doc);
-            if (stored == null && result.OpenFindingKeys.Count == 0) return;  // nothing to remember
+            if (stored == null && result.OpenFindingKeys.Count == 0 && overrides.Count == 0) return;  // nothing to remember
             var model = (stored == null ? null : Json.ReadModel(stored)) ?? new ModelDto();
+            model.BarOverrides = overrides;
             model.ClashRules ??= new JsonObject();
             var keys = new JsonArray();
             foreach (var k in result.OpenFindingKeys) keys.Add(k);
@@ -101,8 +120,9 @@ namespace RcDetailer.Revit.Commands
                 model.PourRecipe = saved.PourRecipe;
                 model.Standard = saved.Standard;
                 model.DetailGroups = saved.DetailGroups;
-                // User decisions that are not in the Revit geometry: junction overrides, drawing styles.
+                // User decisions that are not in the Revit geometry: junction and bar overrides, drawing styles.
                 model.Junctions = saved.Junctions;
+                model.BarOverrides = saved.BarOverrides;
                 model.Presentation = saved.Presentation;
                 model.ClashRules = saved.ClashRules;
                 model.Drawings = saved.Drawings;

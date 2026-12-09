@@ -14,6 +14,7 @@
 #include "rcd/detailing/slab_detailer.hpp"
 #include "rcd/detailing/wall_detailer.hpp"
 #include "rcd/detailing/marking.hpp"
+#include "rcd/detailing/overrides.hpp"
 #include "rcd/hosting/export_host.hpp"
 #include "rcd/hosting/pour_builder.hpp"
 #include "rcd/hosting/pour_hosting.hpp"
@@ -119,6 +120,12 @@ DetailingRun runDetailing(const Model& input) {
         run.members[beam.id] = {detail.lapBottom, {}};
         std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
         run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
+    }
+
+    // 1b. The engineer's edits from the host app (moves, sizes, removals).
+    {
+        auto edits = detailing::applyOverrides(run.bars, model.barOverrides);
+        run.issues.insert(run.issues.end(), edits.begin(), edits.end());
     }
 
     // 2. Host every bar in the pour it is cast in, then check the sequence.

@@ -10,6 +10,7 @@
 //  * Bar vs keep-out (cast-in item or obstruction): move the bar sideways clear of it: a link along its member; any
 //    other bar first across its own mat (the horizontal normal to it), then the other normal,
 //    smallest move first, up to `maxCastInShift`.
+// Bars the engineer moved or resized (Bar::userEdited) are never moved: the other bar moves.
 // A move is kept only if the moved bar then clashes with no bar or keep-out and keeps its cover in the
 // concrete (checks::concreteCover). Whole bars are moved (no local cranks). Every move is
 // reported (INFO, with the bar and location); clashes it cannot fix stay for checks::barClashes.

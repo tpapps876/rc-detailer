@@ -138,7 +138,7 @@ std::vector<Issue> resolveClashes(std::vector<Bar>& bars, const std::vector<chec
     // Keep-outs first: they cannot move, and bars moved clear of them then take part in the bar checks.
     for (const auto& k : keepOuts)
         for (size_t i = 0; i < bars.size(); ++i) {
-            if (!checks::barHits(bars[i], k)) continue;
+            if (bars[i].userEdited || !checks::barHits(bars[i], k)) continue;
             const auto by = tryMoves(i, sideways(bars[i]), opt.maxCastInShift);
             if (!by) continue;
             std::ostringstream msg;
@@ -161,8 +161,10 @@ std::vector<Issue> resolveClashes(std::vector<Bar>& bars, const std::vector<chec
             const Bar& b = bars[c.b];
             const bool aLink = a.role == BarRole::Link, bLink = b.role == BarRole::Link;
             // Which bar moves: a link before a bar; else the lower-priority member's; else the later one.
+            if (a.userEdited && b.userEdited) continue;  // both placed by the engineer: report only
             size_t mi = c.b;
-            if (aLink != bLink) mi = aLink ? c.a : c.b;
+            if (a.userEdited != b.userEdited) mi = a.userEdited ? c.b : c.a;
+            else if (aLink != bLink) mi = aLink ? c.a : c.b;
             else if (rankOf(a) != rankOf(b)) mi = rankOf(a) < rankOf(b) ? c.a : c.b;
             const size_t oi = mi == c.a ? c.b : c.a;
             const bool nudgeLink = bars[mi].role == BarRole::Link;

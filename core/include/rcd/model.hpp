@@ -142,6 +142,10 @@ struct Bar {
     std::string sourceElementId;          // element to host it on in Revit/IFC export
     std::vector<std::pair<std::string, double>> projections;  // per later pour, in order
 
+    // Set by detailing::applyOverrides: the engineer moved or resized it in the host app,
+    // so the clash resolver leaves it where it is.
+    bool userEdited = false;
+
     // Filled by scheduling:
     std::string mark;
 };
@@ -315,6 +319,19 @@ struct JunctionOverride {
     std::string primary;  // a or b
 };
 
+// An engineer's edit to a generated bar, read back from the host app (Revit) and applied
+// on every later run, so re-detailing keeps it. Matched by bar id.
+enum class BarEdit { Remove, Move, Diameter };
+const char* toString(BarEdit e);
+
+struct BarOverride {
+    std::string barId;
+    BarEdit edit = BarEdit::Move;
+    Vec3 offset{};      // Move: translation of the whole bar (mm)
+    int dia = 0;        // Diameter: the new size (mm)
+    std::string note;   // who / why
+};
+
 // A finding the engineer has accepted (e.g. a bar touching a sleeve by design).
 struct ApprovedClash {
     std::string key;   // Issue::key
@@ -345,6 +362,7 @@ struct Model {
     std::vector<DetailingZone> zones;
     std::vector<Opening> openings;
     std::vector<JunctionOverride> junctions;
+    std::vector<BarOverride> barOverrides;
     ClashRules clashRules;
     DetailingStandard standard;
 };

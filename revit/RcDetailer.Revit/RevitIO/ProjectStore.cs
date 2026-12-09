@@ -11,7 +11,9 @@ namespace RcDetailer.Revit.RevitIO
     ///  * project level: the user's pour recipe + standard (rcd.model/1 JSON, elements ignored);
     ///  * per rebar: engine bar id, pour id, mark and the engine's bar signature, so a re-run
     ///    keeps unchanged rebar and replaces only what changed. Version 1 (no signature) is still
-    ///    read; such rebar is replaced on the next run.
+    ///    read; such rebar is replaced on the next run;
+    ///  * project level: the bar ids the last run wrote, so a rebar the engineer deleted reads
+    ///    back as a removal (EditReader).
     /// </summary>
     internal static class ProjectStore
     {
@@ -63,6 +65,38 @@ namespace RcDetailer.Revit.RevitIO
                           ?? DataStorage.Create(doc);
             var ent = new Entity(schema);
             ent.Set("ModelJson", json);
+            storage.SetEntity(ent);
+        }
+
+        // ---------- bars written last run (to tell a deleted rebar from a new bar) ----------
+
+        private static readonly Guid WrittenSchemaId = new("E1C4A9D6-58B2-47F3-A06E-2B9D7F13C845");
+
+        private static Schema WrittenSchema() =>
+            Schema.Lookup(WrittenSchemaId) ?? Build(WrittenSchemaId, "RcdWrittenBars", "BarIds");
+
+        /// <summary>The engine bar ids the last Detail run wrote as rebar (empty before the first run).</summary>
+        public static HashSet<string> LoadWrittenBarIds(Document doc)
+        {
+            var schema = WrittenSchema();
+            foreach (var ds in new FilteredElementCollector(doc).OfClass(typeof(DataStorage)))
+            {
+                var ent = ds.GetEntity(schema);
+                if (ent.IsValid())
+                    return new HashSet<string>(ent.Get<string>("BarIds").Split('\n', StringSplitOptions.RemoveEmptyEntries));
+            }
+            return new HashSet<string>();
+        }
+
+        /// <summary>Call inside a transaction.</summary>
+        public static void SaveWrittenBarIds(Document doc, IEnumerable<string> barIds)
+        {
+            var schema = WrittenSchema();
+            var storage = new FilteredElementCollector(doc).OfClass(typeof(DataStorage))
+                              .FirstOrDefault(ds => ds.GetEntity(schema).IsValid())
+                          ?? DataStorage.Create(doc);
+            var ent = new Entity(schema);
+            ent.Set("BarIds", string.Join("\n", barIds));
             storage.SetEntity(ent);
         }
 

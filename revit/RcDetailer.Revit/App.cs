@@ -38,6 +38,10 @@ namespace RcDetailer.Revit
             {
                 ToolTip = "Pick the primary beam (or through wall), then the other member at the junction.",
             });
+            panel.AddItem(new PushButtonData("rcd_reset", "Reset\nbars", asm, typeof(ResetBarsCommand).FullName)
+            {
+                ToolTip = "Undo the kept edits (moves, sizes, deletions) of the selected rebar, or of every bar.",
+            });
             panel.AddItem(new PushButtonData("rcd_approve", "Approve\nclashes", asm, typeof(ApproveClashesCommand).FullName)
             {
                 ToolTip = "Approve the clash / cover findings of the selected rebar (kept with the recipe).",

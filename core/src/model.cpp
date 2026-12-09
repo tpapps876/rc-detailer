@@ -68,6 +68,15 @@ const char* toString(Discipline d) {
     return "?";
 }
 
+const char* toString(BarEdit e) {
+    switch (e) {
+        case BarEdit::Remove: return "remove";
+        case BarEdit::Move: return "move";
+        case BarEdit::Diameter: return "diameter";
+    }
+    return "?";
+}
+
 const char* toString(FindingStatus s) {
     switch (s) {
         case FindingStatus::None: return "";

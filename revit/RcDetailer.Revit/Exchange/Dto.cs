@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -168,6 +169,55 @@ namespace RcDetailer.Revit.Exchange
             overrides.RemoveAll(o => o.Members.Count == 2 && o.Members.Contains(a) && o.Members.Contains(b)) > 0;
     }
 
+    /// <summary>The engineer's edit to a generated bar, read back from Revit and replayed on every run.</summary>
+    public sealed class BarOverrideDto
+    {
+        [JsonPropertyName("bar")] public string Bar { get; set; } = "";
+        /// <summary>remove, move or diameter.</summary>
+        [JsonPropertyName("edit")] public string Edit { get; set; } = "move";
+        /// <summary>Move: translation of the whole bar (mm).</summary>
+        [JsonPropertyName("offset")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double[]? Offset { get; set; }
+        /// <summary>Diameter: the new size (mm).</summary>
+        [JsonPropertyName("dia")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? Dia { get; set; }
+        [JsonPropertyName("note")] public string Note { get; set; } = "";
+    }
+
+    /// <summary>Edits the saved bar overrides (pure; no Revit API).</summary>
+    public static class BarOverrides
+    {
+        /// <summary>Adds edits found this run to the saved ones. Each found move is measured from where the
+        /// engine last put the bar (saved offset included), so it adds to the saved offset; a size or a
+        /// removal replaces any earlier edit of that kind. A removal drops the bar's other edits.</summary>
+        public static void Merge(List<BarOverrideDto> saved, IEnumerable<BarOverrideDto> found)
+        {
+            foreach (var f in found)
+            {
+                if (f.Edit == "remove") saved.RemoveAll(o => o.Bar == f.Bar);
+                var same = saved.FirstOrDefault(o => o.Bar == f.Bar && o.Edit == f.Edit);
+                if (same == null)
+                {
+                    saved.Add(f);
+                    continue;
+                }
+                if (f.Edit == "move" && f.Offset != null)
+                {
+                    var o = same.Offset ?? new double[] { 0, 0, 0 };
+                    same.Offset = new[] { o[0] + f.Offset[0], o[1] + f.Offset[1], o[2] + f.Offset[2] };
+                }
+                else if (f.Edit == "diameter") same.Dia = f.Dia;
+                same.Note = f.Note;
+            }
+        }
+
+        /// <summary>Removes every edit of the given bars, so the engine details them afresh.</summary>
+        public static int Clear(List<BarOverrideDto> saved, ICollection<string> barIds) =>
+            saved.RemoveAll(o => barIds.Contains(o.Bar));
+    }
+
     public sealed class OpeningDto
     {
         [JsonPropertyName("id")] public string Id { get; set; } = "";
@@ -235,6 +285,7 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("zones")] public List<ZoneDto> Zones { get; set; } = new();
         [JsonPropertyName("openings")] public List<OpeningDto> Openings { get; set; } = new();
         [JsonPropertyName("junctions")] public List<JunctionDto> Junctions { get; set; } = new();
+        [JsonPropertyName("barOverrides")] public List<BarOverrideDto> BarOverrides { get; set; } = new();
         [JsonPropertyName("standard")] public JsonObject? Standard { get; set; }
         // Drawing styles (project/sheets/views/members). Kept raw: the add-in stores and passes it through.
         [JsonPropertyName("presentation")] public JsonObject? Presentation { get; set; }
@@ -287,6 +338,8 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("range")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public BarRangeDto? Range { get; set; }
+        // True when the engineer moved or resized it (a bar override): the engine left it in place.
+        [JsonPropertyName("edited")] public bool Edited { get; set; }
         // Changes only when what the rebar is built from changes: equal = keep the rebar.
         [JsonPropertyName("signature")] public string Signature { get; set; } = "";
     }

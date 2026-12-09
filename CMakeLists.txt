@@ -40,6 +40,7 @@ add_library(rcd_core
   core/src/detailing/slab_detailer.cpp
   core/src/detailing/wall_detailer.cpp
   core/src/detailing/zones.cpp
+  core/src/detailing/overrides.cpp
   core/src/detailing/vertical_runs.cpp
   core/src/detailing/marking.cpp
 )
@@ -147,6 +148,7 @@ if(BUILD_TESTING)
     tests/test_pieces.cpp
     tests/test_obstructions.cpp
     tests/test_zones.cpp
+    tests/test_overrides.cpp
     tests/test_sheets.cpp
   )
   target_include_directories(rcd_tests PRIVATE tests)
