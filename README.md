@@ -39,7 +39,7 @@ ctest --test-dir build -C Release --output-on-failure
 ./build/rcd --example wall --out out           # wall on a strip footing under a slab cast in two bays
 ./build/rcd --write-example model.json         # example as rcd.model/1 JSON
 ./build/rcd --model model.json --out out       # run any model file
-./build/rcd --style Typical --out out          # drawing style: AllBars | SingleLine | Typical
+./build/rcd --style Typical --out out          # drawing style: AllBars | SingleLine | Typical | BarRange | SectionOnly
 ./build/rcd --model m.json --previous out/result.json --out out2   # mark clash findings new / active / resolved
 ```
 

@@ -11,6 +11,8 @@ const char* toString(PresentationStyle s) {
         case PresentationStyle::AllBars: return "AllBars";
         case PresentationStyle::SingleLine: return "SingleLine";
         case PresentationStyle::Typical: return "Typical";
+        case PresentationStyle::BarRange: return "BarRange";
+        case PresentationStyle::SectionOnly: return "SectionOnly";
     }
     return "?";
 }
@@ -19,6 +21,8 @@ std::optional<PresentationStyle> parsePresentationStyle(const std::string& s) {
     if (s == "AllBars") return PresentationStyle::AllBars;
     if (s == "SingleLine") return PresentationStyle::SingleLine;
     if (s == "Typical") return PresentationStyle::Typical;
+    if (s == "BarRange") return PresentationStyle::BarRange;
+    if (s == "SectionOnly") return PresentationStyle::SectionOnly;
     return std::nullopt;
 }
 

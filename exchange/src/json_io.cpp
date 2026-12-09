@@ -615,10 +615,19 @@ std::string resultToJson(const DetailingRun& run, const Model& model) {
 std::string resultToJson(const DetailingRun& run, const Model& model, const io::DrawingSet& drawings,
                          const io::PresentationSettings& presentation) {
     std::set<const Bar*> representatives;
+    std::map<const Bar*, json> rangeOf;  // representative -> its set's range (sets of 2+)
     {
         std::vector<const Bar*> all;
         for (const auto& b : run.bars) all.push_back(&b);
-        for (const auto& set : io::typicalSets(all)) representatives.insert(set.front());
+        for (const auto& set : io::typicalSets(all)) {
+            representatives.insert(set.front());
+            if (set.size() < 2) continue;
+            int n = 0;
+            for (const auto* b : set) n += b->count;
+            rangeOf[set.front()] = {{"count", n},
+                                    {"from", vec(io::barMidpoint(*set.front()))},
+                                    {"to", vec(io::barMidpoint(*set.back()))}};
+        }
     }
     std::map<std::string, std::string> externalOf;
     for (const auto& e : run.elements) externalOf[e.id] = e.externalId;
@@ -664,6 +673,7 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
             {"typical", representatives.count(&b) > 0},
             {"signature", barSignature(b)},
         });
+        if (const auto r = rangeOf.find(&b); r != rangeOf.end()) j["bars"].back()["range"] = r->second;
     }
     j["partCuts"] = json::array();
     for (const auto& e : run.elements) {

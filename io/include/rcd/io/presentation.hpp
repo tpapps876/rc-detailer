@@ -5,6 +5,8 @@
 //   AllBars    every bar at its true diameter
 //   SingleLine every bar as a single thin line (centreline)
 //   Typical    one representative bar per set (mark + pour), with a range line and "n x mark" label
+//   BarRange   schematic: no bars, only each set's range line and "n x mark" label
+//   SectionOnly bars appear only where a section cuts them (dots); left out of every other view
 //
 // Resolution, most specific wins: member > view > sheet > project.
 #include <map>
@@ -16,7 +18,7 @@
 
 namespace rcd::io {
 
-enum class PresentationStyle { AllBars, SingleLine, Typical };
+enum class PresentationStyle { AllBars, SingleLine, Typical, BarRange, SectionOnly };
 
 const char* toString(PresentationStyle s);
 std::optional<PresentationStyle> parsePresentationStyle(const std::string& s);

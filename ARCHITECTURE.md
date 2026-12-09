@@ -42,7 +42,7 @@ core/                    rcd_core: the engine (no I/O)
     detailing/clash_resolver.hpp  automatic clash fixes after marking: nudge links, step lower-priority bars
     detailing/marking.hpp      bar marks, shared across detail groups
 io/                      rcd_io: outputs (BBS CSV, pour cards, column elevation, pour views with faded context)
-  presentation.hpp       detailing styles (AllBars, SingleLine, Typical) and style resolution
+  presentation.hpp       detailing styles (AllBars, SingleLine, Typical, BarRange, SectionOnly) and style resolution
   drawing_set.hpp        sheets of views (pour views, column/beam/wall elevations), one SVG per sheet
   src/bar_painter        internal: draws bars in the resolved style, shared by every drawing writer
 exchange/                rcd_exchange: rcd.model/1 and rcd.result/1 JSON (nlohmann/json)
@@ -133,7 +133,8 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Pour views draw the focus pour solid and those pours, their bars and cast-ins faded (e.g. pad with the column lift and ground slab above).
 
 ### Detailing presentation styles
-- Styles: `AllBars` (every bar at true width), `SingleLine` (every bar as a thin line), `Typical` (one representative bar per mark per pour, with a range line and "n x mark" label).
+- Styles: `AllBars` (every bar at true width), `SingleLine` (every bar as a thin line), `Typical` (one representative bar per mark per pour, with a range line and "n x mark" label), `BarRange` (schematic: the range line and label only), `SectionOnly` (bars left out of every view but sections, where they show as cut dots).
+- Revit: BarRange hides the bars and draws each set's range (result `bars[].range`) as a detail line and text note, tagged so a rerun replaces them; SectionOnly shows bars in Section views only.
 - Set at project, sheet or view level and overridable per member. Resolution: member > view > sheet > project (`io::resolveStyle`).
 - Presentation only: the engine, the BBS and the Revit rebar are unchanged by style. Lives in `io/`, never `core/`.
 - Every drawing writer paints bars through `bar_painter`, so a new style is added in one place.
@@ -184,7 +185,6 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 
 ## Planned modules (not built yet)
 - Sheets: more view kinds (wall sections through openings), sheet sizes and title blocks, PDF output; UI to arrange sheets; Revit: sheet layout and title block choice.
-- More styles (e.g. schematic "bar range" only, section-only views).
 - Integral clash detection (`checks/`, built into the workflow, not a separate step):
   - Runs on every detailing run and incrementally as pours, designs or junction overrides are edited, so clashes show while working.
   - Covers bar vs bar, bar vs cast-in, bar vs concrete (built: bars leaving the pours or entering openings are errors; cover below `ec2::minPlacedCover` = max(c_nom - 10, dia, 10) is a warning, one per mark), and bar vs other disciplines' models (built: obstructions from IFC / Revit links, see Obstructions).

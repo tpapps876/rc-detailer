@@ -68,6 +68,24 @@ namespace RcDetailer.Revit.RevitIO
 
         // ---------- parts made by Make parts ----------
 
+        private static readonly Guid AnnotationSchemaId = new("3D9B6F20-7C1E-4E58-A4B3-91F0C2D6E857");
+
+        private static Schema AnnotationSchema() =>
+            Schema.Lookup(AnnotationSchemaId) ?? Build(AnnotationSchemaId, "RcdAnnotation", "Kind");
+
+        /// <summary>Marks a view annotation (range line, label) as ours, so a rerun replaces it.</summary>
+        public static void TagAnnotation(Element e, string kind)
+        {
+            var ent = new Entity(AnnotationSchema());
+            ent.Set("Kind", kind);
+            e.SetEntity(ent);
+        }
+
+        /// <summary>Our annotations in a view.</summary>
+        public static IList<ElementId> AnnotationsIn(Document doc, View view) =>
+            new FilteredElementCollector(doc, view.Id).WherePasses(new ExtensibleStorageFilter(AnnotationSchema().GUID))
+                .ToElementIds().ToList();
+
         private static Schema PartsSchema() =>
             Schema.Lookup(PartsSchemaId) ?? Build(PartsSchemaId, "RcdParts", "CutsSignature");
 

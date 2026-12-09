@@ -388,3 +388,37 @@ TEST_CASE("Exchange: bar signature changes only with the bar's geometry or host"
     rehosted.hostPourId = "other";
     CHECK(exchange::barSignature(rehosted) != exchange::barSignature(a.bars[0]));
 }
+
+TEST_CASE("Presentation: BarRange draws ranges and labels only") {
+    const auto run = runDetailing(examples::wallSlab());
+    io::PresentationSettings range, typical;
+    range.project = PresentationStyle::BarRange;
+    typical.project = PresentationStyle::Typical;
+    const auto r = pourView(run, range), t = pourView(run, typical);
+    CHECK(occurrences(r, "<polyline") == 0);           // no bars at all
+    CHECK(r.find("22 x S1/01") != std::string::npos);  // same sets and counts as Typical
+    CHECK(occurrences(r, " x S1/") >= occurrences(t, " x S1/"));  // plus a label per single-bar set
+    CHECK(io::parsePresentationStyle("BarRange") == PresentationStyle::BarRange);
+}
+
+TEST_CASE("Presentation: SectionOnly bars appear only as section cut dots") {
+    const Model m = examples::wallSlab();
+    const auto run = runDetailing(m);
+    io::PresentationSettings p;
+    p.members["W1"] = PresentationStyle::SectionOnly;
+    const auto v = pourView(run, p);
+    CHECK(v.find("x W1/") == std::string::npos && v.find("(W1-") == std::string::npos);
+    CHECK(v.find("(S1-") != std::string::npos);  // the slab still drawn
+    // A section through the wall: its bars are still cut (dots), none projected.
+    const auto cut = io::sectionCut({"w", io::ViewKind::Section, "W1"}, run, m);
+    CHECK(cut.has_value());
+    std::ostringstream os;
+    io::writeSectionSvg(os, run, *cut, p);
+    const auto svg = os.str();
+    size_t wallDots = 0;
+    for (const auto* b : io::sectionContent(run, *cut).crossing) wallDots += b->memberId == "W1";
+    CHECK(wallDots > 0 && occurrences(svg, "<circle class='cut'") >= wallDots);
+    // No projected wall bar.
+    for (auto pos = svg.find("<polyline"); pos != std::string::npos; pos = svg.find("<polyline", pos + 1))
+        CHECK(svg.substr(pos, svg.find("</polyline>", pos) - pos).find("(W1-") == std::string::npos);
+}

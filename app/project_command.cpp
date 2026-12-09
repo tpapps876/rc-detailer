@@ -18,7 +18,7 @@ int usage() {
     std::cerr << "usage: rcd project new <file.rcdp> (--model model.json | --example column|beam|wall)\n"
                  "       rcd project model <file.rcdp> model.json      replace the stored model\n"
                  "       rcd project export <file.rcdp> model.json     write the stored model out for editing\n"
-                 "       rcd project run <file.rcdp> [--out dir] [--note text] [--style AllBars|SingleLine|Typical]\n"
+                 "       rcd project run <file.rcdp> [--out dir] [--note text] [--style AllBars|SingleLine|Typical|BarRange|SectionOnly]\n"
                  "       rcd project history <file.rcdp>\n"
                  "       rcd project changes <file.rcdp> [--from run] [--to run]   default: the last two runs\n";
     return 1;

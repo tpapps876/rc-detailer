@@ -260,6 +260,13 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("E")] public double E { get; set; }
     }
 
+    public sealed class BarRangeDto
+    {
+        [JsonPropertyName("count")] public int Count { get; set; }
+        [JsonPropertyName("from")] public double[] From { get; set; } = { 0, 0, 0 };
+        [JsonPropertyName("to")] public double[] To { get; set; } = { 0, 0, 0 };
+    }
+
     public sealed class BarDto
     {
         [JsonPropertyName("id")] public string Id { get; set; } = "";
@@ -276,6 +283,10 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("exportHost")] public ExportHostDto ExportHost { get; set; } = new();
         // True for the representative bar of its Typical set (member, mark, pour).
         [JsonPropertyName("typical")] public bool Typical { get; set; }
+        // On a representative whose set has 2+ bars: how many and where the range line runs.
+        [JsonPropertyName("range")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public BarRangeDto? Range { get; set; }
         // Changes only when what the rebar is built from changes: equal = keep the rebar.
         [JsonPropertyName("signature")] public string Signature { get; set; } = "";
     }

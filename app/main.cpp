@@ -20,7 +20,7 @@ namespace {
 
 int usage() {
     std::cerr << "usage: rcd [--model model.json | --example column|beam|wall] [--out dir]\n"
-                 "           [--style AllBars|SingleLine|Typical] [--previous result.json]\n"
+                 "           [--style AllBars|SingleLine|Typical|BarRange|SectionOnly] [--previous result.json]\n"
                  "       rcd [--example column|beam|wall] --write-example model.json\n"
 #ifdef RCD_WITH_PROJECT
                  "       rcd project help\n"

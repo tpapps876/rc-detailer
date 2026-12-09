@@ -13,6 +13,10 @@ namespace RcDetailer.Revit.RevitIO
     ///  * AllBars: fine detail level, every bar.
     ///  * SingleLine: coarse detail level (Revit draws rebar as single lines).
     ///  * Typical: fine, bars that are not their set's representative are hidden.
+    ///  * BarRange: every bar hidden; each set's range drawn as a detail line with an "n x mark"
+    ///    note (from the result's `range`), replaced on every run.
+    ///  * SectionOnly: bars shown in Section views only (Revit draws them cut or beyond the cut),
+    ///    hidden in every other view.
     ///  * Pour views: bars not hosted by the pour are halftone (context).
     /// Views looking along X/Y become sections (cut plane at the region's near face); views
     /// looking along Z (slab plans, column sections) become structural plans whose view range is
@@ -63,6 +67,30 @@ namespace RcDetailer.Revit.RevitIO
                     slot++;
                 }
             }
+        }
+
+        private static bool InBox(BoxDto box, double[] p) =>
+            Enumerable.Range(0, 3).All(i => p[i] >= box.Min[i] - 1 && p[i] <= box.Max[i] + 1);
+
+        /// <summary>A set's range line and "n x mark" note in the view's plane (BarRange style).</summary>
+        private void DrawRange(View view, BarDto bar)
+        {
+            XYZ OnPlane(double[] mm)
+            {
+                var p = Units.ToXyz(mm);
+                var n = view.ViewDirection;
+                return p - n * n.DotProduct(p - view.Origin);
+            }
+            double[] Mid(IReadOnlyList<double[]> path) => Enumerable.Range(0, 3)
+                .Select(i => (path.Min(q => q[i]) + path.Max(q => q[i])) / 2).ToArray();
+
+            var from = OnPlane(bar.Range?.From ?? Mid(bar.Path));
+            var to = OnPlane(bar.Range?.To ?? Mid(bar.Path));
+            if (from.DistanceTo(to) > _doc.Application.ShortCurveTolerance)
+                ProjectStore.TagAnnotation(_doc.Create.NewDetailCurve(view, Line.CreateBound(from, to)), "range");
+            var text = $"{bar.Range?.Count ?? bar.Count} x {bar.Mark}";
+            var noteType = _doc.GetDefaultElementTypeId(ElementTypeGroup.TextNoteType);
+            ProjectStore.TagAnnotation(TextNote.Create(_doc, view.Id, (from + to) / 2, text, noteType), "label");
         }
 
         private static string SheetNumber(string id) => "RCD-" + id;
@@ -189,6 +217,9 @@ namespace RcDetailer.Revit.RevitIO
             var hidden = rebar.Where(x => x.Rebar.IsHidden(view)).Select(x => x.Rebar.Id).ToList();
             if (hidden.Count > 0) view.UnhideElements(hidden);
 
+            var old = ProjectStore.AnnotationsIn(_doc, view);
+            if (old.Count > 0) _doc.Delete(old);
+
             var hide = new List<ElementId>();
             var halftone = new OverrideGraphicSettings().SetHalftone(true);
             var normal = new OverrideGraphicSettings();
@@ -197,6 +228,12 @@ namespace RcDetailer.Revit.RevitIO
             {
                 var style = memberStyles.TryGetValue(bar.Member, out var s) ? s : dto.Style;
                 if (style == "Typical" && !bar.Typical) hide.Add(r.Id);
+                if (style == "SectionOnly" && dto.Kind != "Section") hide.Add(r.Id);
+                if (style == "BarRange")
+                {
+                    hide.Add(r.Id);
+                    if (bar.Typical && InBox(dto.Box, bar.Range?.From ?? bar.Path[0])) DrawRange(view, bar);
+                }
                 if (style == "SingleLine" && view.DetailLevel != ViewDetailLevel.Coarse) singleLineInFine = true;
                 r.SetPresentationMode(view, RebarPresentationMode.All);
                 var context = dto.Kind == "PourView" && bar.HostPour != dto.Target;

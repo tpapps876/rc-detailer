@@ -45,7 +45,7 @@ void polyline(std::ostream& os, const PaintedBar& pb, const Projector& project, 
 
 void paintBars(std::ostream& os, const std::vector<PaintedBar>& bars, const Projector& project, double scale,
                const StyleOf& styleOf) {
-    std::vector<const Bar*> typical;
+    std::vector<const Bar*> typical, ranges;
     std::map<const Bar*, const PaintedBar*> paintedOf;
     for (const auto& pb : bars) {
         switch (styleOf(*pb.bar)) {
@@ -59,17 +59,34 @@ void paintBars(std::ostream& os, const std::vector<PaintedBar>& bars, const Proj
                 typical.push_back(pb.bar);
                 paintedOf[pb.bar] = &pb;
                 break;
+            case PresentationStyle::BarRange:
+                ranges.push_back(pb.bar);
+                paintedOf[pb.bar] = &pb;
+                break;
+            case PresentationStyle::SectionOnly:
+                break;  // only the section's cut dots show these bars
         }
     }
 
-    for (const auto& set : typicalSets(typical)) {
+    // Typical: the representative in full, then the range. BarRange: the range only (a set of one
+    // bar: a short tick at its midpoint), so the label always says what is there.
+    auto sets = typicalSets(typical);
+    const std::size_t nTypical = sets.size();
+    for (auto& s : typicalSets(ranges)) sets.push_back(std::move(s));
+    for (std::size_t i = 0; i < sets.size(); ++i) {
+        const auto& set = sets[i];
         const PaintedBar& rep = *paintedOf[set.front()];
-        polyline(os, rep, project, std::max(1.2, rep.bar->dia * scale));
+        const bool schematic = i >= nTypical;
+        if (!schematic) polyline(os, rep, project, std::max(1.2, rep.bar->dia * scale));
         int n = 0;
         for (const auto* b : set) n += b->count;
-        if (set.size() < 2) continue;
-        const auto [x0, y0] = project(barMidpoint(*set.front()));
-        const auto [x1, y1] = project(barMidpoint(*set.back()));
+        if (set.size() < 2 && !schematic) continue;
+        auto [x0, y0] = project(barMidpoint(*set.front()));
+        auto [x1, y1] = project(barMidpoint(*set.back()));
+        if (set.size() < 2) {
+            x0 -= 4;
+            x1 += 4;
+        }
         os << "<g stroke='" << rep.colour << "' stroke-opacity='" << rep.opacity << "' stroke-width='0.8'>"
            << "<line x1='" << x0 << "' y1='" << y0 << "' x2='" << x1 << "' y2='" << y1 << "'/>"
            << "<circle cx='" << x0 << "' cy='" << y0 << "' r='2' fill='" << rep.colour << "'/>"
