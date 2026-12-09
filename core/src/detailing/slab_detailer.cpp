@@ -10,6 +10,7 @@
 #include "rcd/detailing/bar_runs.hpp"
 #include "rcd/detailing/junctions.hpp"
 #include "rcd/detailing/openings.hpp"
+#include "rcd/detailing/zones.hpp"
 
 namespace rcd::detailing {
 
@@ -22,6 +23,8 @@ std::vector<double> positionsAtSpacing(double a, double b, double spacing) {
 }
 
 namespace {
+
+constexpr double kUBarGap = 25;  // mm between a U-bar leg tip and an added bar on its line
 
 struct Layer {
     const char* name;
@@ -80,9 +83,18 @@ SlabLevels slabLevels(const SlabDesign& d, const Box3& box) {
             box.max.z - d.coverTop - d.t1.dia / 2.0, box.max.z - d.coverTop - d.t1.dia - d.t2.dia / 2.0};
 }
 
+SlabDesign zonedDesign(const SlabInput& slab, const Box3& box, const std::vector<DetailingZone>& zones) {
+    SlabDesign d = slab.design;
+    for (auto [name, mat] : {std::pair{"B1", &d.b1}, {"B2", &d.b2}, {"T1", &d.t1}, {"T2", &d.t2}})
+        for (const auto* z : zonesFor(zones, slab.id, box, name)) mat->dia = std::max(mat->dia, z->mat.dia);
+    return d;
+}
+
 SlabContext slabContext(const SlabInput& slab, const Model& model) {
     const auto& [elements, beams, openings] = std::tie(model.elements, model.beams, model.openings);
     SlabContext ctx;
+    for (const auto& z : model.zones)
+        if (z.memberId == slab.id || z.memberId.empty()) ctx.zones.push_back(z);
     for (const auto& o : openings)
         if (o.elementId == slab.elementId) ctx.openings.push_back(o);
     auto box = [&](const std::string& id) -> const Box3* {
@@ -122,8 +134,12 @@ SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>&
         out.issues.push_back({Severity::Info, slab.id,
                               "Sloped slab: mats follow the soffit and top, cover square to each face"});
     // Layer depths from their face (square to it): bottom layers from the soffit, top from the top.
-    const double dB1 = d.coverBottom + d.b1.dia / 2.0, dB2 = d.coverBottom + d.b1.dia + d.b2.dia / 2.0;
-    const double dT1 = d.coverTop + d.t1.dia / 2.0, dT2 = d.coverTop + d.t1.dia + d.t2.dia / 2.0;
+    // An outer layer is as thick as its largest bar, zone bars included; each bar sits on its own
+    // face side of the layer (depth from the face = layer start + its own radius).
+    const SlabDesign thick = zonedDesign(slab, box, ctx.zones);
+    const int b1Dia = thick.b1.dia, t1Dia = thick.t1.dia;
+    const double dB1 = d.coverBottom + d.b1.dia / 2.0, dB2 = d.coverBottom + b1Dia + d.b2.dia / 2.0;
+    const double dT1 = d.coverTop + d.t1.dia / 2.0, dT2 = d.coverTop + t1Dia + d.t2.dia / 2.0;
     // z of a layer at a plan point: depth below the top (top layers) or above the soffit.
     auto levelZ = [&](double x, double y, double depth, bool fromTop) {
         return fromTop ? surf.top.z(x, y) - depth * surf.top.sec() : surf.soffit.z(x, y) + depth * surf.soffit.sec();
@@ -151,39 +167,31 @@ SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>&
     };
 
     for (const auto& L : layers) {
-        if (L.mat.spacing <= 0) continue;
-        const double sMax = ec2::slabMaxSpacing(h, L.principal);
-        if (L.mat.spacing > sMax)
-            out.issues.push_back({Severity::Warning, slab.id,
-                                  std::string(L.name) + " spacing " + std::to_string(static_cast<int>(L.mat.spacing)) +
-                                      " exceeds " + std::to_string(static_cast<int>(sMax)) + " (EC2 9.3.1.1(3))"});
+        int k = 0;  // bar number within the layer
+        const auto zones = zonesFor(ctx.zones, slab.id, box, L.name);
         const bool fromTop = L.name[0] == 'T';
         const double heightAboveSoffit = fromTop ? h - L.depth : L.depth;
-        const double lap = bs8666::roundUp(
-            ec2::lapLength({L.mat.dia, d.fck, d.fyk, ec2::goodBond(heightAboveSoffit, h), 100.0}), st.lapRounding);
+        const double sMax = ec2::slabMaxSpacing(h, L.principal);
+        auto checkSpacing = [&](const BarMat& m, const std::string& what) {
+            if (m.spacing > sMax)
+                out.issues.push_back({Severity::Warning, slab.id,
+                                      what + " spacing " + std::to_string(static_cast<int>(m.spacing)) + " exceeds " +
+                                          std::to_string(static_cast<int>(sMax)) + " (EC2 9.3.1.1(3))"});
+        };
 
         const double u0 = (L.alongX ? box.min.x : box.min.y) + side, u1 = (L.alongX ? box.max.x : box.max.y) - side;
         const auto [v0, v1] = vRange(L.alongX, L.mat.dia);
-        auto at = [&](double u, double v) {
+        // A bar of the layer: its depth from the face moves with its own radius.
+        auto at = [&](double u, double v, int dia) {
             const double x = L.alongX ? u : v, y = L.alongX ? v : u;
-            return Vec3{x, y, levelZ(x, y, L.depth, fromTop)};
+            return Vec3{x, y, levelZ(x, y, L.depth + (dia - L.mat.dia) / 2.0, fromTop)};
         };
-
-        // Step off parallel beam bar lines (away from the line, staying inside the slab).
-        auto clear = [&](double v) {
-            for (const auto& line : ctx.avoid) {
-                const double need = (L.mat.dia + line.dia) / 2.0;
-                if (line.alongX != L.alongX || std::abs(v - line.v) >= need) continue;
-                const double up = line.v + need, down = line.v - need;
-                v = (v >= line.v && up <= v1) || down < v0 ? up : down;
-            }
-            return v;
-        };
-        int k = 0;
-        for (double nominal : positionsAtSpacing(v0, v1, L.mat.spacing)) {
-            const double v = clear(nominal);
+        // One bar of the layer at v from u = a to b, split at the pour joints with laps.
+        auto layBar = [&](double v, int dia, double a3, double b3) {
+            const double lap = bs8666::roundUp(
+                ec2::lapLength({dia, d.fck, d.fyk, ec2::goodBond(heightAboveSoffit, h), 100.0}), st.lapRounding);
             // Along the bar in 3D (it follows a sloped face); positions below are 3D distances.
-            const Vec3 a = at(u0, v), b = at(u1, v);
+            const Vec3 a = at(a3, v, dia), b = at(b3, v, dia);
             const double runLength = length(b - a);
             const Vec3 dir = (b - a) * (1.0 / runLength);
             const auto segs = splitAtJoints(a, dir, runLength, pours, lap);
@@ -192,11 +200,60 @@ SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>&
                 bar.id = slab.id + "-" + L.name + "-" + std::to_string(s + 1) + "-" + std::to_string(++k);
                 bar.memberId = slab.id;
                 bar.role = BarRole::Main;
-                bar.dia = L.mat.dia;
+                bar.dia = dia;
                 bar.path = {a + dir * segs[s].from, a + dir * segs[s].to};
                 bar.shape = bs8666::straight(segs[s].to - segs[s].from);
                 out.bars.push_back(std::move(bar));
             }
+        };
+
+        // Step off parallel beam bar lines (away from the line, staying inside the slab).
+        auto clear = [&](double v, int dia) {
+            for (const auto& line : ctx.avoid) {
+                const double need = (dia + line.dia) / 2.0;
+                if (line.alongX != L.alongX || std::abs(v - line.v) >= need) continue;
+                const double up = line.v + need, down = line.v - need;
+                v = (v >= line.v && up <= v1) || down < v0 ? up : down;
+            }
+            return v;
+        };
+
+        // The layer: base design, with Replace zones' strips (detailing/zones.hpp).
+        const auto bands = layerBands(v0, v1, L.mat, zones, L.alongX);
+        for (const auto& b : bands)
+            if (b.mat.spacing > 0)
+                checkSpacing(b.mat, b.zone ? std::string(L.name) + " (zone " + b.zone->id + ")" : std::string(L.name));
+        std::vector<double> placed;
+        for (const auto& p : bandPositions(bands)) {
+            const BarMat& m = bands[p.band].mat;
+            const double v = clear(p.v, m.dia);
+            placed.push_back(v);
+            layBar(v, m.dia, u0, u1);
+        }
+
+        // Add zones: extra bars between the layer's bars over the zone only.
+        std::sort(placed.begin(), placed.end());
+        for (const auto* z : resolveAdds(zones, slab.id, out.issues)) {
+            const auto [lo, hi] = bandOf(*z, L.alongX);
+            double a3 = std::max(u0, L.alongX ? z->region.min.x : z->region.min.y);
+            double b3 = std::min(u1, L.alongX ? z->region.max.x : z->region.max.y);
+            // Free-edge U-bar legs lie midway between this layer's bars too: stop short of them.
+            for (const auto& e : free) {
+                if (e.normal != (L.alongX ? Axis::X : Axis::Y) || edgeUFor(d, e.normal).spacing <= 0) continue;
+                const double reach = side + bs8666::roundUp(2.0 * h, st.lengthRounding) + kUBarGap;
+                if (e.atMax) b3 = std::min(b3, e.at - reach);
+                else a3 = std::max(a3, e.at + reach);
+            }
+            const auto vs = addedPositions(placed, std::max(lo, v0), std::min(hi, v1), z->mat.spacing);
+            if (vs.empty() || b3 - a3 < 1.0) {
+                out.issues.push_back({Severity::Warning, slab.id,
+                                      "Zone " + z->id + " (" + L.name + " add) has no room in the slab: no bars added"});
+                continue;
+            }
+            for (double v : vs) layBar(v, z->mat.dia, a3, b3);
+            out.issues.push_back({Severity::Info, slab.id,
+                                  "Zone " + z->id + ": " + std::to_string(vs.size()) + " added H" +
+                                      std::to_string(z->mat.dia) + " " + L.name + " bars"});
         }
     }
 
@@ -207,8 +264,8 @@ SlabDetail detailSlab(const SlabInput& slab, const std::vector<ConcreteElement>&
         if (u.spacing <= 0) continue;
         const bool nx = e.normal == Axis::X;
         // Legs in the perpendicular mats' layer: outermost for X edges (B1/T1), second for Y.
-        const double depthLo = d.coverBottom + (nx ? 0.0 : d.b1.dia) + u.dia / 2.0;
-        const double depthHi = d.coverTop + (nx ? 0.0 : d.t1.dia) + u.dia / 2.0;
+        const double depthLo = d.coverBottom + (nx ? 0.0 : b1Dia) + u.dia / 2.0;
+        const double depthHi = d.coverTop + (nx ? 0.0 : t1Dia) + u.dia / 2.0;
         const double leg = bs8666::roundUp(2.0 * h, st.lengthRounding);
         const double in = e.atMax ? -1.0 : 1.0;
         const double back = e.at + in * (side + u.dia / 2.0), tip = e.at + in * (side + leg);

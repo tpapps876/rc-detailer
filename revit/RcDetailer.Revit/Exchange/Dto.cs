@@ -188,6 +188,21 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("pour")] public string? Pour { get; set; }
     }
 
+    /// <summary>A user detailing zone: a slab layer detailed differently over a region (strip or added bars).</summary>
+    public sealed class ZoneDto
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("name")] public string Name { get; set; } = "";
+        /// <summary>Slab member id; empty = every slab the region overlaps.</summary>
+        [JsonPropertyName("member")] public string Member { get; set; } = "";
+        [JsonPropertyName("layer")] public string Layer { get; set; } = "B1";
+        [JsonPropertyName("mode")] public string Mode { get; set; } = "replace";
+        [JsonPropertyName("bar")] public BarMatDto Bar { get; set; } = new();
+        [JsonPropertyName("region")] public BoxDto Region { get; set; } = new();
+        [JsonPropertyName("priority")] public int Priority { get; set; }
+        [JsonPropertyName("externalId")] public string ExternalId { get; set; } = "";
+    }
+
     /// <summary>Another discipline's element (MEP, steel, precast) the bars must keep clear of.</summary>
     public sealed class ObstructionDto
     {
@@ -217,6 +232,7 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("detailGroups")] public List<DetailGroupDto> DetailGroups { get; set; } = new();
         [JsonPropertyName("castIns")] public List<CastInDto> CastIns { get; set; } = new();
         [JsonPropertyName("obstructions")] public List<ObstructionDto> Obstructions { get; set; } = new();
+        [JsonPropertyName("zones")] public List<ZoneDto> Zones { get; set; } = new();
         [JsonPropertyName("openings")] public List<OpeningDto> Openings { get; set; } = new();
         [JsonPropertyName("junctions")] public List<JunctionDto> Junctions { get; set; } = new();
         [JsonPropertyName("standard")] public JsonObject? Standard { get; set; }

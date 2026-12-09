@@ -56,6 +56,8 @@ const char* toString(CastInType t) {
     return "?";
 }
 
+const char* toString(ZoneMode m) { return m == ZoneMode::Add ? "add" : "replace"; }
+
 const char* toString(Discipline d) {
     switch (d) {
         case Discipline::Mep: return "MEP";

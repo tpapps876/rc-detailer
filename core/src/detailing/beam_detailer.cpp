@@ -131,7 +131,7 @@ BeamContext beamContext(const BeamInput& beam, const Model& model) {
     BeamContext ctx;
     const ConcreteElement* el = elementOf(beam.elementId, elements);
     if (!el) return ctx;
-    ctx.slabOver = slabTopMatOver(el->box, slabs, elements);
+    ctx.slabOver = slabTopMatOver(el->box, slabs, elements, model.zones);
     const Frame f = Frame::of(el->box);
     constexpr double kTol = 1.0;
     // Ends in a column: bars stop inside the column's links (column > beam at the node).
@@ -162,7 +162,7 @@ BeamContext beamContext(const BeamInput& beam, const Model& model) {
                                                             : other.id < beam.id;
         if (!otherIsPrimary) continue;
 
-        const BeamLevels pl = beamLevels(other.design, b, slabTopMatOver(b, slabs, elements));
+        const BeamLevels pl = beamLevels(other.design, b, slabTopMatOver(b, slabs, elements, model.zones));
         const auto& pd = other.design;
         const auto& d = beam.design;
         const double minBot = pl.zBot + (pd.bottom.dia + d.bottom.dia) / 2.0;

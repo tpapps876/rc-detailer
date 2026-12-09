@@ -155,7 +155,7 @@ ColumnContext columnContext(const ColumnInput& column, const Model& model) {
     const auto& [elements, beams, slabs] = std::tie(model.elements, model.beams, model.slabs);
     const Column& col = column.column;
     ColumnContext ctx;
-    ctx.head = slabTopMatAt(col.x, col.y, col.zTop, slabs, elements);
+    ctx.head = slabTopMatAt(col.x, col.y, col.zTop, slabs, elements, model.zones);
     auto band = [&](double z, int dia) { ctx.keepOut.push_back({z - dia / 2.0, z + dia / 2.0}); };
     auto box = [&](const std::string& id) -> const Box3* {
         for (const auto& e : elements)
@@ -176,7 +176,8 @@ ColumnContext columnContext(const ColumnInput& column, const Model& model) {
     for (const auto& slab : slabs) {
         const Box3* b = box(slab.elementId);
         if (!b || !throughColumn(*b)) continue;
-        const auto& sd = slab.design;
+        // Layer thicknesses as laid out (zone bars included).
+        const SlabDesign sd = zonedDesign(slab, *b, model.zones);
         const SlabLevels lv = slabLevels(sd, *b);
         if (sd.b1.spacing > 0) band(lv.zB1, sd.b1.dia);
         if (sd.b2.spacing > 0) band(lv.zB2, sd.b2.dia);

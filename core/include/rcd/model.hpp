@@ -236,6 +236,28 @@ struct SlabDesign {
     int fyk = 500;
 };
 
+// A user detailing zone (detailing/zones.hpp): a region where one slab layer is detailed
+// differently from the member's design.
+//  * Replace: across the region's band (its extent square to the layer's bars) the layer uses
+//    `mat` for the bars' full length (column / middle strips).
+//  * Add: extra `mat.dia` bars between the layer's bars, about every `mat.spacing`, over the
+//    region only (e.g. top steel over a support).
+// Where zones of one layer overlap, the higher `priority` wins (equal: the first listed).
+enum class ZoneMode { Replace, Add };
+const char* toString(ZoneMode m);
+
+struct DetailingZone {
+    std::string id;
+    std::string memberId;  // empty: every slab whose element the region overlaps
+    std::string layer;     // B1, B2, T1, T2
+    ZoneMode mode = ZoneMode::Replace;
+    BarMat mat;
+    Box3 region;           // overlaps the slab; its plan extents bound the zone
+    int priority = 0;
+    std::string name;
+    std::string externalId;
+};
+
 struct SlabInput {
     std::string id;
     std::string elementId;  // geometry from the element's box
@@ -320,6 +342,7 @@ struct Model {
     std::vector<DetailGroup> detailGroups;
     std::vector<CastInItem> castIns;
     std::vector<Obstruction> obstructions;
+    std::vector<DetailingZone> zones;
     std::vector<Opening> openings;
     std::vector<JunctionOverride> junctions;
     ClashRules clashRules;

@@ -71,6 +71,13 @@ class Ifc2RcdTest(unittest.TestCase):
         self.assertEqual(types, ["HoldingDownBolt"] * 4 + ["Sleeve"])
 
     @unittest.skipUnless(os.environ.get("RCD_BIN"), "set RCD_BIN to the rcd executable for end-to-end tests")
+    def test_zones(self):
+        (z,) = self.model["zones"]
+        self.assertEqual((z["id"], z["layer"], z["mode"], z["bar"], z["priority"]),
+                         ("ZT1", "T1", "add", {"dia": 16, "spacing": 150.0}, 1))
+        self.assertEqual(z["region"], {"min": [-1000, -1000, 2900], "max": [1000, 1000, 3000]})
+        self.assertNotIn("ZT1", [c["id"] for c in self.model["castIns"]])
+
     def test_end_to_end_matches_builtin_example(self):
         rcd = os.environ["RCD_BIN"]
         d = pathlib.Path(self.tmp.name)

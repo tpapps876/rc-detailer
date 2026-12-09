@@ -23,7 +23,8 @@ struct SlabTopMat {
 
 // Only slabs with a design are considered: the mat depth needs their bar sizes.
 std::optional<SlabTopMat> slabTopMatAt(double x, double y, double topZ, const std::vector<SlabInput>& slabs,
-                                       const std::vector<ConcreteElement>& elements);
+                                       const std::vector<ConcreteElement>& elements,
+                                       const std::vector<DetailingZone>& zones);
 
 // Horizontal leg (BS 8666 dim B, before rounding) of a column or wall bar bobbed at its head into a slab.
 // EC2 8.4.4(2) / Table 8.2: a bend gives lb,eq = alpha1 * lb,rqd with alpha1 = 0.7 (cd > 3 dia),
@@ -33,7 +34,8 @@ double headBobLeg(int dia, int fck, int fyk, double embed, bool goodBond);
 
 // The slab flush with the top of a member's box, taken at the box's plan centre.
 std::optional<SlabTopMat> slabTopMatOver(const Box3& member, const std::vector<SlabInput>& slabs,
-                                         const std::vector<ConcreteElement>& elements);
+                                         const std::vector<ConcreteElement>& elements,
+                                       const std::vector<DetailingZone>& zones);
 
 // The user's choice at the junction of members `me` and `other`: true if `me` is primary,
 // false if `other` is, nullopt when no override names the pair.

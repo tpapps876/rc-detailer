@@ -14,6 +14,7 @@ Host-independent reinforced concrete detailing engine (C++20). UK: EC2 + UK NA, 
 - Every bar hosted in its pour; projections into later pours recorded; sequencing checks.
 - Outputs: BS 8666 schedule CSV grouped by pour, pour cards, SVG elevations (both wall faces), sections and slab mat plans coloured by host pour.
 - **Pours vs detail groups:** pours can hold several separate elements (pads cast together); detail groups share marks across identical members whether or not they're cast together.
+- **Detailing zones** on slab layers: strips that replace a layer's bars, or extra bars over a region (e.g. top steel over a column), with priority where zones overlap.
 - **Cast-in items** (base plates, HD bolts, anchors, sleeves, ducts) placed in pours, on pour cards, clash-checked against bars.
 - **Pour views:** each pour drawn with the pours it interacts with, and their bars, faded.
 - **Revit exchange:** JSON model/result format, a C API DLL (`rcd_capi`), and a Revit 2025+ add-in that exports concrete, runs the engine and creates native Rebar hosted per pour. See [docs/exchange-format.md](docs/exchange-format.md).
@@ -93,6 +94,8 @@ Ribbon tab **RC Detailer**:
 - **Export model:** writes the model as JSON for the CLI.
 
 Cast-ins come from structural connection plates/anchors, and from generic models or specialty equipment with a text parameter `RCD Cast In` (`BasePlate`, `HoldingDownBolt`, `Anchor`, `Sleeve`, `Duct`, `Other`).
+
+Detailing zones are generic models with a text parameter `RCD Zone Layer` (`B1`, `B2`, `T1`, `T2`) plus `RCD Zone Mode` (`replace` / `add`), `RCD Zone Dia`, `RCD Zone Spacing` and `RCD Zone Priority`; the zone is the element's box. In IFC, use an `RCD_Zone` property set with the same fields (`Layer`, `Mode`, `Dia`, `Spacing`, `Priority`).
 
 Obstructions come from loaded Revit links: ducts, pipes, trays, conduit, fittings and mechanical equipment (MEP), and structural framing / columns whose structural material is steel (Steel) or precast concrete (Precast). A text parameter `RCD Discipline` (`MEP`, `Steel`, `Precast`, `Other`, or `None` to skip) overrides this and tags generic models. Straight runs are sent in their own axes, so skewed ducts and braces are not approximated by a large box.
 

@@ -46,6 +46,9 @@ constexpr std::pair<const char*, CastInType> kCastInTypes[] = {
     {"Anchor", CastInType::Anchor}, {"Sleeve", CastInType::Sleeve}, {"Duct", CastInType::Duct},
     {"Other", CastInType::Other}};
 
+constexpr std::pair<const char*, ZoneMode> kZoneModes[] = {{"replace", ZoneMode::Replace}, {"add", ZoneMode::Add}};
+constexpr const char* kZoneLayers[] = {"B1", "B2", "T1", "T2"};
+
 constexpr std::pair<const char*, Discipline> kDisciplines[] = {
     {"MEP", Discipline::Mep}, {"Steel", Discipline::Steel}, {"Precast", Discipline::Precast},
     {"Other", Discipline::Other}};
@@ -357,6 +360,20 @@ Model modelFromJson(const std::string& text, const BrepReader& readBrep) {
             }
             m.castIns.push_back(std::move(item));
         }
+        for (const auto& z : optional(j, "zones", json::array())) {
+            DetailingZone zone{z.at("id"),
+                               z.value("member", ""),
+                               z.at("layer"),
+                               parseEnum(z.value("mode", "replace"), "zone mode", kZoneModes),
+                               matFrom(z.at("bar"), {}),
+                               boxFrom(z.at("region")),
+                               z.value("priority", 0),
+                               z.value("name", ""),
+                               z.value("externalId", "")};
+            if (std::find(std::begin(kZoneLayers), std::end(kZoneLayers), zone.layer) == std::end(kZoneLayers))
+                throw FormatError("Unknown zone layer '" + zone.layer + "' (B1, B2, T1, T2)");
+            m.zones.push_back(std::move(zone));
+        }
         for (const auto& o : optional(j, "obstructions", json::array())) {
             Obstruction ob{o.at("id"), parseEnum(o.value("discipline", "Other"), "discipline", kDisciplines),
                            boxFrom(o.at("box")), o.value("description", ""), o.value("externalId", ""),
@@ -414,6 +431,17 @@ std::string modelToJson(const Model& m) {
         if (c.pourOverridden) cj["pour"] = c.pourId;
         j["castIns"].push_back(cj);
     }
+    j["zones"] = json::array();
+    for (const auto& z : m.zones)
+        j["zones"].push_back({{"id", z.id},
+                              {"member", z.memberId},
+                              {"layer", z.layer},
+                              {"mode", toString(z.mode)},
+                              {"bar", matToJson(z.mat)},
+                              {"region", box(z.region)},
+                              {"priority", z.priority},
+                              {"name", z.name},
+                              {"externalId", z.externalId}});
     j["obstructions"] = json::array();
     for (const auto& o : m.obstructions) {
         json oj{{"id", o.id},           {"discipline", toString(o.discipline)}, {"box", box(o.box)},

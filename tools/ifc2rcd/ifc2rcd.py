@@ -9,6 +9,8 @@
 * Columns -> `columns`, design from the `RCD_ColumnDesign` property set if present.
 * Cast-ins (anchor bolts, anchor plates, base plates, anything with `RCD_CastIn.Type`) -> `castIns`.
 * Openings (IfcOpeningElement voiding a concrete element) -> `openings`.
+* Detailing zones: anything with an `RCD_Zone` property set (Layer B1/B2/T1/T2, Mode replace/add,
+  Dia, Spacing, Priority) -> `zones` over its box (the engine finds the slab it overlaps).
 * Other disciplines' elements -> `obstructions` (bars are kept clear of them): services
   (IfcDistributionElement: ducts, pipes, trays, fittings) as MEP, steel beams / columns / members /
   plates as Steel, precast concrete (`Pset_PrecastConcreteElementGeneral` or a precast material) as
@@ -158,7 +160,7 @@ def rounded(p):
 def convert(f, ids: str = "guid", warnings: list[str] | None = None) -> dict:
     warnings = warnings if warnings is not None else []
     model = {"schema": SCHEMA, "units": "mm", "elements": [], "pourRecipe": [], "columns": [], "beams": [], "slabs": [], "walls": [],
-             "detailGroups": [], "castIns": [], "obstructions": [], "openings": []}
+             "detailGroups": [], "castIns": [], "obstructions": [], "zones": [], "openings": []}
 
     candidates = []
     for e in f.by_type("IfcElement"):
@@ -219,6 +221,7 @@ def convert(f, ids: str = "guid", warnings: list[str] | None = None) -> dict:
             model["walls"].append(mats(eid, psets.get("RCD_WallDesign"), WALL_FIELDS, "Wall", warnings))
 
     add_foreign(f, model, "", warnings, cast_ins=False)
+    add_zones(f, model, warnings)
 
     # Openings, by the element they void.
     for o in openings:
@@ -232,6 +235,26 @@ def convert(f, ids: str = "guid", warnings: list[str] | None = None) -> dict:
         model["openings"].append({"id": o.Name or o.GlobalId, "element": element_ids[host.id()],
                                   "box": {"min": rounded(mn), "max": rounded(mx)}, "externalId": o.GlobalId})
     return model
+
+
+def add_zones(f, model, warnings) -> None:
+    """Products with an RCD_Zone property set become detailing zones over their box."""
+    tagged = [(e, z) for e in f.by_type("IfcProduct") for z in [uel.get_psets(e).get("RCD_Zone")] if z]
+    geom = geometries(f, [e for e, _ in tagged])
+    for e, z in tagged:
+        if e.id() not in geom:
+            warnings.append(f"Zone {e.Name or e.GlobalId} has no geometry, skipped")
+            continue
+        layer = str(z.get("Layer", "")).upper()
+        mode = str(z.get("Mode", "replace")).lower()
+        if layer not in ("B1", "B2", "T1", "T2") or mode not in ("replace", "add"):
+            warnings.append(f"Zone {e.Name or e.GlobalId}: Layer must be B1/B2/T1/T2 and Mode replace/add, skipped")
+            continue
+        g = geom[e.id()]
+        model["zones"].append({"id": e.Name or e.GlobalId, "name": e.Name or "", "layer": layer, "mode": mode,
+                               "bar": {"dia": int(z.get("Dia", 12)), "spacing": float(z.get("Spacing", 200))},
+                               "region": {"min": rounded(g.min), "max": rounded(g.max)},
+                               "priority": int(z.get("Priority", 0)), "externalId": e.GlobalId})
 
 
 def cast_in(e, cast, box, psets, source="") -> dict:

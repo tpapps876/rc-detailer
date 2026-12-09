@@ -79,6 +79,9 @@ def make(path):
             predefined="ANCHORBOLT")
     box("IfcBuildingElementProxy", "SL1", (2950, -50, 2750), (3050, 50, 3000),
         props={"RCD_CastIn": {"Type": "Sleeve", "Description": "100 dia drainage sleeve"}})
+    # Extra top steel over the column in S1: T1 add H16 @ 150, priority 1.
+    box("IfcBuildingElementProxy", "ZT1", (-1000, -1000, 2900), (1000, 1000, 3000),
+        props={"RCD_Zone": {"Layer": "T1", "Mode": "add", "Dia": 16, "Spacing": 150.0, "Priority": 1}})
     f.write(path)
 
 

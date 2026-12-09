@@ -27,6 +27,7 @@ core/                    rcd_core: the engine (no I/O)
     hosting/pour_hosting.hpp   assign each bar to its pour; sequencing checks
     hosting/export_host.hpp    pick one source element per bar for Revit/IFC export
     hosting/pour_relations.hpp cast-in items placed in pours; how pours interact (joints, shared bars)
+    detailing/zones.hpp            user detailing zones: slab strips and added bars, by priority
     detailing/column_detailer.hpp  column bars: starters, lifts, laps, links, cross-ties (EC2 9.5.3(6))
     detailing/beam_detailer.hpp    beam bars: top/bottom with end bobs, laps at joints, links stopping at columns
     detailing/slab_detailer.hpp    slab mats B1/B2/T1/T2, lapped at bay joints
@@ -116,6 +117,12 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 ### Cast-in items
 - Base plates, HD bolts, anchors, sleeves, ducts. Placed in the earliest pour they sit in or touch (overridable), listed on pour cards, checked for clashes with bars.
 
+### Detailing zones
+- `Model::zones` (`DetailingZone`): a region where one slab layer (B1, B2, T1, T2) is detailed differently. `replace` gives strips (the layer's bars inside the region's band use the zone's size and spacing, full length); `add` lays extra bars midway between the layer's bars over the region (top steel over supports), stopping short of free-edge U-bar legs.
+- `detailing/zones.hpp` is the pure layout: `layerBands` (priority, then order), `bandPositions` (each band at most its spacing, half a spacing in from a shared edge), `addedPositions`, `resolveAdds`. No zones = the old layout exactly.
+- A layer is as thick as its largest bar, zones included (`zonedDesign`): inner mats, U-bars, column link keep-outs and the top-mat depth other members bob under all use it.
+- Hosts: Revit generic models with `RCD Zone Layer` (+ Mode, Dia, Spacing, Priority); IFC products with an `RCD_Zone` property set.
+
 ### Obstructions (other disciplines)
 - `Model::obstructions`: MEP, steel and precast elements from linked models (Revit links, IFC). Box plus optional real shape (pieces or brep, like elements). Never detailed or hosted.
 - Cast-ins and obstructions both become `checks::KeepOut` zones (key, label, solid, clearance): one clash check (`keepOutClashes`, key `castin:<id>|<mark>` / `obstruction:<id>|<mark>`) and one resolver path (`resolveClashes` moves bars clear, up to `maxCastInShift`). Clearances: `clashRules.castInClearance`, `clashRules.obstructionClearance`.
@@ -177,7 +184,6 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 ## Planned modules (not built yet)
 - Sheets: more view kinds (wall sections through openings), sheet sizes and title blocks, PDF output; UI to arrange sheets; Revit: sheet layout and title block choice.
 - More styles (e.g. schematic "bar range" only, section-only views).
-- `zones/` user detailing zones with rule priority.
 - Integral clash detection (`checks/`, built into the workflow, not a separate step):
   - Runs on every detailing run and incrementally as pours, designs or junction overrides are edited, so clashes show while working.
   - Covers bar vs bar, bar vs cast-in, bar vs concrete (built: bars leaving the pours or entering openings are errors; cover below `ec2::minPlacedCover` = max(c_nom - 10, dia, 10) is a warning, one per mark), and bar vs other disciplines' models (built: obstructions from IFC / Revit links, see Obstructions).
@@ -196,6 +202,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Cranks are only made in straight bars; others move whole.
 - Laps are modelled coaxially (no cranking or side-by-side offset).
 - Cross-ties are straight single legs beside the bar (hooks scheduled in the shape 99 length, not modelled); round columns need none (the hoop restrains every bar).
+- Zones apply to slab layers only (not walls or beams); `replace` strips run the bars' full length, so a strip shorter than the slab needs `add` instead.
 - Obstructions are not drawn in the views (their clashes are ringed on the bars). Curved ones from IFC (round pipes) are their world box, so skewed round runs are overstated; Revit sends straight runs in their own axes.
 - Revit export: curved shapes other than round columns (and solids that cannot be split into convex pieces) fall back to their bounding box, with a warning.
 - The Revit add-in is compiled in CI but not yet tested inside Revit.

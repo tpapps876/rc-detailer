@@ -90,7 +90,7 @@ WallContext wallContext(const WallInput& wall, const Model& model) {
     const ConcreteElement* el = elementOf(wall.elementId, elements);
     if (!el) return ctx;
     const Box3 box = wall.leg.value_or(el->box);
-    ctx.head = slabTopMatOver(box, slabs, elements);
+    ctx.head = slabTopMatOver(box, slabs, elements, model.zones);
     const Frame f = Frame::of(box);
     constexpr double kTol = 1.0;
 
@@ -130,7 +130,7 @@ WallContext wallContext(const WallInput& wall, const Model& model) {
             const double inside = od.cover + od.horizontal.dia + od.vertical.dia + wall.design.horizontal.dia / 2.0;
             const double room = od.cover + od.horizontal.dia + od.vertical.dia;
             ctx.ends.push_back({atStart, other.id, nearU, farU + s * inside, g.u0 + room, g.u1 - room});
-            for (double z : wallHorizontalLevels(other, obox, st, slabTopMatOver(obox, slabs, elements), {}))
+            for (double z : wallHorizontalLevels(other, obox, st, slabTopMatOver(obox, slabs, elements, model.zones), {}))
                 ctx.keepOutZ.push_back({z - od.horizontal.dia / 2.0, z + od.horizontal.dia / 2.0});
         } else {
             // The other wall's horizontals cross this one at its two face lines.

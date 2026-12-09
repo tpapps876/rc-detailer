@@ -84,6 +84,7 @@ namespace RcDetailer.Revit.RevitIO
             }
             ExportCastIns(doc, model);
             ObstructionExporter.Export(doc, model, warnings);
+            ExportZones(doc, model, warnings);
             return model;
         }
 
@@ -108,6 +109,50 @@ namespace RcDetailer.Revit.RevitIO
                         Box = new BoxDto { Min = Units.ToMm(bb.Min), Max = Units.ToMm(bb.Max) },
                     });
                 }
+            }
+        }
+
+        // Generic models with "RCD Zone Layer" (B1, B2, T1, T2) are detailing zones over their box:
+        // "RCD Zone Mode" (replace / add), "RCD Zone Dia", "RCD Zone Spacing", "RCD Zone Priority".
+        public const string ParamZoneLayer = "RCD Zone Layer";
+
+        private static void ExportZones(Document doc, ModelDto model, List<string> warnings)
+        {
+            var collector = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_GenericModel)
+                .WhereElementIsNotElementType();
+            foreach (var e in collector)
+            {
+                var layer = e.LookupParameter(ParamZoneLayer)?.AsString();
+                if (string.IsNullOrWhiteSpace(layer)) continue;
+                var bb = e.get_BoundingBox(null);
+                if (bb == null) continue;
+                var found = false;
+                var zone = new ZoneDto
+                {
+                    Id = e.UniqueId,
+                    Name = e.Name,
+                    Layer = layer!.Trim().ToUpperInvariant(),
+                    Mode = (e.LookupParameter("RCD Zone Mode")?.AsString() ?? "replace").Trim().ToLowerInvariant(),
+                    Region = new BoxDto { Min = Units.ToMm(bb.Min), Max = Units.ToMm(bb.Max) },
+                    ExternalId = e.UniqueId,
+                };
+                zone.Bar.Dia = ReadInt(e, "RCD Zone Dia", 12, ref found);
+                zone.Bar.Spacing = ReadInt(e, "RCD Zone Spacing", 200, ref found);
+                if (!found) warnings.Add($"Zone {e.Name}: no RCD Zone Dia / Spacing, using H12 @ 200");
+                var priority = e.LookupParameter("RCD Zone Priority");
+                if (priority != null && priority.HasValue)
+                    zone.Priority = priority.StorageType switch
+                    {
+                        StorageType.Integer => priority.AsInteger(),
+                        StorageType.Double => (int)System.Math.Round(priority.AsDouble()),
+                        _ => int.TryParse(priority.AsString(), out var n) ? n : 0,
+                    };
+                if (zone.Mode != "replace" && zone.Mode != "add")
+                {
+                    warnings.Add($"Zone {e.Name}: RCD Zone Mode '{zone.Mode}' is not replace or add; using replace");
+                    zone.Mode = "replace";
+                }
+                model.Zones.Add(zone);
             }
         }
 

@@ -6,6 +6,7 @@
 
 #include "rcd/codes/bs8666.hpp"
 #include "rcd/codes/ec2.hpp"
+#include "rcd/detailing/slab_detailer.hpp"
 
 namespace rcd::detailing {
 namespace {
@@ -24,7 +25,8 @@ double topMatDepth(const SlabDesign& d) {
 }
 
 std::optional<SlabTopMat> slabTopMatAt(double x, double y, double topZ, const std::vector<SlabInput>& slabs,
-                                       const std::vector<ConcreteElement>& elements) {
+                                       const std::vector<ConcreteElement>& elements,
+                                       const std::vector<DetailingZone>& zones) {
     for (const auto& s : slabs) {
         const auto el = std::find_if(elements.begin(), elements.end(),
                                      [&](const ConcreteElement& e) { return e.id == s.elementId; });
@@ -32,7 +34,7 @@ std::optional<SlabTopMat> slabTopMatAt(double x, double y, double topZ, const st
         const Box3& b = el->box;
         if (std::abs(b.max.z - topZ) > kTol) continue;
         if (x < b.min.x - kTol || x > b.max.x + kTol || y < b.min.y - kTol || y > b.max.y + kTol) continue;
-        return SlabTopMat{s.id, b.max.z, b.min.z, topMatDepth(s.design), b};
+        return SlabTopMat{s.id, b.max.z, b.min.z, topMatDepth(zonedDesign(s, b, zones)), b};
     }
     return std::nullopt;
 }
@@ -63,8 +65,9 @@ std::vector<Issue> checkJunctionOverrides(const Model& model) {
 }
 
 std::optional<SlabTopMat> slabTopMatOver(const Box3& m, const std::vector<SlabInput>& slabs,
-                                         const std::vector<ConcreteElement>& elements) {
-    return slabTopMatAt((m.min.x + m.max.x) / 2, (m.min.y + m.max.y) / 2, m.max.z, slabs, elements);
+                                         const std::vector<ConcreteElement>& elements,
+                                         const std::vector<DetailingZone>& zones) {
+    return slabTopMatAt((m.min.x + m.max.x) / 2, (m.min.y + m.max.y) / 2, m.max.z, slabs, elements, zones);
 }
 
 double headBobLeg(int dia, int fck, int fyk, double embed, bool goodBond) {

@@ -45,10 +45,10 @@ TEST_CASE("Junctions: slab top mat depth and lookup") {
     CHECK_NEAR(detailing::topMatDepth(d), 37, 1e-9);
 
     const Model m = beamFrameWithSlab();
-    const auto over = detailing::slabTopMatAt(0, 0, 3000, m.slabs, m.elements);
+    const auto over = detailing::slabTopMatAt(0, 0, 3000, m.slabs, m.elements, m.zones);
     CHECK(over && over->slabId == "S1" && std::abs(over->soffitZ - 2750) < 1e-9);
-    CHECK(!detailing::slabTopMatAt(0, 0, 2900, m.slabs, m.elements));   // not flush
-    CHECK(!detailing::slabTopMatAt(9000, 0, 3000, m.slabs, m.elements));  // outside in plan
+    CHECK(!detailing::slabTopMatAt(0, 0, 2900, m.slabs, m.elements, m.zones));   // not flush
+    CHECK(!detailing::slabTopMatAt(9000, 0, 3000, m.slabs, m.elements, m.zones));  // outside in plan
 }
 
 TEST_CASE("Junctions: slab free edges") {

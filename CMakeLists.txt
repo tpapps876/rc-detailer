@@ -39,6 +39,7 @@ add_library(rcd_core
   core/src/detailing/column_detailer.cpp
   core/src/detailing/slab_detailer.cpp
   core/src/detailing/wall_detailer.cpp
+  core/src/detailing/zones.cpp
   core/src/detailing/vertical_runs.cpp
   core/src/detailing/marking.cpp
 )
@@ -143,6 +144,7 @@ if(BUILD_TESTING)
     tests/test_presentation.cpp
     tests/test_pieces.cpp
     tests/test_obstructions.cpp
+    tests/test_zones.cpp
   )
   target_include_directories(rcd_tests PRIVATE tests)
   target_link_libraries(rcd_tests PRIVATE rcd_exchange rcd_examples rcd_capi nlohmann_json::nlohmann_json)
