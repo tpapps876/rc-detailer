@@ -159,7 +159,8 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Each detailer takes a `*Context` built from the whole model (`columnContext`, `beamContext`, `slabContext`, `wallContext`), so the junction rules sit in one place per member and detailers stay pure.
 - `detailing/junctions` answers the geometric questions; the engine passes the answers to each detailer, so detailers never look at other members.
 - Bar-to-bar clash check runs on every result; laps are coaxial in the prototype, so coaxial bars of the same member are treated as laps, not clashes. One warning per pair of marks.
-- Not yet: chains of wall junctions (a stem's own keep-outs are not seen by walls framing into it).
+- Chains of wall junctions: a wall framing into a stem keeps clear of the stem's levels as moved off its own through wall, and so on along the chain (`resolvedLevels` / `stemKeepOuts`, recursive); a closed ring of walls is cut where it loops (that wall taken at its unmoved levels).
+- Not yet: cross junctions (two stems meeting one wall at the same place from opposite sides) only keep clear of the through wall, not of each other.
 
 ### Laps follow pours, not elements
 - Column splice levels = the column base + the top of every Foundation/Horizontal pour the column passes through, where that pour actually casts the concrete at the column (a ground slab poured later round the column is not a splice).

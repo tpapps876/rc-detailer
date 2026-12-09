@@ -53,6 +53,77 @@ double stepOff(double u, int dia, const std::vector<CrossingLine>& lines, double
     return u;
 }
 
+// A wall's box: its leg (an L / T wall element split into straight walls) or its element's box.
+std::optional<Box3> wallBox(const WallInput& wall, const std::vector<ConcreteElement>& elements) {
+    if (wall.leg) return *wall.leg;
+    const ConcreteElement* el = elementOf(wall.elementId, elements);
+    return el ? std::optional<Box3>{el->box} : std::nullopt;
+}
+
+// How wall a meets wall b, seen from a: none, a is the stem (its start or end frames into b's
+// side), or a is the through wall. At an L corner the shorter wall (then the higher id) is the
+// stem unless a junction override says otherwise.
+struct Meeting {
+    bool stem = false;
+    bool atStart = false;  // stem: which end of a
+};
+
+std::optional<Meeting> meeting(const WallInput& a, const Box3& abox, const WallInput& b, const Box3& bbox,
+                               const Model& model) {
+    constexpr double kTol = 1.0;
+    const Frame f = Frame::of(abox), g = Frame::of(bbox);
+    if (a.id == b.id || g.alongX == f.alongX) return std::nullopt;
+    // Does wall p's end (start or end) meet wall q's side? (q's thickness range along p.)
+    auto endMeets = [&](const Frame& p, const Frame& q, bool atStart) {
+        const double end = atStart ? p.u0 : p.u1;
+        const double across = (p.v0 + p.v1) / 2;  // p's centreline, in q's u
+        return end >= q.v0 - kTol && end <= q.v1 + kTol && across >= q.u0 - kTol && across <= q.u1 + kTol &&
+               p.z0 < q.z1 && q.z0 < p.z1;
+    };
+    auto meetsAt = [&](const Frame& p, const Frame& q) -> std::optional<bool> {
+        if (endMeets(p, q, true)) return true;
+        if (endMeets(p, q, false)) return false;
+        return std::nullopt;
+    };
+    const auto mine = meetsAt(f, g), theirs = meetsAt(g, f);
+    if (!mine && !theirs) return std::nullopt;
+    const bool corner = mine && theirs;
+    const auto chosen = primaryOverride(model.junctions, a.id, b.id);  // true: a is the through wall
+    const bool stem = corner && chosen ? !*chosen
+                      : corner ? ((f.u1 - f.u0) != (g.u1 - g.u0) ? (f.u1 - f.u0) < (g.u1 - g.u0) : a.id > b.id)
+                               : mine.has_value();
+    return Meeting{stem, stem && *mine};
+}
+
+std::vector<double> resolvedLevels(const WallInput& wall, const Box3& box, const Model& model,
+                                   std::set<std::string>& visiting);
+
+// Horizontal bar bands of the walls `wall` frames into, at their resolved levels (each through
+// wall's own levels are moved off the walls it frames into, and so on along the chain). A wall
+// met again further along (a closed ring of walls) is taken at its unmoved levels.
+std::vector<Span> stemKeepOuts(const WallInput& wall, const Box3& box, const Model& model,
+                               std::set<std::string>& visiting) {
+    std::vector<Span> out;
+    for (const auto& other : model.walls) {
+        const auto obox = wallBox(other, model.elements);
+        if (!obox) continue;
+        const auto m = meeting(wall, box, other, *obox, model);
+        if (!m || !m->stem) continue;
+        const int dia = other.design.horizontal.dia;
+        for (double z : resolvedLevels(other, *obox, model, visiting)) out.push_back({z - dia / 2.0, z + dia / 2.0});
+    }
+    return out;
+}
+
+std::vector<double> resolvedLevels(const WallInput& wall, const Box3& box, const Model& model,
+                                   std::set<std::string>& visiting) {
+    const auto head = slabTopMatOver(box, model.slabs, model.elements, model.zones);
+    if (!visiting.insert(wall.id).second) return wallHorizontalLevels(wall, box, model.standard, head, {});
+    const auto keepOut = stemKeepOuts(wall, box, model, visiting);
+    visiting.erase(wall.id);
+    return wallHorizontalLevels(wall, box, model.standard, head, keepOut);
+}
+
 }  // namespace
 
 std::vector<double> wallHorizontalLevels(const WallInput& wall, const Box3& box, const DetailingStandard& st,
@@ -83,7 +154,6 @@ std::vector<double> wallHorizontalLevels(const WallInput& wall, const Box3& box,
 
 WallContext wallContext(const WallInput& wall, const Model& model) {
     const auto& [elements, walls, slabs, openings] = std::tie(model.elements, model.walls, model.slabs, model.openings);
-    const DetailingStandard& st = model.standard;
     WallContext ctx;
     for (const auto& o : openings)
         if (o.elementId == wall.elementId) ctx.openings.push_back(o);
@@ -91,53 +161,28 @@ WallContext wallContext(const WallInput& wall, const Model& model) {
     if (!el) return ctx;
     const Box3 box = wall.leg.value_or(el->box);
     ctx.head = slabTopMatOver(box, slabs, elements, model.zones);
-    const Frame f = Frame::of(box);
-    constexpr double kTol = 1.0;
-
-    // Does wall a's end (start or end) meet wall b's side? (b's thickness range along a.)
-    auto endMeets = [&](const Frame& a, const Frame& b, bool atStart) {
-        const double end = atStart ? a.u0 : a.u1;
-        const double across = (a.v0 + a.v1) / 2;  // a's centreline, in b's u
-        return end >= b.v0 - kTol && end <= b.v1 + kTol && across >= b.u0 - kTol && across <= b.u1 + kTol &&
-               a.z0 < b.z1 && b.z0 < a.z1;
-    };
-    auto meetsAt = [&](const Frame& a, const Frame& b) -> std::optional<bool> {
-        if (endMeets(a, b, true)) return true;
-        if (endMeets(a, b, false)) return false;
-        return std::nullopt;
-    };
-
     for (const auto& other : walls) {
-        const ConcreteElement* oe = elementOf(other.elementId, elements);
-        if (!oe || other.id == wall.id) continue;
-        const Box3 obox = other.leg.value_or(oe->box);
-        const Frame g = Frame::of(obox);
-        if (g.alongX == f.alongX) continue;
-        const auto mine = meetsAt(f, g), theirs = meetsAt(g, f);
-        if (!mine && !theirs) continue;
-        // Stem: the wall whose end meets the other's side; at an L corner, the shorter (then higher id).
-        const bool corner = mine && theirs;
-        const auto chosen = primaryOverride(model.junctions, wall.id, other.id);  // true: this is the through wall
-        const bool iAmStem = corner && chosen ? !*chosen
-                             : corner ? ((f.u1 - f.u0) != (g.u1 - g.u0) ? (f.u1 - f.u0) < (g.u1 - g.u0)
-                                                                         : wall.id > other.id)
-                                      : mine.has_value();
+        const auto obox = wallBox(other, elements);
+        if (!obox) continue;
+        const auto m = meeting(wall, box, other, *obox, model);
+        if (!m) continue;
+        const Frame g = Frame::of(*obox);
         const auto& od = other.design;
-        if (iAmStem) {
-            const bool atStart = *mine;
+        if (m->stem) {
+            const bool atStart = m->atStart;
             const double s = atStart ? 1.0 : -1.0;  // into this wall
             const double nearU = atStart ? g.v1 : g.v0, farU = atStart ? g.v0 : g.v1;
             const double inside = od.cover + od.horizontal.dia + od.vertical.dia + wall.design.horizontal.dia / 2.0;
             const double room = od.cover + od.horizontal.dia + od.vertical.dia;
             ctx.ends.push_back({atStart, other.id, nearU, farU + s * inside, g.u0 + room, g.u1 - room});
-            for (double z : wallHorizontalLevels(other, obox, st, slabTopMatOver(obox, slabs, elements, model.zones), {}))
-                ctx.keepOutZ.push_back({z - od.horizontal.dia / 2.0, z + od.horizontal.dia / 2.0});
         } else {
             // The other wall's horizontals cross this one at its two face lines.
             const double hInset = od.cover + od.horizontal.dia / 2.0;
             for (double u : {g.v0 + hInset, g.v1 - hInset}) ctx.crossings.push_back({u, od.horizontal.dia});
         }
     }
+    std::set<std::string> visiting{wall.id};
+    ctx.keepOutZ = stemKeepOuts(wall, box, model, visiting);
     return ctx;
 }
 

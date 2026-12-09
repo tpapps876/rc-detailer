@@ -262,6 +262,41 @@ TEST_CASE("Junctions: wall T-junction, stem horizontals turn along the far face"
     CHECK_NEAR(yMin, 146, 1e-9);
 }
 
+TEST_CASE("Junctions: a chain of walls sees each wall's moved levels") {
+    // TW <- SW (T) <- CW: CW (x 3100..5000, y 2000..2200) frames into SW's side. SW's
+    // horizontals moved up off TW's (50 -> 60), so CW keeps clear of SW's real band 55..65 and
+    // stays at 50 (before: it dodged TW's unmoved band 45..55 up to 60, onto SW's bars).
+    Model m = wallJunction(false);
+    m.elements.push_back({"CW", ElementKind::Wall, {{3100, 2000, 0}, {5000, 2200, 3000}}, ""});
+    m.pourRecipe = {CombineOp{{"TW", "SW", "CW"}, "W", std::nullopt}};
+    WallInput cw;
+    cw.id = cw.elementId = "CW";
+    m.walls.push_back(cw);
+    const auto run = runDetailing(m);
+    CHECK(clashCount(run) == 0);
+    const auto sw = barsWith(run, "SW-H-"), c = barsWith(run, "CW-H-");
+    CHECK(!sw.empty() && !c.empty());
+    CHECK_NEAR(sw[0]->path[0].z, 60, 1e-9);
+    CHECK_NEAR(c[0]->path[0].z, 50, 1e-9);
+}
+
+TEST_CASE("Junctions: a closed ring of walls still details") {
+    // Four walls, each one's end framing into the next one's side: the chain loops back.
+    Model m;
+    m.elements = {{"N", ElementKind::Wall, {{0, 3800, 0}, {3800, 4000, 3000}}, ""},
+                  {"E", ElementKind::Wall, {{3800, 200, 0}, {4000, 4000, 3000}}, ""},
+                  {"S", ElementKind::Wall, {{200, 0, 0}, {4000, 200, 3000}}, ""},
+                  {"W", ElementKind::Wall, {{0, 0, 0}, {200, 3800, 3000}}, ""}};
+    m.pourRecipe = {CombineOp{{"N", "E", "S", "W"}, "R", std::nullopt}};
+    for (const char* id : {"N", "E", "S", "W"}) {
+        WallInput w;
+        w.id = w.elementId = id;
+        m.walls.push_back(w);
+    }
+    const auto run = runDetailing(m);
+    CHECK(!barsWith(run, "N-H-").empty() && !barsWith(run, "W-H-").empty());
+}
+
 TEST_CASE("Junctions: wall L corner, both faces turn the same way without crossing") {
     const auto run = runDetailing(wallJunction(true));
     CHECK(clashCount(run) == 0);
