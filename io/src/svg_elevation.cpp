@@ -41,7 +41,7 @@ void writeColumnElevationSvg(std::ostream& os, const DetailingRun& run, const Co
     for (const auto& p : run.pours) seqOf[p.id] = p.sequence;
 
     os << "<svg xmlns='http://www.w3.org/2000/svg' width='" << w << "' height='" << h
-       << "' font-family='Segoe UI, Arial, sans-serif' font-size='12'>\n"
+       << "' data-scale='" << v.scale << "' font-family='Segoe UI, Arial, sans-serif' font-size='12'>\n"
        << "<rect width='100%' height='100%' fill='white'/>\n"
        << "<text x='" << v.margin << "' y='24' font-size='15' font-weight='600'>Column " << col.id
        << " elevation: bars coloured by host pour</text>\n";
@@ -155,7 +155,7 @@ void writeMemberElevationSvg(std::ostream& os, const DetailingRun& run, const Mo
     const double w = v.px(x1) + 300, h = std::max(v.pz(z0) + v.margin, 60.0 + 22.0 * static_cast<double>(run.pours.size()));
 
     os << "<svg xmlns='http://www.w3.org/2000/svg' width='" << w << "' height='" << h
-       << "' font-family='Segoe UI, Arial, sans-serif' font-size='12'>\n"
+       << "' data-scale='" << v.scale << "' font-family='Segoe UI, Arial, sans-serif' font-size='12'>\n"
        << "<rect width='100%' height='100%' fill='white'/>\n"
        << "<text x='" << v.margin << "' y='24' font-size='15' font-weight='600'>" << kind << " " << memberId
        << (kind == "Wall" ? (farFace ? " far face" : " near face") : "")

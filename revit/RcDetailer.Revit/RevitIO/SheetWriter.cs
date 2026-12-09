@@ -48,22 +48,32 @@ namespace RcDetailer.Revit.RevitIO
                 ?? throw new InvalidOperationException("No section view type in this project.");
             var planType = viewTypes.FirstOrDefault(t => t.ViewFamily == ViewFamily.StructuralPlan)
                 ?? viewTypes.FirstOrDefault(t => t.ViewFamily == ViewFamily.FloorPlan);
-            var titleBlock = new FilteredElementCollector(_doc).OfCategory(BuiltInCategory.OST_TitleBlocks)
-                .WhereElementIsElementType().FirstElementId();
+            var titleBlocks = new FilteredElementCollector(_doc).OfCategory(BuiltInCategory.OST_TitleBlocks)
+                .WhereElementIsElementType().Cast<ElementType>().ToList();
 
             foreach (var sheetDto in result.Drawings.Sheets)
             {
+                var titleBlock = TitleBlockFor(titleBlocks, sheetDto.Size);
                 var sheet = FindSheet(sheetDto.Id) ?? CreateSheet(sheetDto, titleBlock);
                 sheet.Name = sheetDto.Title;
+                UseTitleBlock(sheet, titleBlock);
+                FillTitleBlock(sheet, result.Drawings.TitleBlock);
                 var slot = 0;
                 foreach (var viewDto in sheetDto.Views)
                 {
                     var view = FindView(viewDto.Id) ?? CreateView(viewDto, sectionType.Id, planType?.Id);
                     if (view == null) continue;
                     Frame(view, viewDto);
+                    if (sheetDto.Scale is int scale && scale > 0) view.Scale = scale;
                     ApplyStyle(view, viewDto, rebar.Select(x => (x.Rebar, bars[x.BarId!])).ToList(), result.MemberStyles);
-                    if (Viewport.CanAddViewToSheet(_doc, sheet.Id, view.Id))
-                        Viewport.Create(_doc, sheet.Id, view.Id, new XYZ(0.4 + 0.9 * slot, 0.5, 0));
+                    // Paper sheets: the engine's place (centre, y up from the sheet's bottom); else side by side.
+                    var centre = viewDto.Place is PlaceDto p && sheetDto.Paper is { Length: 2 } paper
+                        ? new XYZ(Units.ToFeet(p.X + p.Width / 2), Units.ToFeet(paper[1] - p.Y - p.Height / 2), 0)
+                        : new XYZ(0.4 + 0.9 * slot, 0.5, 0);
+                    var existing = new FilteredElementCollector(_doc, sheet.Id).OfClass(typeof(Viewport)).Cast<Viewport>()
+                        .FirstOrDefault(v => v.ViewId == view.Id);
+                    if (existing != null) existing.SetBoxCenter(centre);
+                    else if (Viewport.CanAddViewToSheet(_doc, sheet.Id, view.Id)) Viewport.Create(_doc, sheet.Id, view.Id, centre);
                     slot++;
                 }
             }
@@ -91,6 +101,38 @@ namespace RcDetailer.Revit.RevitIO
             var text = $"{bar.Range?.Count ?? bar.Count} x {bar.Mark}";
             var noteType = _doc.GetDefaultElementTypeId(ElementTypeGroup.TextNoteType);
             ProjectStore.TagAnnotation(TextNote.Create(_doc, view.Id, (from + to) / 2, text, noteType), "label");
+        }
+
+        /// <summary>The title block type for a paper size: the first whose family or type name has
+        /// the size in it (e.g. "A1"), else the project's first title block.</summary>
+        private static ElementId TitleBlockFor(List<ElementType> types, string? size)
+        {
+            var match = string.IsNullOrEmpty(size)
+                ? null
+                : types.FirstOrDefault(t => (t.FamilyName + " " + t.Name).Contains(size!, StringComparison.OrdinalIgnoreCase));
+            return (match ?? types.FirstOrDefault())?.Id ?? ElementId.InvalidElementId;
+        }
+
+        private void UseTitleBlock(ViewSheet sheet, ElementId type)
+        {
+            if (type == ElementId.InvalidElementId) return;
+            var instance = new FilteredElementCollector(_doc, sheet.Id).OfCategory(BuiltInCategory.OST_TitleBlocks)
+                .WhereElementIsNotElementType().FirstOrDefault();
+            if (instance != null && instance.GetTypeId() != type) instance.ChangeTypeId(type);
+        }
+
+        /// <summary>Sheet fields Revit has built in: drawn by, checked by, issue date. Company,
+        /// project and status are the project's information; revisions stay Revit's own.</summary>
+        private static void FillTitleBlock(ViewSheet sheet, TitleBlockDto tb)
+        {
+            void Set(BuiltInParameter id, string value)
+            {
+                var p = sheet.get_Parameter(id);
+                if (p != null && !p.IsReadOnly && !string.IsNullOrEmpty(value)) p.Set(value);
+            }
+            Set(BuiltInParameter.SHEET_DRAWN_BY, tb.DrawnBy);
+            Set(BuiltInParameter.SHEET_CHECKED_BY, tb.CheckedBy);
+            Set(BuiltInParameter.SHEET_ISSUE_DATE, tb.Date);
         }
 
         private static string SheetNumber(string id) => "RCD-" + id;

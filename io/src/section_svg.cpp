@@ -112,7 +112,7 @@ void writeSectionSvg(std::ostream& os, const DetailingRun& run, const SectionCut
     const double height = std::max(py(v0) + kMargin, 60.0 + 22.0 * static_cast<double>(run.pours.size()));
 
     os << "<svg xmlns='http://www.w3.org/2000/svg' width='" << width << "' height='" << height
-       << "' font-family='Segoe UI, Arial, sans-serif' font-size='12'>\n"
+       << "' data-scale='" << scale << "' font-family='Segoe UI, Arial, sans-serif' font-size='12'>\n"
        << "<rect width='100%' height='100%' fill='white'/>\n"
        << "<text x='" << kMargin << "' y='24' font-size='15' font-weight='600'>" << cut.title << "</text>\n";
 

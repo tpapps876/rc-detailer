@@ -559,7 +559,10 @@ std::optional<io::DrawingSet> drawingSetFromJson(const std::string& text) {
         if (dj.is_null()) return std::nullopt;
         io::DrawingSet set;
         for (const auto& sj : optional(dj, "sheets", json::array())) {
-            io::SheetDef sheet{sj.at("id"), sj.value("title", sj.at("id").get<std::string>()), {}};
+            io::SheetDef sheet{sj.at("id"), sj.value("title", sj.at("id").get<std::string>()), {},
+                               sj.value("size", ""), sj.value("revision", "")};
+            if (!sheet.size.empty() && !io::paperSize(sheet.size))
+                throw FormatError("Unknown sheet size: " + sheet.size + " (A0, A1, A2, A3, A4)");
             for (const auto& vj : optional(sj, "views", json::array())) {
                 const std::string kind = vj.at("kind");
                 const auto k = io::parseViewKind(kind);
@@ -584,10 +587,19 @@ std::optional<io::DrawingSet> drawingSetFromJson(const std::string& text) {
             }
             set.sheets.push_back(std::move(sheet));
         }
+        if (const json tb = optional(dj, "titleBlock", nullptr); !tb.is_null())
+            set.titleBlock = {tb.value("company", ""), tb.value("project", ""), tb.value("drawnBy", ""),
+                              tb.value("checkedBy", ""), tb.value("date", ""),  tb.value("revision", ""),
+                              tb.value("status", "")};
         return set;
     } catch (const json::exception& e) {
         throw FormatError(std::string("Invalid drawings JSON: ") + e.what());
     }
+}
+
+json titleBlockJson(const io::TitleBlock& tb) {
+    return {{"company", tb.company}, {"project", tb.project}, {"drawnBy", tb.drawnBy}, {"checkedBy", tb.checkedBy},
+            {"date", tb.date},       {"revision", tb.revision}, {"status", tb.status}};
 }
 
 std::string withDrawingSet(const std::string& modelJson, const io::DrawingSet& set) {
@@ -602,9 +614,12 @@ std::string withDrawingSet(const std::string& modelJson, const io::DrawingSet& s
             if (v.kind == io::ViewKind::WallElevation && v.face == io::WallFace::Far) vj["face"] = io::toString(v.face);
             views.push_back(std::move(vj));
         }
-        sheets.push_back({{"id", s.id}, {"title", s.title}, {"views", views}});
+        json sj = {{"id", s.id}, {"title", s.title}, {"views", views}};
+        if (!s.size.empty()) sj["size"] = s.size;
+        if (!s.revision.empty()) sj["revision"] = s.revision;
+        sheets.push_back(std::move(sj));
     }
-    j["drawings"] = {{"sheets", sheets}};
+    j["drawings"] = {{"sheets", sheets}, {"titleBlock", titleBlockJson(set.titleBlock)}};
     return j.dump(2);
 }
 
@@ -733,12 +748,23 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
                              {"fromHigh", region->fromHigh},
                              {"box", box(region->box)}});
         }
-        sheets.push_back({{"id", s.id},
-                          {"title", s.title},
-                          {"style", io::toString(io::resolveStyle(presentation, {"", s.id}, ""))},
-                          {"views", views}});
+        json sj = {{"id", s.id},
+                   {"title", s.title},
+                   {"style", io::toString(io::resolveStyle(presentation, {"", s.id}, ""))},
+                   {"views", views}};
+        // Paper sheets: size, scale and where each view goes (mm from the sheet's top left).
+        if (const auto lay = io::sheetLayout(run, model, s, presentation)) {
+            sj["size"] = lay->paper.name;
+            sj["paper"] = {lay->paper.width, lay->paper.height};
+            sj["scale"] = lay->scale;
+            sj["revision"] = s.revision.empty() ? drawings.titleBlock.revision : s.revision;
+            for (auto& vj : sj["views"])
+                for (const auto& p : lay->views)
+                    if (p.id == vj["id"].get<std::string>()) vj["place"] = {{"x", p.x}, {"y", p.y}, {"width", p.width}, {"height", p.height}};
+        }
+        sheets.push_back(std::move(sj));
     }
-    j["drawings"] = {{"sheets", sheets}};
+    j["drawings"] = {{"sheets", sheets}, {"titleBlock", titleBlockJson(drawings.titleBlock)}};
     j["memberStyles"] = json::object();
     for (const auto& [id, st] : presentation.members) j["memberStyles"][id] = io::toString(st);
     return j.dump(2);

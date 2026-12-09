@@ -43,7 +43,7 @@ ctest --test-dir build -C Release --output-on-failure
 ./build/rcd --model m.json --previous out/result.json --out out2   # mark clash findings new / active / resolved
 ```
 
-Writes `result.json`, `schedule.csv`, `pour_cards.txt`, `<column>_elevation.svg`, `pour_views/<seq>_<pour>.svg` and `sheets/<sheet>.svg`. Sheets come from the model's `drawings` section (default: one per pour, column, beam and wall elevation sheets, SECTIONS and SLABS mat plans); drawing styles can be set per sheet, view or member in its `presentation` section.
+Writes `result.json`, `schedule.csv`, `pour_cards.txt`, `<column>_elevation.svg`, `pour_views/<seq>_<pour>.svg` `sheets/<sheet>.svg` and `sheets.pdf` (every sheet, a page each). Sheets come from the model's `drawings` section (default: one per pour, column, beam and wall elevation sheets, SECTIONS and SLABS mat plans); drawing styles can be set per sheet, view or member in its `presentation` section. Give a sheet a `size` (`A0`..`A4`) for a paper sheet: views placed at one standard scale (1:20, 1:25, 1:50 ...) above a title block filled from `drawings.titleBlock` (company, project, drawn, checked, date, revision, status).
 
 ### Project files
 A project file (SQLite) keeps the model (pours, overrides, standard, drawings) and every run, so findings are tracked as new / active / resolved automatically and BBS changes are listed between runs.
@@ -88,7 +88,7 @@ Ribbon tab **RC Detailer**:
 - **Load pours:** stores a pour recipe from an `rcd.model/1` file (pour ids = Revit UniqueIds).
 - **Set junction:** pick the primary beam (or the wall that runs through), then the other member; or clear the choice. Stored with the recipe.
 - **Make parts:** divides walls and floors into parts at the pour joints so rebar is hosted per pour. Re-running re-divides only elements whose pours changed. Run before Detail rebar.
-- **Make sheets:** creates or updates `RCD-<id>` sheets and `RCD <view>` views (sections; plans for slab mats and column sections) from the drawing set, with detailing styles applied to the rebar (run Detail rebar first).
+- **Make sheets:** creates or updates `RCD-<id>` sheets and `RCD <view>` views (sections; plans for slab mats and column sections) from the drawing set, with detailing styles applied to the rebar (run Detail rebar first). Paper sheets use a title block type with the size in its name (e.g. "A1"), the engine's view scale and placing, and fill drawn by, checked by and issue date.
 - **Approve clashes:** approves the clash/cover findings of the selected rebar; later runs report them as approved. Stored with the recipe.
 - **Standard:** company-standard switches (opening diagonals and U-bars, corner U-bars, clash fixing and cranks, shift limits); stored with the recipe; middle state / blank keeps the engine default.
 - **Export model:** writes the model as JSON for the CLI.

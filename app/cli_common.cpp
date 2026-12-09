@@ -11,6 +11,7 @@
 #include "rcd/examples/wall_slab.hpp"
 #include "rcd/exchange/json_io.hpp"
 #include "rcd/io/drawing_set.hpp"
+#include "rcd/io/pdf_writer.hpp"
 #include "rcd/io/pour_view_svg.hpp"
 #include "rcd/io/schedule.hpp"
 #include "rcd/io/svg_elevation.hpp"
@@ -109,15 +110,21 @@ DetailingRun runAndWrite(const Model& input, const std::string& modelText, const
         std::cerr << "Drawings: " << problem << "\n";
     writeFile(outDir / "result.json", exchange::resultToJson(run, model, drawings, presentation));
     fs::create_directories(outDir / "sheets");
+    std::vector<std::string> sheetSvgs;
     for (const auto& sheet : drawings.sheets) {
         std::ostringstream s;
-        io::writeSheetSvg(s, run, model, sheet, presentation);
+        io::writeSheetSvg(s, run, model, sheet, presentation, drawings.titleBlock);
         writeFile(outDir / "sheets" / (sheet.id + ".svg"), s.str());
+        sheetSvgs.push_back(s.str());
     }
+    // Every sheet as one PDF, a page each.
+    const auto pdf = io::pdfFromSvg(sheetSvgs);
+    for (const auto& name : pdf.unsupported) std::cerr << "PDF: <" << name << "> not drawn\n";
+    writeFile(outDir / "sheets.pdf", pdf.bytes);
 
     io::writePourCards(std::cout, run, rows);
     io::writeIssues(std::cout, run.issues);
-    std::cout << "\nWrote result.json, schedule.csv, pour_cards.txt, elevation, pour view and sheet SVGs to "
+    std::cout << "\nWrote result.json, schedule.csv, pour_cards.txt, elevation, pour view and sheet SVGs, sheets.pdf to "
               << outDir << "\n";
     return run;
 }

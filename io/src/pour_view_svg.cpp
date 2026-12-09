@@ -69,7 +69,7 @@ void writePourViewSvg(std::ostream& os, const DetailingRun& run, const std::stri
     std::string clipId = "clip-" + view.viewId;
     std::replace_if(clipId.begin(), clipId.end(), [](char c) { return !std::isalnum(static_cast<unsigned char>(c)) && c != '-'; }, '-');
     os << "<svg xmlns='http://www.w3.org/2000/svg' width='" << w << "' height='" << h
-       << "' font-family='Segoe UI, Arial, sans-serif' font-size='12'>\n"
+       << "' data-scale='" << scale << "' font-family='Segoe UI, Arial, sans-serif' font-size='12'>\n"
        << "<rect width='100%' height='100%' fill='white'/>\n"
        << "<defs><clipPath id='" << clipId << "'><rect x='" << v.px(x0) << "' y='" << v.pz(z1) << "' width='"
        << (x1 - x0) * scale << "' height='" << (z1 - z0) * scale << "'/></clipPath></defs>\n"

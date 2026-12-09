@@ -324,6 +324,27 @@ namespace RcDetailer.Revit.Exchange
         // Viewer on the high-coordinate side of the look axis (far-face wall elevations).
         [JsonPropertyName("fromHigh")] public bool FromHigh { get; set; }
         [JsonPropertyName("box")] public BoxDto Box { get; set; } = new();
+        /// <summary>Paper sheets: where the view goes, mm from the sheet's top left.</summary>
+        [JsonPropertyName("place")] public PlaceDto? Place { get; set; }
+    }
+
+    public sealed class PlaceDto
+    {
+        [JsonPropertyName("x")] public double X { get; set; }
+        [JsonPropertyName("y")] public double Y { get; set; }
+        [JsonPropertyName("width")] public double Width { get; set; }
+        [JsonPropertyName("height")] public double Height { get; set; }
+    }
+
+    public sealed class TitleBlockDto
+    {
+        [JsonPropertyName("company")] public string Company { get; set; } = "";
+        [JsonPropertyName("project")] public string Project { get; set; } = "";
+        [JsonPropertyName("drawnBy")] public string DrawnBy { get; set; } = "";
+        [JsonPropertyName("checkedBy")] public string CheckedBy { get; set; } = "";
+        [JsonPropertyName("date")] public string Date { get; set; } = "";
+        [JsonPropertyName("revision")] public string Revision { get; set; } = "";
+        [JsonPropertyName("status")] public string Status { get; set; } = "";
     }
 
     public sealed class ResultSheetDto
@@ -332,11 +353,17 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("title")] public string Title { get; set; } = "";
         [JsonPropertyName("style")] public string Style { get; set; } = "AllBars";
         [JsonPropertyName("views")] public List<ResultViewDto> Views { get; set; } = new();
+        // Paper sheets only (null otherwise): A0..A4, its size in mm, the 1:scale of its views.
+        [JsonPropertyName("size")] public string? Size { get; set; }
+        [JsonPropertyName("paper")] public double[]? Paper { get; set; }
+        [JsonPropertyName("scale")] public int? Scale { get; set; }
+        [JsonPropertyName("revision")] public string? Revision { get; set; }
     }
 
     public sealed class ResultDrawingsDto
     {
         [JsonPropertyName("sheets")] public List<ResultSheetDto> Sheets { get; set; } = new();
+        [JsonPropertyName("titleBlock")] public TitleBlockDto TitleBlock { get; set; } = new();
     }
 
     public sealed class PourDto

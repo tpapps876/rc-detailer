@@ -10,6 +10,7 @@
 #include "rcd/engine.hpp"
 #include "rcd/io/presentation.hpp"
 #include "rcd/io/section_svg.hpp"
+#include "rcd/io/sheet_layout.hpp"
 
 namespace rcd::io {
 
@@ -37,13 +38,21 @@ const char* toString(WallFace f);
 std::optional<WallFace> parseWallFace(const std::string& s);
 
 struct SheetDef {
-    std::string id;  // presentation.sheets is keyed by it
+    std::string id;  // presentation.sheets is keyed by it; the drawing number in the title block
     std::string title;
     std::vector<ViewDef> views;
+    std::string size{};      // A0..A4: a paper sheet at a standard scale; empty: sized to fit the views
+    std::string revision{};  // overrides the set's revision for this sheet
+};
+
+// Title block fields, the same on every sheet of the set.
+struct TitleBlock {
+    std::string company, project, drawnBy, checkedBy, date, revision, status;
 };
 
 struct DrawingSet {
     std::vector<SheetDef> sheets;
+    TitleBlock titleBlock{};
 };
 
 // One sheet per pour in casting order ("P<seq>", its pour view), then one sheet each for the
@@ -76,9 +85,18 @@ std::optional<ViewRegion> viewRegion(const ViewDef& view, const DetailingRun& ru
 // Problems that would stop a view being drawn: unknown targets, duplicate ids.
 std::vector<std::string> validateDrawingSet(const DrawingSet& set, const DetailingRun& run, const Model& model);
 
-// One SVG per sheet: views side by side under a title block naming the sheet and its style.
-// Views with unknown targets are skipped (see validateDrawingSet).
+// Where a paper sheet's views go and at what scale, from the views as drawn (each view's extent
+// in model mm). nullopt for a sheet without a paper size, an unknown size, or views too big
+// for the sheet at 1:2500.
+std::optional<SheetLayout> sheetLayout(const DetailingRun& run, const Model& model, const SheetDef& sheet,
+                                       const PresentationSettings& presentation);
+
+// One SVG per sheet. Without a paper size: views side by side under a heading naming the sheet
+// and its style. With one (A0..A4): the sheet in mm, a frame, the views placed by sheetLayout at
+// one standard scale, and a title block strip (company, project, title, drawing number,
+// revision, scale, size, drawn, checked, date, status). Views with unknown targets are skipped
+// (see validateDrawingSet).
 void writeSheetSvg(std::ostream& os, const DetailingRun& run, const Model& model, const SheetDef& sheet,
-                   const PresentationSettings& presentation);
+                   const PresentationSettings& presentation, const TitleBlock& titleBlock = {});
 
 }  // namespace rcd::io

@@ -309,14 +309,23 @@ std::vector<std::string> validateDrawingSet(const DrawingSet& set, const Detaili
     return problems;
 }
 
-void writeSheetSvg(std::ostream& os, const DetailingRun& run, const Model& model, const SheetDef& sheet,
-                   const PresentationSettings& presentation) {
-    // Draw each view, then tile them left to right under the title block.
-    struct Placed {
-        std::string svg;
-        double w, h;
-    };
-    std::vector<Placed> placed;
+namespace {
+
+// A view as drawn: its SVG, size in px and px per model mm (the writers' data-scale).
+struct DrawnView {
+    std::string id, svg;
+    double w = 0, h = 0, scale = 1;
+};
+
+double dataScale(const std::string& svg) {
+    static const std::regex re("data-scale='([0-9.eE+-]+)'");
+    std::smatch m;
+    return std::regex_search(svg, m, re) ? std::stod(m[1]) : 1.0;
+}
+
+std::vector<DrawnView> drawViews(const DetailingRun& run, const Model& model, const SheetDef& sheet,
+                                 const PresentationSettings& presentation) {
+    std::vector<DrawnView> out;
     for (const auto& v : sheet.views) {
         if (!drawable(v, run, model)) continue;
         std::ostringstream s;
@@ -335,11 +344,91 @@ void writeSheetSvg(std::ostream& os, const DetailingRun& run, const Model& model
             case ViewKind::SlabPlan: writeSectionSvg(s, run, *sectionCut(v, run, model), presentation, ctx); break;
         }
         const auto [w, h] = svgSize(s.str());
-        placed.push_back({s.str(), w, h});
+        out.push_back({v.id, s.str(), w, h, dataScale(s.str())});
     }
+    return out;
+}
+
+// The view's own <svg> tag re-sized and placed: x, y, width, height on the parent, its px as viewBox.
+std::string placed(const DrawnView& v, double x, double y, double w, double h) {
+    std::string svg = v.svg;
+    const auto end = svg.find('>');
+    std::ostringstream tag;
+    tag << "<svg x='" << x << "' y='" << y << "' width='" << w << "' height='" << h << "' viewBox='0 0 " << v.w << ' '
+        << v.h << "' data-scale='" << v.scale << "' font-family='Segoe UI, Arial, sans-serif' font-size='12'";
+    return tag.str() + svg.substr(end);
+}
+
+void writeTitleBlock(std::ostream& os, const SheetDef& sheet, const TitleBlock& tb, const SheetLayout& lay) {
+    const double x0 = kBindingMargin, x1 = lay.paper.width - kMargin;
+    const double y0 = lay.paper.height - kMargin - kTitleBlockHeight, y1 = lay.paper.height - kMargin;
+    // Two rows of cells: label (small, grey) over value.
+    const std::string rev = sheet.revision.empty() ? tb.revision : sheet.revision;
+    const std::vector<std::pair<std::string, std::string>> top = {
+        {"Company", tb.company}, {"Project", tb.project}, {"Title", sheet.title}, {"Drawing no.", sheet.id}};
+    const std::vector<std::pair<std::string, std::string>> bottom = {
+        {"Scale", "1:" + std::to_string(lay.scale) + " @ " + lay.paper.name}, {"Rev", rev}, {"Status", tb.status},
+        {"Drawn", tb.drawnBy}, {"Checked", tb.checkedBy}, {"Date", tb.date}};
+    os << "<rect x='" << x0 << "' y='" << y0 << "' width='" << x1 - x0 << "' height='" << y1 - y0
+       << "' fill='none' stroke='#333' stroke-width='0.5'/>\n";
+    const double ym = (y0 + y1) / 2;
+    os << "<line x1='" << x0 << "' y1='" << ym << "' x2='" << x1 << "' y2='" << ym
+       << "' stroke='#333' stroke-width='0.35'/>\n";
+    auto row = [&](const std::vector<std::pair<std::string, std::string>>& cells, double ya, double yb) {
+        const double w = (x1 - x0) / static_cast<double>(cells.size());
+        for (std::size_t i = 0; i < cells.size(); ++i) {
+            const double x = x0 + w * static_cast<double>(i);
+            if (i > 0)
+                os << "<line x1='" << x << "' y1='" << ya << "' x2='" << x << "' y2='" << yb
+                   << "' stroke='#333' stroke-width='0.35'/>\n";
+            os << "<text x='" << x + 2 << "' y='" << ya + 4 << "' font-size='2.5' fill='#555'>" << escape(cells[i].first)
+               << "</text>\n<text x='" << x + 2 << "' y='" << yb - 5 << "' font-size='5' font-weight='600'>"
+               << escape(cells[i].second) << "</text>\n";
+        }
+    };
+    row(top, y0, ym);
+    row(bottom, ym, y1);
+}
+
+}  // namespace
+
+std::optional<SheetLayout> sheetLayout(const DetailingRun& run, const Model& model, const SheetDef& sheet,
+                                       const PresentationSettings& presentation) {
+    const auto paper = paperSize(sheet.size);
+    if (!paper) return std::nullopt;
+    std::vector<ViewExtent> extents;
+    for (const auto& v : drawViews(run, model, sheet, presentation))
+        extents.push_back({v.id, v.w / v.scale, v.h / v.scale});
+    return layoutSheet(extents, *paper);
+}
+
+void writeSheetSvg(std::ostream& os, const DetailingRun& run, const Model& model, const SheetDef& sheet,
+                   const PresentationSettings& presentation, const TitleBlock& titleBlock) {
+    const auto views = drawViews(run, model, sheet, presentation);
+    if (const auto paper = paperSize(sheet.size)) {
+        std::vector<ViewExtent> extents;
+        for (const auto& v : views) extents.push_back({v.id, v.w / v.scale, v.h / v.scale});
+        if (const auto lay = layoutSheet(extents, *paper)) {
+            os << "<svg xmlns='http://www.w3.org/2000/svg' width='" << paper->width << "mm' height='" << paper->height
+               << "mm' viewBox='0 0 " << paper->width << ' ' << paper->height
+               << "' font-family='Segoe UI, Arial, sans-serif' font-size='3.5'>\n"
+               << "<rect width='100%' height='100%' fill='white'/>\n"
+               << "<rect x='" << kBindingMargin << "' y='" << kMargin << "' width='"
+               << paper->width - kBindingMargin - kMargin << "' height='" << paper->height - 2 * kMargin
+               << "' fill='none' stroke='#333' stroke-width='0.7'/>\n";
+            for (std::size_t i = 0; i < views.size(); ++i) {
+                const auto& p = lay->views[i];
+                os << placed(views[i], p.x, p.y, p.width, p.height);
+            }
+            writeTitleBlock(os, sheet, titleBlock, *lay);
+            os << "</svg>\n";
+            return;
+        }
+    }
+    // Sized to fit: views side by side under the heading.
     constexpr double kGap = 20, kTitle = 60;
     double width = kGap, height = 0;
-    for (const auto& p : placed) {
+    for (const auto& p : views) {
         width += p.w + kGap;
         height = std::max(height, p.h);
     }
@@ -358,12 +447,8 @@ void writeSheetSvg(std::ostream& os, const DetailingRun& run, const Model& model
        << "<text x='" << kGap << "' y='50' fill='#555'>Style: " << toString(resolveStyle(presentation, sheetCtx, ""))
        << "</text>\n";
     double x = kGap;
-    for (const auto& p : placed) {
-        // Nest the view's own SVG at its place on the sheet.
-        std::string svg = p.svg;
-        const auto at = svg.find("<svg ");
-        svg.replace(at, 5, "<svg x='" + std::to_string(x) + "' y='" + std::to_string(kTitle) + "' ");
-        os << svg;
+    for (const auto& p : views) {
+        os << placed(p, x, kTitle, p.w, p.h);
         x += p.w + kGap;
     }
     os << "</svg>\n";

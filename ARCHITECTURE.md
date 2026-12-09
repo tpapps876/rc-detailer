@@ -42,6 +42,8 @@ core/                    rcd_core: the engine (no I/O)
     detailing/clash_resolver.hpp  automatic clash fixes after marking: nudge links, step lower-priority bars
     detailing/marking.hpp      bar marks, shared across detail groups
 io/                      rcd_io: outputs (BBS CSV, pour cards, column elevation, pour views with faded context)
+  sheet_layout.hpp       paper sizes (A0..A4), frame and title block strip, views placed at one standard scale
+  pdf_writer.hpp         PDF from the writers' SVG subset (no third-party library)
   presentation.hpp       detailing styles (AllBars, SingleLine, Typical, BarRange, SectionOnly) and style resolution
   drawing_set.hpp        sheets of views (pour views, column/beam/wall elevations), one SVG per sheet
   src/bar_painter        internal: draws bars in the resolved style, shared by every drawing writer
@@ -132,6 +134,12 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - `hosting::interactions` finds the pours a pour meets (joints) or shares bars with.
 - Pour views draw the focus pour solid and those pours, their bars and cast-ins faded (e.g. pad with the column lift and ground slab above).
 
+### Paper sheets and PDF
+- A sheet with a `size` (A0..A4, landscape) is laid out by `io::layoutSheet`: 20 mm binding margin, 10 mm elsewhere, a 40 mm title block strip along the bottom; views left to right in rows at the largest standard scale (1:1 .. 1:2500) at which they all fit. Each view's extent comes from its SVG size and `data-scale` (px per model mm), so the paper scale is exact.
+- The title block (`DrawingSet::titleBlock`: company, project, drawn, checked, date, revision, status; per-sheet revision) is drawn with the sheet title, drawing number (sheet id), scale and size.
+- `io::pdfFromSvg` turns the sheets' SVG into one PDF (a page per sheet). It reads only the subset the writers emit (listed in its header) and reports anything else, so drawings stay one code path; opacity is blended over white, text is Helvetica.
+- The result carries each paper sheet's size, scale and view places; Revit picks a title block type whose name has the size in it, sets the view scale, places viewports at the engine's centres and fills drawn / checked / issue date.
+
 ### Detailing presentation styles
 - Styles: `AllBars` (every bar at true width), `SingleLine` (every bar as a thin line), `Typical` (one representative bar per mark per pour, with a range line and "n x mark" label), `BarRange` (schematic: the range line and label only), `SectionOnly` (bars left out of every view but sections, where they show as cut dots).
 - Revit: BarRange hides the bars and draws each set's range (result `bars[].range`) as a detail line and text note, tagged so a rerun replaces them; SectionOnly shows bars in Section views only.
@@ -184,7 +192,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Edge conversion (`occt/`, `rcd_occt`, optional `RCD_WITH_OCCT`, depends on core only; no OCCT type in its header): `occt::Shape` answers the same queries on Open CASCADE solids (tests prove parity with `Solid`) and `Shape::asPieces` turns any planar solid into engine pieces by splitting along re-entrant face planes until each part is convex (volume-checked). Curved solids return none: importers recognise those members (round columns) instead.
 
 ## Planned modules (not built yet)
-- Sheets: more view kinds (wall sections through openings), sheet sizes and title blocks, PDF output; UI to arrange sheets; Revit: sheet layout and title block choice.
+- Sheets: more view kinds (wall sections through openings); UI to arrange sheets.
 - Integral clash detection (`checks/`, built into the workflow, not a separate step):
   - Runs on every detailing run and incrementally as pours, designs or junction overrides are edited, so clashes show while working.
   - Covers bar vs bar, bar vs cast-in, bar vs concrete (built: bars leaving the pours or entering openings are errors; cover below `ec2::minPlacedCover` = max(c_nom - 10, dia, 10) is a warning, one per mark), and bar vs other disciplines' models (built: obstructions from IFC / Revit links, see Obstructions).

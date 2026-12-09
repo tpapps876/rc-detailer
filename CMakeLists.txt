@@ -55,6 +55,8 @@ add_library(rcd_io
   io/src/presentation.cpp
   io/src/bar_painter.cpp
   io/src/drawing_set.cpp
+  io/src/sheet_layout.cpp
+  io/src/pdf_writer.cpp
 )
 target_include_directories(rcd_io PUBLIC io/include)
 target_link_libraries(rcd_io PUBLIC rcd_core)
@@ -145,6 +147,7 @@ if(BUILD_TESTING)
     tests/test_pieces.cpp
     tests/test_obstructions.cpp
     tests/test_zones.cpp
+    tests/test_sheets.cpp
   )
   target_include_directories(rcd_tests PRIVATE tests)
   target_link_libraries(rcd_tests PRIVATE rcd_exchange rcd_examples rcd_capi nlohmann_json::nlohmann_json)
