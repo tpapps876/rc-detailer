@@ -56,6 +56,16 @@ const char* toString(CastInType t) {
     return "?";
 }
 
+const char* toString(Discipline d) {
+    switch (d) {
+        case Discipline::Mep: return "MEP";
+        case Discipline::Steel: return "Steel";
+        case Discipline::Precast: return "Precast";
+        case Discipline::Other: return "Other";
+    }
+    return "?";
+}
+
 const char* toString(FindingStatus s) {
     switch (s) {
         case FindingStatus::None: return "";

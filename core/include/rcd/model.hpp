@@ -163,6 +163,22 @@ struct CastInItem {
     bool pourOverridden = false;
 };
 
+// Another discipline's element the bars must keep clear of: services (MEP), steelwork,
+// precast units. Read from linked models (Revit links, IFC); never detailed or hosted.
+enum class Discipline { Mep, Steel, Precast, Other };
+const char* toString(Discipline d);
+
+struct Obstruction {
+    std::string id;
+    Discipline discipline = Discipline::Other;
+    Box3 box;                // bounds (the whole obstruction when `shape` is empty)
+    std::string description;
+    std::string externalId;  // GUID in the linked model
+    std::string source;      // the linked model / file it came from
+    Solid shape{};           // real shape as convex pieces; empty = box
+    Solid solid() const { return shape.empty() ? Solid({Piece(box)}) : shape; }
+};
+
 enum class Severity { Info, Warning, Error };
 const char* toString(Severity s);
 
@@ -287,6 +303,7 @@ struct ApprovedClash {
 struct ClashRules {
     double barTolerance = 0.5;     // overlap below which two bars count as touching (mm)
     double castInClearance = 0;    // clearance from bar surface to cast-in items (mm)
+    double obstructionClearance = 0;  // clearance from bar surface to obstructions (mm)
     std::vector<ApprovedClash> approved;
     // Keys of the findings still open after the last run, written back by the host (Revit,
     // CLI --previous) so this run can mark findings new / active and list the resolved ones.
@@ -302,6 +319,7 @@ struct Model {
     std::vector<WallInput> walls;
     std::vector<DetailGroup> detailGroups;
     std::vector<CastInItem> castIns;
+    std::vector<Obstruction> obstructions;
     std::vector<Opening> openings;
     std::vector<JunctionOverride> junctions;
     ClashRules clashRules;

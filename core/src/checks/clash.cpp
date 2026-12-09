@@ -10,26 +10,42 @@
 
 namespace rcd::checks {
 
-bool barHitsCastIn(const Bar& bar, const CastInItem& item, double clearance) {
-    const double g = bar.dia / 2.0 + clearance;
-    const Solid zone({{item.envelope.min - Vec3{g, g, g}, item.envelope.max + Vec3{g, g, g}}});
-    return lengthInside(bar.path, zone) > 0;
+KeepOut keepOutOf(const CastInItem& item, double clearance) {
+    return {"castin:" + item.id, std::string("cast-in ") + toString(item.type) + " " + item.id,
+            Solid({item.envelope}), clearance, (item.envelope.min + item.envelope.max) * 0.5};
 }
 
-std::vector<Issue> castInClashes(const std::vector<Bar>& bars, const std::vector<CastInItem>& items,
-                                 double clearance) {
+KeepOut keepOutOf(const Obstruction& o, double clearance) {
+    const Box3 b = o.solid().bounds();
+    return {"obstruction:" + o.id, std::string(toString(o.discipline)) + " obstruction " + o.id, o.solid(), clearance,
+            (b.min + b.max) * 0.5};
+}
+
+std::vector<KeepOut> keepOuts(const std::vector<CastInItem>& castIns, const std::vector<Obstruction>& obstructions,
+                              const ClashRules& rules) {
+    std::vector<KeepOut> out;
+    for (const auto& c : castIns) out.push_back(keepOutOf(c, rules.castInClearance));
+    for (const auto& o : obstructions) out.push_back(keepOutOf(o, rules.obstructionClearance));
+    return out;
+}
+
+bool barHits(const Bar& bar, const KeepOut& keepOut) {
+    return lengthInside(bar.path, grown(keepOut.zone, bar.dia / 2.0 + keepOut.clearance)) > 0;
+}
+
+std::vector<Issue> keepOutClashes(const std::vector<Bar>& bars, const std::vector<KeepOut>& keepOuts) {
     std::vector<Issue> issues;
-    for (const auto& item : items) {
+    for (const auto& k : keepOuts) {
         std::map<std::string, std::vector<const Bar*>> byMark;
         for (const auto& bar : bars)
-            if (barHitsCastIn(bar, item, clearance)) byMark[bar.mark].push_back(&bar);
+            if (barHits(bar, k)) byMark[bar.mark].push_back(&bar);
         for (const auto& [mark, hit] : byMark) {
             std::vector<std::string> ids;
             for (const auto* b : hit) ids.push_back(b->id);
             issues.push_back({Severity::Warning, hit.front()->memberId,
-                              std::to_string(hit.size()) + " bar(s) of mark " + mark + " clash with cast-in " +
-                                  toString(item.type) + " " + item.id + " (first " + hit.front()->id + ")",
-                              ids, (item.envelope.min + item.envelope.max) * 0.5, "castin:" + item.id + "|" + mark});
+                              std::to_string(hit.size()) + " bar(s) of mark " + mark + " clash with " + k.label +
+                                  " (first " + hit.front()->id + ")",
+                              ids, k.centre, k.key + "|" + mark});
         }
     }
     return issues;

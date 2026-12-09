@@ -10,7 +10,7 @@ Host-independent reinforced concrete detailing engine (C++20). UK: EC2 + UK NA, 
 - Slabs: B1/B2/T1/T2 mats lapped across bay joints (bond per EC2 Fig. 8.2), EC2 spacing and As,min checks.
 - Walls: starters in the foundation, vertical lifts spliced at slab pours, horizontal bars outside the verticals lapped at joints, L-bars or (option) U-bars at corners, EC2 9.6 min/max steel and spacing checks.
 - Columns: starter bars in the base, one lift of bars per slab pour, EC2 laps, links at EC2 9.5.3 spacings (reduced in lap and slab zones).
-- Integral checks on every run: bar vs bar, bar vs cast-in, and bar vs concrete (bars outside the concrete or in openings; cover below EC2 4.4.1 c_nom - 10 mm). Common clashes are fixed automatically (links nudged along the member, lower-priority bars cranked or stepped over/under, bars moved clear of cast-ins, keeping cover), each fix reported. Remaining findings are ringed red in the drawings and can be approved (`clashRules` in the model); each run marks findings new, still open or resolved since the last run (Revit remembers the last run; CLI `--previous result.json`).
+- Integral checks on every run: bar vs bar, bar vs cast-in, bar vs other disciplines (MEP, steel, precast from linked models), and bar vs concrete (bars outside the concrete or in openings; cover below EC2 4.4.1 c_nom - 10 mm). Common clashes are fixed automatically (links nudged along the member, lower-priority bars cranked or stepped over/under, bars moved clear of cast-ins and obstructions, keeping cover), each fix reported. Remaining findings are ringed red in the drawings and can be approved (`clashRules` in the model); each run marks findings new, still open or resolved since the last run (Revit remembers the last run; CLI `--previous result.json`).
 - Every bar hosted in its pour; projections into later pours recorded; sequencing checks.
 - Outputs: BS 8666 schedule CSV grouped by pour, pour cards, SVG elevations (both wall faces), sections and slab mat plans coloured by host pour.
 - **Pours vs detail groups:** pours can hold several separate elements (pads cast together); detail groups share marks across identical members whether or not they're cast together.
@@ -67,6 +67,7 @@ python tools/ifc2rcd/ifc2rcd.py model.ifc -o model.json --recipe my-pours.json
 
 - Footings, columns, walls, beams and slabs (concrete or no material) become elements; columns become members (design from the `RCD_ColumnDesign` property set).
 - Anchor bolts, anchor plates, base plates and anything with `RCD_CastIn.Type` become cast-ins.
+- Services (ducts, pipes, trays), steel members and precast units become obstructions the bars are kept clear of (`RCD_Obstruction.Discipline` overrides). `--links services.ifc steel.ifc` adds other disciplines' files (their holding-down bolts become cast-ins).
 - Openings (`IfcOpeningElement` voiding a wall or slab) become openings: bars stop at them and trimmers, corner diagonals and (walls) U-bars are added.
 - Real shapes: sloped slabs, raking faces and L-shaped walls are sent as solids and detailed on their true geometry when `rcd` is built with `-DRCD_WITH_OCCT=ON` (otherwise they fall back to their bounding box, with a warning). Round columns are recognised and detailed with bars on a circle and shape 75 hoops (`BarCount` in `RCD_ColumnDesign`).
 - `--recipe` re-applies your saved pours, detail groups and standard to the fresh geometry. `--ids name` uses element names as ids (readable recipes); the default is GlobalIds.
@@ -92,6 +93,8 @@ Ribbon tab **RC Detailer**:
 - **Export model:** writes the model as JSON for the CLI.
 
 Cast-ins come from structural connection plates/anchors, and from generic models or specialty equipment with a text parameter `RCD Cast In` (`BasePlate`, `HoldingDownBolt`, `Anchor`, `Sleeve`, `Duct`, `Other`).
+
+Obstructions come from loaded Revit links: ducts, pipes, trays, conduit, fittings and mechanical equipment (MEP), and structural framing / columns whose structural material is steel (Steel) or precast concrete (Precast). A text parameter `RCD Discipline` (`MEP`, `Steel`, `Precast`, `Other`, or `None` to skip) overrides this and tags generic models. Straight runs are sent in their own axes, so skewed ducts and braces are not approximated by a large box.
 
 Beam design: `RCD Bottom Count`, `RCD Bottom Dia`, `RCD Top Count`, `RCD Top Dia`, `RCD Link Dia`, `RCD Link Spacing`, `RCD Cover`, `RCD fck`. IFC: property set `RCD_BeamDesign` (`BottomCount`, `BottomDia`, `TopCount`, `TopDia`, `LinkDia`, `LinkSpacing`, `Cover`, `Fck`).
 

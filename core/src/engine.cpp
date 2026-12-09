@@ -150,6 +150,7 @@ DetailingRun runDetailing(const Model& input) {
     run.issues.insert(run.issues.end(), markIssues.begin(), markIssues.end());
     const auto concrete = concreteOf(run, model);
     const auto covers = nominalCovers(model);
+    const auto keepOuts = checks::keepOuts(run.castIns, model.obstructions, model.clashRules);
     if (model.standard.autoResolveClashes) {
         detailing::ClashResolveOptions opt;
         opt.maxLinkShift = model.standard.maxLinkShift;
@@ -157,11 +158,10 @@ DetailingRun runDetailing(const Model& input) {
         opt.crank = model.standard.crankClashes;
         opt.crankSlope = model.standard.crankSlope;
         opt.barTolerance = model.clashRules.barTolerance;
-        opt.castInClearance = model.clashRules.castInClearance;
-        auto fixes = detailing::resolveClashes(run.bars, run.castIns, concrete, covers, detailing::memberPriority(model), opt);
+        auto fixes = detailing::resolveClashes(run.bars, keepOuts, concrete, covers, detailing::memberPriority(model), opt);
         run.issues.insert(run.issues.end(), fixes.begin(), fixes.end());
     }
-    auto clashes = checks::castInClashes(run.bars, run.castIns, model.clashRules.castInClearance);
+    auto clashes = checks::keepOutClashes(run.bars, keepOuts);
     run.issues.insert(run.issues.end(), clashes.begin(), clashes.end());
     auto barClashes = checks::barClashes(run.bars, model.clashRules.barTolerance);
     run.issues.insert(run.issues.end(), barClashes.begin(), barClashes.end());

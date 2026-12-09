@@ -188,6 +188,21 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("pour")] public string? Pour { get; set; }
     }
 
+    /// <summary>Another discipline's element (MEP, steel, precast) the bars must keep clear of.</summary>
+    public sealed class ObstructionDto
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("discipline")] public string Discipline { get; set; } = "Other";
+        [JsonPropertyName("box")] public BoxDto Box { get; set; } = new();
+        [JsonPropertyName("description")] public string Description { get; set; } = "";
+        [JsonPropertyName("externalId")] public string ExternalId { get; set; } = "";
+        [JsonPropertyName("source")] public string Source { get; set; } = "";
+        /// <summary>Real shape as convex pieces; null = the box.</summary>
+        [JsonPropertyName("pieces")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<PieceDto>? Pieces { get; set; }
+    }
+
     public sealed class ModelDto
     {
         [JsonPropertyName("schema")] public string Schema { get; set; } = "rcd.model/1";
@@ -201,6 +216,7 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("walls")] public List<WallDto> Walls { get; set; } = new();
         [JsonPropertyName("detailGroups")] public List<DetailGroupDto> DetailGroups { get; set; } = new();
         [JsonPropertyName("castIns")] public List<CastInDto> CastIns { get; set; } = new();
+        [JsonPropertyName("obstructions")] public List<ObstructionDto> Obstructions { get; set; } = new();
         [JsonPropertyName("openings")] public List<OpeningDto> Openings { get; set; } = new();
         [JsonPropertyName("junctions")] public List<JunctionDto> Junctions { get; set; } = new();
         [JsonPropertyName("standard")] public JsonObject? Standard { get; set; }

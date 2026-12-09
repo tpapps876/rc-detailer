@@ -34,7 +34,7 @@ core/                    rcd_core: the engine (no I/O)
     detailing/bar_runs.hpp         split a straight run of bars at joints by pour sequence (beams, slabs, walls)
     detailing/vertical_runs.hpp    splice levels and starter pour for vertical bars (columns, walls)
     checks/bar_checks.hpp          checks on every bar (stock length)
-    checks/clash.hpp           clashes: bars vs cast-ins, bar vs bar (segment distance < sum of radii)
+    checks/clash.hpp           clashes: bars vs keep-outs (cast-ins, obstructions), bar vs bar (segment distance < sum of radii)
     checks/cover.hpp           bar vs concrete: bars outside the cast concrete (pours less openings), cover below EC2 c_nom - 10 mm
     detailing/junctions.hpp    where members meet: slab top mat over beams/columns, slab free edges
     detailing/openings.hpp     openings in walls/slabs: bars cut at cover, trimmers, corner diagonals, wall U-bars
@@ -49,7 +49,7 @@ capi/                    rcd_capi: shared library with a C ABI (rcd_run) for P/I
 revit/RcDetailer.Revit/  C# Revit 2025+ add-in (.NET 8): thin host over rcd_capi
   Native/                P/Invoke wrapper
   Exchange/              DTOs mirroring the JSON schemas
-  RevitIO/               Revit → model (ConcreteExporter), result → Rebar updated in place (RebarWriter), pour cuts → parts (PartsWriter), findings → `RCD Clashes` 3D view (ClashHighlighter), drawing set → sheets/section views (SheetWriter), extensible storage (ProjectStore)
+  RevitIO/               Revit → model (ConcreteExporter; linked models → obstructions, ObstructionExporter), result → Rebar updated in place (RebarWriter), pour cuts → parts (PartsWriter), findings → `RCD Clashes` 3D view (ClashHighlighter), drawing set → sheets/section views (SheetWriter), extensible storage (ProjectStore)
   Commands/              Detail rebar, Make parts, Make sheets, Pours, Load pours, Set junction, Approve clashes, Standard, Export model
   UI/                    WinForms dialogs (StandardForm: standard switches, middle state = engine default; PourEditorForm: recipe steps + engine preview; Prompt)
 tools/ifc2rcd/           IFC → rcd.model/1 importer (Python, IfcOpenShell), fixture builder and tests
@@ -116,6 +116,11 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 ### Cast-in items
 - Base plates, HD bolts, anchors, sleeves, ducts. Placed in the earliest pour they sit in or touch (overridable), listed on pour cards, checked for clashes with bars.
 
+### Obstructions (other disciplines)
+- `Model::obstructions`: MEP, steel and precast elements from linked models (Revit links, IFC). Box plus optional real shape (pieces or brep, like elements). Never detailed or hosted.
+- Cast-ins and obstructions both become `checks::KeepOut` zones (key, label, solid, clearance): one clash check (`keepOutClashes`, key `castin:<id>|<mark>` / `obstruction:<id>|<mark>`) and one resolver path (`resolveClashes` moves bars clear, up to `maxCastInShift`). Clearances: `clashRules.castInClearance`, `clashRules.obstructionClearance`.
+- A bar hits a zone when its centreline enters the zone grown by bar radius + clearance (`grown`: each piece's box and cuts pushed out).
+
 ### Pour interactions and views
 - `hosting::interactions` finds the pours a pour meets (joints) or shares bars with.
 - Pour views draw the focus pour solid and those pours, their bars and cast-ins faded (e.g. pad with the column lift and ground slab above).
@@ -170,18 +175,17 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Edge conversion (`occt/`, `rcd_occt`, optional `RCD_WITH_OCCT`, depends on core only; no OCCT type in its header): `occt::Shape` answers the same queries on Open CASCADE solids (tests prove parity with `Solid`) and `Shape::asPieces` turns any planar solid into engine pieces by splitting along re-entrant face planes until each part is convex (volume-checked). Curved solids return none: importers recognise those members (round columns) instead.
 
 ## Planned modules (not built yet)
-- C++ IFC import (IfcOpenShell + Open CASCADE) replacing the Python importer once real solids are needed.
 - Sheets: more view kinds (wall sections through openings), sheet sizes and title blocks, PDF output; UI to arrange sheets; Revit: sheet layout and title block choice.
 - More styles (e.g. schematic "bar range" only, section-only views).
 - `zones/` user detailing zones with rule priority.
 - Integral clash detection (`checks/`, built into the workflow, not a separate step):
   - Runs on every detailing run and incrementally as pours, designs or junction overrides are edited, so clashes show while working.
-  - Covers bar vs bar, bar vs cast-in and bar vs concrete (built: bars leaving the pours or entering openings are errors; cover below `ec2::minPlacedCover` = max(c_nom - 10, dia, 10) is a warning, one per mark), and bar vs other disciplines' models (MEP, steel, precast) imported from IFC/Revit links as clash envelopes.
+  - Covers bar vs bar, bar vs cast-in, bar vs concrete (built: bars leaving the pours or entering openings are errors; cover below `ec2::minPlacedCover` = max(c_nom - 10, dia, 10) is a warning, one per mark), and bar vs other disciplines' models (built: obstructions from IFC / Revit links, see Obstructions).
   - Built: findings carry their bars and worst location (`Issue::barIds`, `Issue::at`; result `issues[].bars/at`), are ringed red in pour views, elevations and sections where their bars are drawn (`bar_painter::paintIssueMarkers`), and Revit's Detail rebar selects them and shows them red in an `RCD Clashes` 3D view with a section box round them (`ClashHighlighter`).
   - Built: automatic fixes (`detailing::resolveClashes`, standard `autoResolveClashes`, `maxLinkShift`). A link clashing with any bar is nudged along its member (normal to its plane, smallest move first, either way, up to 50 mm); a bar clashing with a bar is stepped over/under (common normal) if its member ranks lower (column > wall > beam > slab). A move is kept only if the bar then clashes with nothing and keeps cover; each fix is an INFO issue with bars and location; what cannot be fixed is still reported by `barClashes`.
-  - Built: bar vs cast-in fixes: the bar moves sideways clear of the item (a link along its member; other bars across their own mat first, then vertically), up to `maxCastInShift` (100 mm), with the same clear-and-cover acceptance. Cast-ins are resolved before bar clashes.
+  - Built: bar vs cast-in / obstruction fixes: the bar moves sideways clear of the item (a link along its member; other bars across their own mat first, then vertically), up to `maxCastInShift` (100 mm), with the same clear-and-cover acceptance. Keep-outs are resolved before bar clashes.
   - Built: local cranks (standard `crankClashes`, on; `crankSlope` 6): a straight bar steps over/under with a crank, slopes 1 in 6 and a flat of 2 x the two diameters over the crossing, scheduled as shape 99 (developed length, sketch); bars where the crank does not fit move whole.
-  - Built: project clash rules (`Model::clashRules`: `barTolerance`, `castInClearance`, `approved[]`). Each finding has a stable `key` (`bar:<mark>|<mark>`, `castin:<item>|<mark>`, `cover:<mark>`, `outside:<mark>`); approved keys are reported as INFO "Approved: ..." with the note (`checks::applyApprovals`), approvals that match nothing are reported. Kept with the pour recipe; Revit's Approve clashes command approves the selected rebar's findings.
+  - Built: project clash rules (`Model::clashRules`: `barTolerance`, `castInClearance`, `obstructionClearance`, `approved[]`). Each finding has a stable `key` (`bar:<mark>|<mark>`, `castin:<item>|<mark>`, `obstruction:<id>|<mark>`, `cover:<mark>`, `outside:<mark>`); approved keys are reported as INFO "Approved: ..." with the note (`checks::applyApprovals`), approvals that match nothing are reported. Kept with the pour recipe; Revit's Approve clashes command approves the selected rebar's findings.
   - Built: status between runs. The host writes the last run's open finding keys back as `clashRules.previousKeys` (Revit after each Detail rebar; CLI `--previous result.json`); `checks::trackFindings` marks open findings `new` or `active` and adds INFO "Resolved since the last run" for keys that have gone. Revit's clash view shows new in red, still-open in orange. The engine stays stateless: the history is model input.
 
 ## Known prototype limitations
@@ -192,5 +196,6 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Cranks are only made in straight bars; others move whole.
 - Laps are modelled coaxially (no cranking or side-by-side offset).
 - Extra ties for middle bars > 150 mm from a restrained bar are flagged, not generated.
-- Revit export uses bounding boxes, so sloped or non-rectangular elements are approximated.
+- Obstructions are not drawn in the views (their clashes are ringed on the bars). Curved ones from IFC (round pipes) are their world box, so skewed round runs are overstated; Revit sends straight runs in their own axes.
+- Revit export: curved shapes other than round columns (and solids that cannot be split into convex pieces) fall back to their bounding box, with a warning.
 - The Revit add-in is compiled in CI but not yet tested inside Revit.

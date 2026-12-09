@@ -478,4 +478,16 @@ double lengthInside(const std::vector<Vec3>& path, const Solid& solid,
     return sum;
 }
 
+Solid grown(const Solid& solid, double by) {
+    if (by == 0) return solid;
+    std::vector<Piece> pieces;
+    for (const auto& p : solid.pieces()) {
+        const Vec3 g{by, by, by};
+        std::vector<Plane> cuts;
+        for (const auto& c : p.cuts()) cuts.push_back({c.normal, c.offset + by});
+        if (auto q = Piece::clipped({p.bounds().min - g, p.bounds().max + g}, std::move(cuts))) pieces.push_back(*q);
+    }
+    return Solid(std::move(pieces));
+}
+
 }  // namespace rcd

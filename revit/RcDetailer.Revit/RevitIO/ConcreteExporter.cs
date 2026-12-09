@@ -83,6 +83,7 @@ namespace RcDetailer.Revit.RevitIO
                 }
             }
             ExportCastIns(doc, model);
+            ObstructionExporter.Export(doc, model, warnings);
             return model;
         }
 

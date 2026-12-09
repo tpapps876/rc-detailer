@@ -45,6 +45,10 @@ constexpr std::pair<const char*, CastInType> kCastInTypes[] = {
     {"BasePlate", CastInType::BasePlate}, {"HoldingDownBolt", CastInType::HoldingDownBolt},
     {"Anchor", CastInType::Anchor}, {"Sleeve", CastInType::Sleeve}, {"Duct", CastInType::Duct},
     {"Other", CastInType::Other}};
+
+constexpr std::pair<const char*, Discipline> kDisciplines[] = {
+    {"MEP", Discipline::Mep}, {"Steel", Discipline::Steel}, {"Precast", Discipline::Precast},
+    {"Other", Discipline::Other}};
 constexpr std::pair<const char*, Axis> kAxes[] = {{"X", Axis::X}, {"Y", Axis::Y}, {"Z", Axis::Z}};
 
 const char* axisName(Axis a) { return a == Axis::X ? "X" : a == Axis::Y ? "Y" : "Z"; }
@@ -305,6 +309,25 @@ DetailingStandard standardFromJson(const json& j) {
 
 }  // namespace
 
+// An element's or obstruction's real shape: `pieces`, else `brep` (when a reader is given);
+// empty = its box.
+Solid shapeFrom(const json& e, const std::string& id, const BrepReader& readBrep) {
+    if (e.contains("pieces")) {
+        std::vector<Piece> pieces;
+        for (const auto& p : e["pieces"]) pieces.push_back(pieceFrom(p));
+        return Solid(std::move(pieces));
+    }
+    if (e.contains("brep") && readBrep)
+        if (auto shape = readBrep(id, e["brep"].get<std::string>(), e.value("brepScale", 1.0))) return std::move(*shape);
+    return {};
+}
+
+json piecesJson(const Solid& s) {
+    json pieces = json::array();
+    for (const auto& p : s.pieces()) pieces.push_back(pieceJson(p));
+    return pieces;
+}
+
 Model modelFromJson(const std::string& text, const BrepReader& readBrep) {
     try {
         const json j = json::parse(text);
@@ -314,14 +337,7 @@ Model modelFromJson(const std::string& text, const BrepReader& readBrep) {
         for (const auto& e : j.at("elements")) {
             ConcreteElement el{e.at("id"), parseEnum(e.at("kind"), "element kind", kElementKinds),
                                boxFrom(e.at("box")), e.value("externalId", "")};
-            if (e.contains("pieces")) {
-                std::vector<Piece> pieces;
-                for (const auto& p : e["pieces"]) pieces.push_back(pieceFrom(p));
-                el.shape = Solid(std::move(pieces));
-            } else if (e.contains("brep") && readBrep) {
-                if (auto shape = readBrep(el.id, e["brep"].get<std::string>(), e.value("brepScale", 1.0)))
-                    el.shape = std::move(*shape);
-            }
+            el.shape = shapeFrom(e, el.id, readBrep);
             m.elements.push_back(std::move(el));
         }
         for (const auto& op : optional(j, "pourRecipe", json::array())) m.pourRecipe.push_back(opFromJson(op));
@@ -341,6 +357,13 @@ Model modelFromJson(const std::string& text, const BrepReader& readBrep) {
             }
             m.castIns.push_back(std::move(item));
         }
+        for (const auto& o : optional(j, "obstructions", json::array())) {
+            Obstruction ob{o.at("id"), parseEnum(o.value("discipline", "Other"), "discipline", kDisciplines),
+                           boxFrom(o.at("box")), o.value("description", ""), o.value("externalId", ""),
+                           o.value("source", "")};
+            ob.shape = shapeFrom(o, ob.id, readBrep);
+            m.obstructions.push_back(std::move(ob));
+        }
         for (const auto& o : optional(j, "junctions", json::array())) {
             const auto ids = o.at("members").get<std::vector<std::string>>();
             if (ids.size() != 2) throw FormatError("A junction override needs exactly two members");
@@ -352,6 +375,7 @@ Model modelFromJson(const std::string& text, const BrepReader& readBrep) {
         if (const json cr = optional(j, "clashRules", nullptr); !cr.is_null()) {
             m.clashRules.barTolerance = cr.value("barTolerance", m.clashRules.barTolerance);
             m.clashRules.castInClearance = cr.value("castInClearance", m.clashRules.castInClearance);
+            m.clashRules.obstructionClearance = cr.value("obstructionClearance", m.clashRules.obstructionClearance);
             for (const auto& a : optional(cr, "approved", json::array()))
                 m.clashRules.approved.push_back({a.at("key"), a.value("note", "")});
             m.clashRules.previousKeys = optional(cr, "previousKeys", json::array()).get<std::vector<std::string>>();
@@ -367,11 +391,7 @@ std::string modelToJson(const Model& m) {
     j["elements"] = json::array();
     for (const auto& e : m.elements) {
         json ej{{"id", e.id}, {"kind", toString(e.kind)}, {"box", box(e.box)}, {"externalId", e.externalId}};
-        if (!e.shape.empty()) {
-            json pieces = json::array();
-            for (const auto& p : e.shape.pieces()) pieces.push_back(pieceJson(p));
-            ej["pieces"] = pieces;
-        }
+        if (!e.shape.empty()) ej["pieces"] = piecesJson(e.shape);
         j["elements"].push_back(ej);
     }
     j["pourRecipe"] = json::array();
@@ -394,12 +414,20 @@ std::string modelToJson(const Model& m) {
         if (c.pourOverridden) cj["pour"] = c.pourId;
         j["castIns"].push_back(cj);
     }
+    j["obstructions"] = json::array();
+    for (const auto& o : m.obstructions) {
+        json oj{{"id", o.id},           {"discipline", toString(o.discipline)}, {"box", box(o.box)},
+                {"description", o.description}, {"externalId", o.externalId},  {"source", o.source}};
+        if (!o.shape.empty()) oj["pieces"] = piecesJson(o.shape);
+        j["obstructions"].push_back(oj);
+    }
     j["junctions"] = json::array();
     for (const auto& o : m.junctions) j["junctions"].push_back({{"members", {o.a, o.b}}, {"primary", o.primary}});
     json approved = json::array();
     for (const auto& a : m.clashRules.approved) approved.push_back({{"key", a.key}, {"note", a.note}});
     j["clashRules"] = {{"barTolerance", m.clashRules.barTolerance},
                        {"castInClearance", m.clashRules.castInClearance},
+                       {"obstructionClearance", m.clashRules.obstructionClearance},
                        {"approved", approved},
                        {"previousKeys", m.clashRules.previousKeys}};
     j["openings"] = json::array();

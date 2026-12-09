@@ -16,9 +16,10 @@ def run(cmd, f, **kw):
     return ifcopenshell.api.run(cmd, f, **kw)
 
 
-def make(path):
+def new_file(name):
+    """An IFC4 file in mm with a Body context and one storey: (file, body context, storey)."""
     f = ifcopenshell.api.run("project.create_file", version="IFC4")
-    project = run("root.create_entity", f, ifc_class="IfcProject", name="RCD fixture")
+    project = run("root.create_entity", f, ifc_class="IfcProject", name=name)
     run("unit.assign_unit", f, length={"is_metric": True, "raw": "MILLIMETERS"})
     model = run("context.add_context", f, context_type="Model")
     body = run("context.add_context", f, context_type="Model", context_identifier="Body",
@@ -29,8 +30,11 @@ def make(path):
     run("aggregate.assign_object", f, relating_object=project, products=[site])
     run("aggregate.assign_object", f, relating_object=site, products=[building])
     run("aggregate.assign_object", f, relating_object=building, products=[storey])
+    return f, body, storey
 
-    def box(ifc_class, name, min_mm, max_mm, predefined=None, props=None):
+
+def box_maker(f, body, storey):
+    def box(ifc_class, name, min_mm, max_mm, predefined=None, props=None, material=None):
         """Rectangular extrusion occupying the axis-aligned box min..max (mm)."""
         e = run("root.create_entity", f, ifc_class=ifc_class, name=name, predefined_type=predefined)
         dx, dy, dz = (max_mm[i] - min_mm[i] for i in range(3))
@@ -46,7 +50,16 @@ def make(path):
         for pset, values in (props or {}).items():
             p = run("pset.add_pset", f, product=e, name=pset)
             run("pset.edit_pset", f, pset=p, properties=values)
+        if material:
+            mat = run("material.add_material", f, name=material[0], category=material[1])
+            run("material.assign_material", f, products=[e], material=mat)
         return e
+    return box
+
+
+def make(path):
+    f, body, storey = new_file("RCD fixture")
+    box = box_maker(f, body, storey)
 
     box("IfcFooting", "F1", (-900, -900, -600), (900, 900, 0), predefined="PAD_FOOTING")
     box("IfcColumn", "C1", (-200, -200, 0), (200, 200, 6250), predefined="COLUMN",
@@ -72,14 +85,7 @@ def make(path):
 def make_shapes(path):
     """Real (non-box) shapes: a round column C2 on a pad F2, a ramp slab RAMP rising 1 in 10
     along X (250 thick vertically), and an L-shaped wall WL (two 200 thick legs, 3000 high)."""
-    f = ifcopenshell.api.run("project.create_file", version="IFC4")
-    project = run("root.create_entity", f, ifc_class="IfcProject", name="RCD shapes")
-    run("unit.assign_unit", f, length={"is_metric": True, "raw": "MILLIMETERS"})
-    model = run("context.add_context", f, context_type="Model")
-    body = run("context.add_context", f, context_type="Model", context_identifier="Body",
-               target_view="MODEL_VIEW", parent=model)
-    storey = run("root.create_entity", f, ifc_class="IfcBuildingStorey", name="GF")
-    run("aggregate.assign_object", f, relating_object=project, products=[storey])
+    f, body, storey = new_file("RCD shapes")
 
     def place(e, solid, props=None):
         rep = f.create_entity("IfcShapeRepresentation", ContextOfItems=body, RepresentationIdentifier="Body",
@@ -119,6 +125,20 @@ def make_shapes(path):
     wall = run("root.create_entity", f, ifc_class="IfcWall", name="WL", predefined_type="SOLIDWALL")
     place(wall, extrude(polygon([(0, 6000), (4000, 6000), (4000, 6200), (200, 6200), (200, 9000), (0, 9000)]),
                         axis((0.0, 0.0, 0.0)), 3000.0))
+    f.write(path)
+
+
+def make_links(path):
+    """Other disciplines for the main fixture: a services riser D1 rising through slab S1 at
+    x 1000..1300, y 1000..1300 (no opening: it clashes), a steel beam SB1 on S1 (z 3000..3400,
+    clear of it), holding-down bolt HD9 from the steel model, and a precast stair PC1."""
+    f, body, storey = new_file("RCD links")
+    box = box_maker(f, body, storey)
+    box("IfcDuctSegment", "D1", (1000, 1000, 2000), (1300, 1300, 4000), predefined="RIGIDSEGMENT")
+    box("IfcBeam", "SB1", (-4000, 3000, 3000), (6000, 3200, 3400), predefined="BEAM", material=("S355", "steel"))
+    box("IfcMechanicalFastener", "HD9", (4988, 2988, 2600), (5012, 3012, 3000), predefined="ANCHORBOLT")
+    box("IfcStair", "PC1", (-3800, -3800, 3000), (-2800, -2000, 6000),
+        props={"Pset_PrecastConcreteElementGeneral": {"TypeDesignation": "Stair flight"}})
     f.write(path)
 
 

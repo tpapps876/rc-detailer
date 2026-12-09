@@ -142,6 +142,7 @@ if(BUILD_TESTING)
     tests/test_junctions.cpp
     tests/test_presentation.cpp
     tests/test_pieces.cpp
+    tests/test_obstructions.cpp
   )
   target_include_directories(rcd_tests PRIVATE tests)
   target_link_libraries(rcd_tests PRIVATE rcd_exchange rcd_examples rcd_capi nlohmann_json::nlohmann_json)

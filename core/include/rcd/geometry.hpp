@@ -141,6 +141,11 @@ Piece prismPiece(const std::vector<Vec3>& outline, double zBottom, double zTop);
 // circle (inscribed, so the concrete is never overstated: cover checks stay safe).
 Piece roundPiece(double x, double y, double radius, double zBottom, double zTop, int sides = 32);
 
+// The solid grown by `by` (mm) on every face: each piece's box and cuts pushed out. Sharp
+// edges stay sharp, so it holds the true offset volume (a keep-out zone) with a margin at
+// edges and corners.
+Solid grown(const Solid& solid, double by);
+
 // Length of a polyline inside `solid`, excluding any part inside `exclude`.
 double lengthInside(const std::vector<Vec3>& path, const Solid& solid,
                     const std::vector<const Solid*>& exclude = {});

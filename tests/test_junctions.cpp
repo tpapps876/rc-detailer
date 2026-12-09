@@ -532,11 +532,11 @@ TEST_CASE("Clash resolver: moves a bar across its mat clear of a cast-in") {
     sleeve.type = CastInType::Sleeve;
     sleeve.envelope = {{400, 480, 0}, {600, 560, 300}};
     std::vector<Bar> bars{straightBar("S", "S1", 12, {40, 500, 40}, {960, 500, 40})};
-    const auto notes = detailing::resolveClashes(bars, {sleeve}, c, {{"S1", 25}}, {});
+    const auto notes = detailing::resolveClashes(bars, {checks::keepOutOf(sleeve)}, c, {{"S1", 25}}, {});
     // Smallest clear move in the mat (y, before z): -30 to y 470 (+70 the other way).
     CHECK(notes.size() == 1 && notes[0].message.find("moved 30 mm clear of cast-in Sleeve SL1") != std::string::npos);
     CHECK(bars[0].path[0].y == 470 && bars[0].path[0].z == 40);
-    CHECK(checks::castInClashes(bars, {sleeve}).empty());
+    CHECK(checks::keepOutClashes(bars, {checks::keepOutOf(sleeve)}).empty());
 }
 
 TEST_CASE("Clash rules: keys, approvals and stale approvals") {
@@ -559,7 +559,7 @@ TEST_CASE("Clash rules: keys, approvals and stale approvals") {
     sleeve.envelope = {{400, -50, -50}, {600, 50, 50}};
     Bar a2 = a;
     a2.id = "A2";
-    const auto cast = checks::castInClashes({a, a2}, {sleeve});
+    const auto cast = checks::keepOutClashes({a, a2}, {checks::keepOutOf(sleeve)});
     CHECK(cast.size() == 1 && cast[0].key == "castin:SL1|M1/01" && cast[0].barIds.size() == 2);
     CHECK(cast[0].message.find("2 bar(s) of mark M1/01") != std::string::npos);
 }

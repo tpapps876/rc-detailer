@@ -96,9 +96,8 @@ std::vector<Vec3> sideways(const Bar& bar) {
     return horizontal;
 }
 
-bool hitsAnyCastIn(const Bar& bar, const std::vector<CastInItem>& castIns, double clearance) {
-    return std::any_of(castIns.begin(), castIns.end(),
-                       [&](const CastInItem& c) { return checks::barHitsCastIn(bar, c, clearance); });
+bool hitsAnyKeepOut(const Bar& bar, const std::vector<checks::KeepOut>& keepOuts) {
+    return std::any_of(keepOuts.begin(), keepOuts.end(), [&](const checks::KeepOut& k) { return checks::barHits(bar, k); });
 }
 
 }  // namespace
@@ -112,13 +111,13 @@ std::map<std::string, int> memberPriority(const Model& model) {
     return rank;
 }
 
-std::vector<Issue> resolveClashes(std::vector<Bar>& bars, const std::vector<CastInItem>& castIns,
+std::vector<Issue> resolveClashes(std::vector<Bar>& bars, const std::vector<checks::KeepOut>& keepOuts,
                                   const checks::Concrete& concrete,
                                   const std::map<std::string, double>& nominalCover,
                                   const std::map<std::string, int>& priority, const ClashResolveOptions& opt) {
-    // A moved bar must be clear of every bar and cast-in and keep its cover.
+    // A moved bar must be clear of every bar and keep-out and keep its cover.
     auto clear = [&](size_t i) {
-        return !checks::clashesWithAny(bars, i, opt.barTolerance) && !hitsAnyCastIn(bars[i], castIns, opt.castInClearance) &&
+        return !checks::clashesWithAny(bars, i, opt.barTolerance) && !hitsAnyKeepOut(bars[i], keepOuts) &&
                coverOk(bars[i], concrete, nominalCover);
     };
     // Tries the moves in order (smallest first, both ways); keeps the first that is clear.
@@ -136,18 +135,16 @@ std::vector<Issue> resolveClashes(std::vector<Bar>& bars, const std::vector<Cast
     };
     std::vector<Issue> notes;
 
-    // Cast-ins first: they cannot move, and bars moved clear of them then take part in the bar checks.
-    for (const auto& item : castIns)
+    // Keep-outs first: they cannot move, and bars moved clear of them then take part in the bar checks.
+    for (const auto& k : keepOuts)
         for (size_t i = 0; i < bars.size(); ++i) {
-            if (!checks::barHitsCastIn(bars[i], item, opt.castInClearance)) continue;
+            if (!checks::barHits(bars[i], k)) continue;
             const auto by = tryMoves(i, sideways(bars[i]), opt.maxCastInShift);
             if (!by) continue;
             std::ostringstream msg;
             msg << "Clash resolved: " << (bars[i].role == BarRole::Link ? "link " : "bar ") << bars[i].id << " ("
-                << bars[i].mark << ") moved " << std::lround(length(*by)) << " mm clear of cast-in "
-                << toString(item.type) << " " << item.id;
-            notes.push_back({Severity::Info, bars[i].memberId, msg.str(), {bars[i].id},
-                             (item.envelope.min + item.envelope.max) * 0.5});
+                << bars[i].mark << ") moved " << std::lround(length(*by)) << " mm clear of " << k.label;
+            notes.push_back({Severity::Info, bars[i].memberId, msg.str(), {bars[i].id}, k.centre});
         }
 
     auto rankOf = [&](const Bar& b) {

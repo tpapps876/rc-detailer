@@ -54,7 +54,7 @@ namespace RcDetailer.Revit.RevitIO
             return new Shape { Pieces = pieces };
         }
 
-        private static List<Solid> SolidsOf(Element e)
+        internal static List<Solid> SolidsOf(Element e)
         {
             var result = new List<Solid>();
             void Walk(GeometryElement? g)

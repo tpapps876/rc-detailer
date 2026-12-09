@@ -52,9 +52,9 @@ TEST_CASE("Cast-ins: clash with a bar is reported") {
     bar.path = {{0, 0, 0}, {0, 0, 1000}};
     const CastInItem near{"HD1", CastInType::HoldingDownBolt, {{8, -10, 100}, {40, 10, 500}}, "", "", "", false};
     const CastInItem far{"HD2", CastInType::HoldingDownBolt, {{100, -10, 100}, {120, 10, 500}}, "", "", "", false};
-    CHECK(checks::castInClashes({bar}, {near}).size() == 1);  // 8 mm from centreline < 10 mm bar radius
-    CHECK(checks::castInClashes({bar}, {far}).empty());
-    CHECK(checks::castInClashes({bar}, {far}, 100).size() == 1);  // within 100 mm clearance
+    CHECK(checks::keepOutClashes({bar}, {checks::keepOutOf(near)}).size() == 1);  // 8 mm from centreline < 10 mm bar radius
+    CHECK(checks::keepOutClashes({bar}, {checks::keepOutOf(far)}).empty());
+    CHECK(checks::keepOutClashes({bar}, {checks::keepOutOf(far, 100)}).size() == 1);  // within 100 mm clearance
 }
 
 TEST_CASE("Column: slab cast after the column lift is not a splice level") {

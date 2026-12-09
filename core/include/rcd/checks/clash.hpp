@@ -1,6 +1,7 @@
 #pragma once
-// Clash checks between bars and cast-in items.
+// Clash checks: bars against bars, cast-in items and other disciplines' obstructions.
 #include <cstddef>
+#include <string>
 #include <vector>
 
 #include "rcd/model.hpp"
@@ -10,13 +11,27 @@ namespace rcd::checks {
 // Clearance required between a bar surface and a cast-in item (mm).
 constexpr double kCastInClearance = 0.0;
 
-// Whether a bar's surface (plus clearance) enters the item.
-bool barHitsCastIn(const Bar& bar, const CastInItem& item, double clearance = kCastInClearance);
+// A fixed volume the bars must keep out of: a cast-in item or another discipline's obstruction.
+struct KeepOut {
+    std::string key;    // finding key prefix: "castin:<id>" / "obstruction:<id>"
+    std::string label;  // for messages: "cast-in Sleeve S1" / "MEP obstruction D1"
+    Solid zone;         // the item's volume
+    double clearance = 0;  // required from the bar surface (mm)
+    Vec3 centre;           // where findings are reported
+};
 
-// A bar clashes if its centreline, grown by its radius plus clearance, enters the item.
-// One issue per item and mark, with the number of bars.
-std::vector<Issue> castInClashes(const std::vector<Bar>& bars, const std::vector<CastInItem>& items,
-                                 double clearance = kCastInClearance);
+KeepOut keepOutOf(const CastInItem& item, double clearance = kCastInClearance);
+KeepOut keepOutOf(const Obstruction& obstruction, double clearance = 0);
+// Every cast-in, then every obstruction, with the model's clearances (ClashRules).
+std::vector<KeepOut> keepOuts(const std::vector<CastInItem>& castIns, const std::vector<Obstruction>& obstructions,
+                              const ClashRules& rules);
+
+// Whether a bar's surface (plus the clearance) enters the zone: its centreline enters the zone
+// grown by the bar radius plus the clearance.
+bool barHits(const Bar& bar, const KeepOut& keepOut);
+
+// One warning per keep-out and mark, with the number of bars; key "<keepOut.key>|<mark>".
+std::vector<Issue> keepOutClashes(const std::vector<Bar>& bars, const std::vector<KeepOut>& keepOuts);
 
 // Overlap (mm) below which two bar surfaces count as touching, not clashing.
 constexpr double kBarContactTolerance = 0.5;

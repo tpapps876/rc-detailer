@@ -92,6 +92,51 @@ class Ifc2RcdTest(unittest.TestCase):
         self.assertTrue(bolts and all(c["pour"] == "F1" for c in bolts))
 
 
+class LinksTest(unittest.TestCase):
+    """Services, steel and precast from a linked file become obstructions; its bolts cast-ins."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        d = pathlib.Path(cls.tmp.name)
+        cls.ifc, cls.links = str(d / "fixture.ifc"), str(d / "links.ifc")
+        make_fixture.make(cls.ifc)
+        make_fixture.make_links(cls.links)
+        cls.json = d / "model.json"
+        ifc2rcd.main([cls.ifc, "-o", str(cls.json), "--ids", "name", "--links", cls.links])
+        cls.model = json.loads(cls.json.read_text())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def obstruction(self, name):
+        return next(o for o in self.model["obstructions"] if o["description"] == name)
+
+    def test_disciplines_and_source(self):
+        found = {o["description"]: o["discipline"] for o in self.model["obstructions"]}
+        self.assertEqual(found, {"D1": "MEP", "SB1": "Steel", "PC1": "Precast"})
+        self.assertTrue(all(o["source"] == "links.ifc" for o in self.model["obstructions"]))
+        self.assertEqual(self.obstruction("D1")["box"], {"min": [1000, 1000, 2000], "max": [1300, 1300, 4000]})
+        self.assertNotIn("brep", self.obstruction("SB1"))  # a box stays a box
+
+    def test_link_bolts_are_cast_ins_and_nothing_is_detailed(self):
+        hd9 = next(c for c in self.model["castIns"] if c["id"] == "HD9")
+        self.assertEqual((hd9["type"], hd9["description"]), ("HoldingDownBolt", "HD9 (links.ifc)"))
+        self.assertFalse({"D1", "SB1", "PC1"} & {e["id"] for e in self.model["elements"]})
+
+    @unittest.skipUnless(os.environ.get("RCD_BIN"), "set RCD_BIN to the rcd executable for end-to-end tests")
+    def test_end_to_end_riser_clashes_beam_does_not(self):
+        out = pathlib.Path(self.tmp.name) / "out"
+        run = subprocess.run([os.environ["RCD_BIN"], "--model", str(self.json), "--out", str(out)],
+                             capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        keys = {i.get("key", "") for i in json.loads((out / "result.json").read_text())["issues"]}
+        guid = {o["description"]: o["id"] for o in self.model["obstructions"]}
+        self.assertTrue(any(k.startswith(f"obstruction:{guid['D1']}|") for k in keys))
+        self.assertFalse(any(k.startswith(f"obstruction:{guid['SB1']}|") for k in keys))
+
+
 class RealShapesTest(unittest.TestCase):
     """Round column, ramp slab and L wall: non-box solids."""
 
