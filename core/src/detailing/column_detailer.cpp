@@ -67,28 +67,45 @@ std::vector<PlanPoint> barPositions(const Column& col, const ColumnDesign& d) {
     return pts;
 }
 
-// EC2 9.5.3(6): bars further than 150 mm from a restrained (corner) bar need ties.
+// EC2 9.5.2(4): enough bars in a circular column (its hoop restrains them all).
 void checkRestraint(const Column& col, const ColumnDesign& d, std::vector<Issue>& issues) {
-    if (col.round()) {
-        // The hoop restrains every bar; EC2 9.5.2(4) sets the minimum number.
-        if (d.barCount < ec2::kCircularColumnMinBars)
-            issues.push_back({Severity::Warning, col.id,
-                              std::to_string(d.barCount) + " bars in a circular column; EC2 9.5.2(4) needs at least " +
-                                  std::to_string(ec2::kCircularColumnMinBars) + " (4 placed)"});
-        return;
-    }
-    const double inset = d.cover + d.linkDia + d.barDia / 2.0;
-    auto worst = [&](double faceLen, int n) {
-        if (n <= 2) return 0.0;
-        const double s = (faceLen - 2 * inset) / (n - 1);
-        return std::floor((n - 1) / 2.0) * s;
-    };
-    const double w = std::max(worst(col.b, d.barsAlongB), worst(col.h, d.barsAlongH));
-    if (w > ec2::kMaxUnrestrainedDistance)
+    if (col.round() && d.barCount < ec2::kCircularColumnMinBars)
         issues.push_back({Severity::Warning, col.id,
-                          "Middle bar is " + std::to_string(static_cast<int>(w)) +
-                              " mm from a restrained bar (> 150 mm, EC2 9.5.3(6)); "
-                              "additional ties needed - not generated yet"});
+                          std::to_string(d.barCount) + " bars in a circular column; EC2 9.5.2(4) needs at least " +
+                              std::to_string(ec2::kCircularColumnMinBars) + " (4 placed)"});
+}
+
+// A straight cross-tie in plan, `lift` above its link.
+struct CrossTie {
+    PlanPoint a, b;
+    double lift;
+};
+
+// EC2 9.5.3(6): cross-ties (same diameter as the links) for middle bars out of reach of a
+// restrained bar (ec2::barsToTie on each pair of opposite faces; the bar layout is symmetric, so
+// one tie restrains the bar on each face). A tie runs link line to link line beside the bars it
+// restrains (offset by the two radii, so it clears them; its hooks go round them). Ties across
+// y sit on the link, ties across x one tie diameter higher, so ties never cross each other.
+std::vector<CrossTie> crossTies(const Column& col, const ColumnDesign& d) {
+    if (col.round()) return {};
+    const double inset = d.cover + d.linkDia + d.barDia / 2.0;
+    const double li = d.cover + d.linkDia / 2.0;
+    const double off = (d.barDia + d.linkDia) / 2.0;
+    auto along = [&](double lo, double hi, int n) {
+        std::vector<double> p;
+        for (int i = 0; i < n; ++i) p.push_back(lo + (hi - lo) * i / (n - 1));
+        return p;
+    };
+    std::vector<CrossTie> ties;
+    const auto xs = along(col.x - col.b / 2 + inset, col.x + col.b / 2 - inset, std::max(d.barsAlongB, 2));
+    for (auto i : ec2::barsToTie(xs))
+        ties.push_back({{xs[i] + off, col.y - col.h / 2 + li}, {xs[i] + off, col.y + col.h / 2 - li},
+                        static_cast<double>(d.linkDia)});
+    const auto ys = along(col.y - col.h / 2 + inset, col.y + col.h / 2 - inset, std::max(d.barsAlongH, 2));
+    for (auto j : ec2::barsToTie(ys))
+        ties.push_back({{col.x - col.b / 2 + li, ys[j] + off}, {col.x + col.b / 2 - li, ys[j] + off},
+                        2.0 * d.linkDia});
+    return ties;
 }
 
 std::vector<double> linkLevels(const Column& col, const ColumnDesign& d,
@@ -290,7 +307,8 @@ ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::v
     if (movedLinks > 0)
         out.issues.push_back({Severity::Info, col.id,
                               std::to_string(movedLinks) + " links moved to clear beam/slab bars through the column"});
-    int k = 0;
+    const auto ties = crossTies(col, d);
+    int k = 0, tieCount = 0;
     for (double z : linkZ) {
         Bar bar;
         bar.id = col.id + "-K-" + std::to_string(++k);
@@ -317,7 +335,21 @@ ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::v
             bar.shape = bs8666::closedLink(col.b - 2 * d.cover, col.h - 2 * d.cover, d.linkDia);
         }
         out.bars.push_back(std::move(bar));
+        for (const auto& t : ties) {
+            Bar tie;
+            tie.id = col.id + "-T-" + std::to_string(++tieCount);
+            tie.memberId = col.id;
+            tie.role = BarRole::Link;
+            tie.dia = d.linkDia;
+            tie.path = {{t.a.x, t.a.y, z + t.lift}, {t.b.x, t.b.y, z + t.lift}};
+            tie.shape = bs8666::crossTie(std::hypot(t.b.x - t.a.x, t.b.y - t.a.y), d.linkDia);
+            out.bars.push_back(std::move(tie));
+        }
     }
+    if (!ties.empty())
+        out.issues.push_back({Severity::Info, col.id,
+                              std::to_string(ties.size()) + " cross-tie(s) per link restrain middle bars more than 150 mm "
+                                                            "from a corner bar (EC2 9.5.3(6))"});
 
     std::ostringstream info;
     info << "Lap l0 = " << lap << " mm (" << d.barDia << " mm bars, C" << d.fck

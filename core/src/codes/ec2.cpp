@@ -74,4 +74,21 @@ double minPlacedCover(double nominalCover, int dia) {
     return std::max({nominalCover - kCoverDeviation, minCoverBond(dia), 10.0});
 }
 
+std::vector<std::size_t> barsToTie(const std::vector<double>& positions) {
+    std::vector<std::size_t> tied;
+    if (positions.size() < 3) return tied;
+    const double reach = kMaxUnrestrainedDistance + 1e-6;
+    const double endReach = positions.back() - reach;
+    double covered = positions.front() + reach;  // the first corner restrains up to here
+    for (std::size_t i = 1; i + 1 < positions.size(); ++i) {
+        if (positions[i] <= covered || positions[i] >= endReach) continue;
+        // Bar i is out of reach: tie the furthest bar within reach of it.
+        std::size_t j = i;
+        while (j + 2 < positions.size() && positions[j + 1] <= positions[i] + reach) ++j;
+        tied.push_back(j);
+        covered = positions[j] + reach;
+    }
+    return tied;
+}
+
 }  // namespace rcd::ec2

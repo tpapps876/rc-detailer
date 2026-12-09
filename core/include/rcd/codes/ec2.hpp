@@ -1,4 +1,6 @@
 #pragma once
+#include <cstddef>
+#include <vector>
 // BS EN 1992-1-1 (EC2) with UK National Annex: detailing rules used by the engine.
 // Pure functions, no state. Units: mm, MPa.
 
@@ -77,6 +79,13 @@ int columnMinLinkDia(int maxLongDia);
 
 // cl. 9.5.3(6): no compression bar further than 150 mm from a restrained bar.
 constexpr double kMaxUnrestrainedDistance = 150;
+
+// cl. 9.5.3(6): which bars along one face need a tie so that none is further than
+// kMaxUnrestrainedDistance from a restrained bar. `positions` are the bars' positions along
+// the face, ascending; the first and last (corners, inside the link's bends) are restrained.
+// Fewest ties: from the corner, each tie goes on the furthest bar that still restrains the
+// first bar not yet within reach. Returns the indices to tie, ascending.
+std::vector<std::size_t> barsToTie(const std::vector<double>& positions);
 
 // cl. 4.4.1.3(1)P + UK NA: allowance in design for deviation, delta c_dev = 10 mm.
 constexpr double kCoverDeviation = 10;

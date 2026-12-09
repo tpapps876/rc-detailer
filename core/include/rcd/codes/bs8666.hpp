@@ -28,6 +28,11 @@ BarShape circularLink(double outsideDia, double lap);
 // 99: any other shape, scheduled with a sketch. A = overall (developed) length; others unused.
 BarShape otherShape(double developedLength);       // 99
 
+// Straight cross-tie (single-leg link) with a 135 deg hook round a bar at each end, scheduled as
+// shape 99: A = straight + 2 x (bend arc on the centreline, radius minRadius + d/2, over 135 deg
+// + end projection minHookLength).
+BarShape crossTie(double straight, int dia);
+
 // Shape of an orthogonal bar from its centreline path: 2 points = 00, 3 = 11, 4 = 21.
 // Dimensions are external: a leg ending at a bend gains dia/2 per bend.
 BarShape shapeFromPath(const std::vector<Vec3>& path, int dia);

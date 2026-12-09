@@ -27,7 +27,7 @@ core/                    rcd_core: the engine (no I/O)
     hosting/pour_hosting.hpp   assign each bar to its pour; sequencing checks
     hosting/export_host.hpp    pick one source element per bar for Revit/IFC export
     hosting/pour_relations.hpp cast-in items placed in pours; how pours interact (joints, shared bars)
-    detailing/column_detailer.hpp  column bars: starters, lifts, laps, links
+    detailing/column_detailer.hpp  column bars: starters, lifts, laps, links, cross-ties (EC2 9.5.3(6))
     detailing/beam_detailer.hpp    beam bars: top/bottom with end bobs, laps at joints, links stopping at columns
     detailing/slab_detailer.hpp    slab mats B1/B2/T1/T2, lapped at bay joints
     detailing/wall_detailer.hpp    wall verticals (starters, lifts) and horizontals outside them
@@ -195,7 +195,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Members with nothing below them stop their bars at cover (no starters); model the foundation for starters.
 - Cranks are only made in straight bars; others move whole.
 - Laps are modelled coaxially (no cranking or side-by-side offset).
-- Extra ties for middle bars > 150 mm from a restrained bar are flagged, not generated.
+- Cross-ties are straight single legs beside the bar (hooks scheduled in the shape 99 length, not modelled); round columns need none (the hoop restrains every bar).
 - Obstructions are not drawn in the views (their clashes are ringed on the bars). Curved ones from IFC (round pipes) are their world box, so skewed round runs are overstated; Revit sends straight runs in their own axes.
 - Revit export: curved shapes other than round columns (and solids that cannot be split into convex pieces) fall back to their bounding box, with a warning.
 - The Revit add-in is compiled in CI but not yet tested inside Revit.

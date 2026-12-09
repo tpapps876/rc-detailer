@@ -58,6 +58,11 @@ BarShape circularLink(double outsideDia, double lap) { return {"75", {roundDim(o
 
 BarShape otherShape(double developedLength) { return {"99", {roundDim(developedLength), 0, 0, 0, 0}}; }
 
+BarShape crossTie(double straight, int dia) {
+    const double arc = 0.75 * 3.14159265358979323846 * (minRadius(dia) + dia / 2.0);
+    return otherShape(straight + 2.0 * (arc + minHookLength(dia)));
+}
+
 BarShape shapeFromPath(const std::vector<Vec3>& path, int dia) {
     std::vector<double> legs;
     for (size_t i = 0; i + 1 < path.size(); ++i) legs.push_back(length(path[i + 1] - path[i]));

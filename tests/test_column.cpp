@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <sstream>
 
+#include "rcd/codes/bs8666.hpp"
+#include "rcd/codes/ec2.hpp"
 #include "rcd/detailing/column_detailer.hpp"
 #include "rcd/engine.hpp"
 #include "rcd/hosting/pour_builder.hpp"
@@ -125,5 +127,53 @@ TEST_CASE("Export host: column links in the slab head stay on the column element
     for (const auto& b : run.bars) {
         if (b.role == BarRole::Starter) CHECK(b.sourceElementId == "F1");  // follows its pour
         else CHECK(b.sourceElementId == "C1");                              // incl. links in slab heads
+    }
+}
+
+TEST_CASE("EC2 9.5.3(6): bars to tie along a face") {
+    // Bars at 100 c/c: corners reach 150, so 200 needs a tie; the furthest bar within 150 of it is 300.
+    CHECK((ec2::barsToTie({0, 100, 200, 300, 400}) == std::vector<std::size_t>{3}));
+    // 8 bars 0..700: tie 300 (reaches 200..450), then 500 is out of reach: tie 600 (the last corner reaches 550+).
+    CHECK((ec2::barsToTie({0, 100, 200, 300, 400, 500, 600, 700}) == std::vector<std::size_t>{3, 6}));
+    // 4 bars at 133 c/c: every bar within 150 of a corner.
+    CHECK(ec2::barsToTie({0, 133, 267, 400}).empty());
+    CHECK(ec2::barsToTie({0, 300}).empty());
+}
+
+TEST_CASE("BS 8666: cross-tie with 135 degree hooks (shape 99)") {
+    // H8, 300 straight: per hook arc 0.75 pi (16 + 4) = 47.1 + projection max(80, 70) = 80.
+    // 300 + 2 x 127.1 = 554.2 -> 555.
+    const auto s = bs8666::crossTie(300, 8);
+    CHECK(s.code == "99" && s.dims[0] == 555);
+}
+
+TEST_CASE("Column: cross-ties restrain middle bars more than 150 mm from a corner") {
+    // 600 x 600, 5 H20 per face, H8 links, 40 cover: bars 58 in, 121 c/c (0, 121, 242, 363, 484
+    // along a face). The middle bar (242) is 242 from a corner: tie bar 3 (363), one each way.
+    Model m = examples::twoStoreyColumn();
+    for (auto& e : m.elements)
+        if (e.id == "C1") e.box = {{-300, -300, 0}, {300, 300, 6250}};
+    auto& c = m.columns[0];
+    c.column.b = c.column.h = 600;
+    c.design.barDia = 20;
+    c.design.linkDia = 8;
+    c.design.cover = 40;
+    c.design.barsAlongB = c.design.barsAlongH = 5;
+    const auto run = runDetailing(m);
+    std::vector<const Bar*> ties, links;
+    for (const auto& b : run.bars) {
+        if (b.id.find("C1-T-") == 0) ties.push_back(&b);
+        if (b.id.find("C1-K-") == 0) links.push_back(&b);
+    }
+    CHECK(!links.empty() && ties.size() == 2 * links.size());
+    // Across y beside bar x = -242 + 363 = 121, offset (20 + 8) / 2 = 14; link line to link line
+    // (600 - 2 x 44 = 512): 512 + 2 x 127.1 = 766.2 -> 765, shape 99.
+    const Bar& t = *ties[0];
+    CHECK(t.path[0].x == 135 && t.path[1].x == 135 && t.path[0].y == -256 && t.path[1].y == 256);
+    CHECK(t.shape.code == "99" && t.shape.dims[0] == 765);
+    CHECK(ties[1]->path[0].y == 135 && ties[1]->path[0].z == links[0]->path[0].z + 16);
+    for (const auto& i : run.issues) {
+        CHECK(i.message.find("not generated yet") == std::string::npos);
+        CHECK(i.key.rfind("bar:", 0) != 0);  // ties clash with nothing
     }
 }
