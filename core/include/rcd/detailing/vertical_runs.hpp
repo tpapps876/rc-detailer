@@ -10,10 +10,16 @@ namespace rcd::detailing {
 // Foundation and horizontal pours support vertical lifts; vertical pours do not.
 bool isSupportPour(const Pour& p);
 
-// The support pour whose top is at zBase under (x, y), e.g. the base under a column: starters go in it.
+// The support pour under a vertical member at (x, y), e.g. the base under a column: starters go in
+// it. One whose top is at zBase; else one that casts the concrete just below zBase and rises above
+// it (the member's foot cast with it: a kicker, or a base the member is modelled into).
 const Pour* supportPourBelow(double x, double y, double zBase, const std::vector<Pour>& pours);
 
-// zBase, plus the top of every support pour at (x, y) strictly between zBase and zTop where that
+// Where the member's own bars start: zBase, or the top of the support pour below where that is
+// higher (the top of a kicker cast with the base or floor), if still below zTop.
+double startLevel(double x, double y, double zBase, double zTop, const std::vector<Pour>& pours);
+
+// startLevel, plus the top of every support pour at (x, y) strictly between it and zTop where that
 // pour really casts the concrete there (a slab poured AFTER the lift round it is not a splice).
 std::vector<double> spliceLevelsAt(double x, double y, double zBase, double zTop, const std::vector<Pour>& pours);
 

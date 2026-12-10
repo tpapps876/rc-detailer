@@ -61,7 +61,7 @@ Use a **new, empty project** (Structural template). The add-in exports *every* w
    - `RCD Bar Dia`, `RCD Bars Along B`, `RCD Bars Along H`, `RCD Link Dia`, `RCD Cover`, `RCD fck`.
    - Make them type **Integer** (values in mm and MPa). A *Number* parameter is read as a length in feet and converted, which gives wrong values; *Length* is fine for diameters and cover.
 4. Click **RC Detailer → Detail rebar**.
-5. Expect a summary dialog like this (18 Rebar: 4 starters in the pad, 4 main bars and 10 links in the column). Pours are named after the element's Revit UniqueId until you rename them in **Pours**:
+5. Expect a summary dialog like this (18 Rebar: 4 starters in the pad, 4 main bars and 10 links in the column). Pours are named after the element's Revit UniqueId until you set pours in **Pours** (press **Propose** for a first recipe):
 
    ![Detail rebar summary, first run](images/revit-guide/detail-summary.png)
 6. Check in a 3D view (set the rebar to *View unobscured* if hidden): starters in the pad lapping with the column bars, links closer together over the lap. Each Rebar's *Mark* is set and *Comments* reads `Pour: <id>`.
@@ -109,7 +109,12 @@ Icons as they appear on the ribbon (32 px) and in small form (16 px):
 
 ### Pours
 - **Does:** the pour editor. Left: the recipe steps. Right: the pours they make, re-run by the engine after every change. **Save** stores the recipe in the project.
-- **Try:** on the column test, select the column pour, **Split...**, axis `Z`, at `1500`, ids `C1-lift1` / `C1-lift2`. Save, then **Detail rebar**: the column bars now lap at 1500.
+- **Propose** replaces the steps with the engine's proposal: one pour per floor (slabs and beams), each base its own pour, columns and walls split at the slab soffit with the node and a 75 mm kicker cast with the floor or base, wall lifts of 3.5 m or less, cast in level order. Kicker height and wall lift are in **Standard**. Edit any step afterwards; nothing is stored until **Save**.
+- **Try (Propose):** on the column test, press **Propose**: the pad and the column's kicker become `Base F1`, the column above it `C1 lift 1 (+75 to +3000)`. Save, then **Detail rebar**: the starters now lap above the kicker.
+
+![Pour editor after Propose](images/revit-guide/pours-propose.png)
+
+- **Try (by hand):** on the column test, select the column pour, **Split...**, axis `Z`, at `1500`, ids `C1-lift1` / `C1-lift2`. Save, then **Detail rebar**: the column bars now lap at 1500.
 
 ![Pour editor](images/revit-guide/pours-editor.png)
 
@@ -138,7 +143,7 @@ Icons as they appear on the ribbon (32 px) and in small form (16 px):
 ![Approve clashes dialog](images/revit-guide/approve-dialog.png)
 
 ### Standard
-- **Does:** company-standard switches stored with the project. A box in its middle state, or a blank number, keeps the engine default.
+- **Does:** company-standard switches stored with the project, including the kicker height and longest wall lift that **Pours → Propose** uses. A box in its middle state, or a blank number, keeps the engine default.
 
 ![Standard dialog](images/revit-guide/standard-form.png)
 

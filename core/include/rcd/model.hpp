@@ -114,6 +114,8 @@ struct DetailingStandard {
     bool crankClashes = true;           // step straight bars with a local crank, not a whole-bar move
     double crankSlope = 6;              // crank run per unit offset (1 in 6)
     double maxCastInShift = 100;        // largest automatic move of a bar clear of a cast-in (mm)
+    double kickerHeight = 75;           // proposed pours: kicker above each floor / base (mm; 0 = none)
+    double maxWallLift = 3500;          // proposed pours: longest wall lift (mm)
 };
 
 struct BarShape {

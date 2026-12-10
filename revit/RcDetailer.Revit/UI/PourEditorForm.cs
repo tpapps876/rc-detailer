@@ -11,8 +11,9 @@ namespace RcDetailer.Revit.UI
 {
     /// <summary>
     /// Pour editor: the recipe's steps on the left, the pours they make on the right (previewed by
-    /// the engine after every change). Steps are added from the selected pours (combine, split,
-    /// sequence, rename) or from elements picked in Revit: the form then closes with
+    /// the engine after every change). Propose replaces the steps with the engine's proposal; steps
+    /// are added from the selected pours (combine, split, sequence, rename) or from elements picked
+    /// in Revit: the form then closes with
     /// DialogResult.Retry and the command reopens it after the pick. Revit-free: the command
     /// supplies the preview.
     /// </summary>
@@ -21,7 +22,11 @@ namespace RcDetailer.Revit.UI
         /// <summary>Pours made by a recipe, or the engine's error.</summary>
         public delegate (List<PourDto> Pours, string? Error) Previewer(JsonArray recipe);
 
+        /// <summary>The engine's proposed recipe for the live model, or the engine's error.</summary>
+        public delegate (JsonArray? Recipe, string? Error) Proposer();
+
         private readonly Previewer _preview;
+        private readonly Proposer _propose;
         private readonly ListBox _steps = new() { Dock = DockStyle.Fill, IntegralHeight = false };
         private readonly ListBox _pours = new()
         {
@@ -32,10 +37,11 @@ namespace RcDetailer.Revit.UI
 
         public JsonArray Recipe { get; }
 
-        public PourEditorForm(JsonArray recipe, Previewer preview)
+        public PourEditorForm(JsonArray recipe, Previewer preview, Proposer propose)
         {
             Recipe = recipe;
             _preview = preview;
+            _propose = propose;
             Text = "RC Detailer: pours";
             Size = new Size(1000, 600);
             StartPosition = FormStartPosition.CenterScreen;
@@ -49,6 +55,7 @@ namespace RcDetailer.Revit.UI
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true };
             void Add(string text, Action action) =>
                 buttons.Controls.Add(new Button { Text = text, AutoSize = true }.With(b => b.Click += (_, _) => action()));
+            Add("Propose", ProposeAll);
             Add("Combine picked...", () => { DialogResult = DialogResult.Retry; Close(); });
             Add("Combine selected...", CombineSelected);
             Add("Split...", SplitSelected);
@@ -85,6 +92,26 @@ namespace RcDetailer.Revit.UI
             if (sel.Count == 1) return sel[0];
             _status.Text = "Select one pour.";
             return null;
+        }
+
+        /// <summary>Replaces the steps with the engine's proposal (floors, lifts, kickers, casting
+        /// order), after asking when there are steps to lose. Nothing is stored until Save.</summary>
+        private void ProposeAll()
+        {
+            if (Recipe.Count > 0 &&
+                MessageBox.Show(this, $"Replace the {Recipe.Count} recipe step(s) with the proposed pours?\n" +
+                                      "The stored recipe only changes when you press Save.",
+                                "Propose pours", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+            var (proposal, error) = _propose();
+            if (proposal == null)
+            {
+                _status.Text = error ?? "The engine proposed no pours.";
+                return;
+            }
+            Recipe.Clear();
+            foreach (var op in proposal) Recipe.Add(op?.DeepClone());
+            Refresh(-1);
         }
 
         private void CombineSelected()

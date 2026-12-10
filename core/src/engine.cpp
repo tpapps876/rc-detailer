@@ -19,6 +19,7 @@
 #include "rcd/hosting/export_host.hpp"
 #include "rcd/hosting/pour_builder.hpp"
 #include "rcd/hosting/pour_hosting.hpp"
+#include "rcd/hosting/pour_proposal.hpp"
 #include "rcd/hosting/pour_relations.hpp"
 
 namespace rcd {
@@ -223,6 +224,13 @@ DetailingRun runDetailing(const Model& input, const Logger& log) {
     log.info("run", count(run.bars, "bars") + ", issues: " + bySeverity(Severity::Error) + " errors, " +
                         bySeverity(Severity::Warning) + " warnings, " + bySeverity(Severity::Info) + " info");
     return run;
+}
+
+std::vector<PourOp> proposePours(const Model& model, const Logger& log) {
+    LogStage stage(log, "propose pours");
+    auto recipe = hosting::proposePours(model.elements, hosting::PourRules::from(model.standard));
+    log.info(stage.name(), std::to_string(model.elements.size()) + " elements, " + std::to_string(recipe.size()) + " steps");
+    return recipe;
 }
 
 }  // namespace rcd

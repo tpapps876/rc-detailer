@@ -25,6 +25,7 @@ core/                    rcd_core: the engine (no I/O)
     codes/ec2.hpp        EC2 + UK NA: bond, laps, column link rules
     codes/bs8666.hpp     shape codes, radii, scheduling lengths
     hosting/pour_builder.hpp   users make hosts: combine elements, split with break planes
+    hosting/pour_proposal.hpp  a first pour recipe from the elements (floors, lifts, kickers, casting order)
     hosting/pour_hosting.hpp   assign each bar to its pour; sequencing checks
     hosting/export_host.hpp    pick one source element per bar for Revit/IFC export
     hosting/pour_relations.hpp cast-in items placed in pours; how pours interact (joints, shared bars)
@@ -50,7 +51,7 @@ io/                      rcd_io: outputs (BBS CSV, pour cards, column elevation,
   drawing_set.hpp        sheets of views (pour views, column/beam/wall elevations), one SVG per sheet
   src/bar_painter        internal: draws bars in the resolved style, shared by every drawing writer
 exchange/                rcd_exchange: rcd.model/1 and rcd.result/1 JSON (nlohmann/json)
-capi/                    rcd_capi: shared library with a C ABI (rcd_run) for P/Invoke
+capi/                    rcd_capi: shared library with a C ABI (rcd_run, rcd_propose_pours) for P/Invoke
 revit/RcDetailer.Revit/  C# Revit 2025+ add-in (.NET 8): thin host over rcd_capi
   Native/                P/Invoke wrapper
   Exchange/              DTOs mirroring the JSON schemas
@@ -86,7 +87,7 @@ Revit elements ──ConcreteExporter──► rcd.model/1 (+ pour recipe from P
 - **Pours live in the engine, stored in Revit.** The pour recipe (combine/split/sequence operations) is saved in the Revit project (extensible storage) and replayed against live Revit geometry on every run.
 - **Engine is master for rebar, updated in place.** Each Rebar is tagged with its engine bar id, pour, mark and the engine's bar `signature` (hash of dia, role, host pour, export host and path to 0.1 mm). A re-run keeps rebar whose signature and host are unchanged (refreshing its mark), replaces changed ones and deletes rebar whose bar has gone, so tags, dimensions and views on unchanged rebar survive. Rebar hosts come from `exportHost` (host follows the pour, member wins ties).
 - **Parts per pour.** The result lists `partCuts`: for each element, where different pours meet inside it (`hosting::elementCuts`, with each cut's extent, so a stepped joint cuts only part of it). Make parts divides walls and floors (the Revit part kinds that can host rebar) along them in one sketch through the element's middle; Detail rebar then hosts each bar on the part of its export host holding most of the bar. Run Make parts before Detail rebar (dividing deletes rebar in the divided parts). Each element's cuts carry a `signature`, stored on the element: Make parts skips elements whose signature still matches, re-divides those whose pours changed, removes our parts from elements no longer cut, and leaves parts made by hand alone.
-- **Pour editor.** The Pours button edits the stored recipe: combine (selected pours, or pours of elements picked in Revit), split, sequence, rename, remove and reorder steps. Every change re-runs the engine on the live model to preview the pours (`PourRecipe` builds the ops; the form is Revit-free). Save stores only the recipe.
+- **Pour editor.** The Pours button edits the stored recipe: **Propose** (the engine's recipe for the live model, replacing the steps), combine (selected pours, or pours of elements picked in Revit), split, sequence, rename, remove and reorder steps. Every change re-runs the engine on the live model to preview the pours (`PourRecipe` builds the ops; the form is Revit-free). Save stores only the recipe.
 - **Sheets follow the engine's drawing set.** `rcd.result/1` carries each view's region (`box`, `lookAlong`) and resolved style, so Revit makes the same views without re-deriving geometry. `SheetWriter` finds or creates sheet `RCD-<id>` and view `RCD <view id>`: a section for X/Y (section box = region, viewer on the low-coordinate side) or a structural plan for Z (level at or below the cut, view range = the slice), places views on the sheet, and maps styles: SingleLine → Coarse detail level, AllBars/Typical → Fine; Typical hides non-typical rebar; member styles override per member (detail level is per view, so a SingleLine member in a Fine view is reported); bars not hosted by a pour view's pour are halftone.
 - **Planned:** pull Revit-side edits back as overrides.
 
@@ -127,6 +128,14 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
   - **splits** a host with a **break plane** (levels = horizontal construction joints; plan break lines = vertical joints, e.g. slab bays).
 - Pours carry a **sequence** (casting order) and a **kind** (Foundation / Vertical / Horizontal).
 - Where pours overlap (junction concrete from overlapping imported elements), the **earliest pour owns the overlap**.
+
+### Proposed pours (a starting recipe)
+- `hosting::proposePours(elements, PourRules)` (facade `rcd::proposePours(model)`) writes a first recipe from the elements alone; the user edits it like any other. It is only ever a proposal: the engine never applies it on its own, so a run without a recipe is unchanged (one pour per element).
+- Rules: slabs and beams whose level bands overlap are one **floor** pour (`L1`, `L2` ... bottom up); each base / pile cap its own pour; a column or wall that touches a floor or base in plan is split at the **soffit** (the deepest touching member), the **node** up to its top and a **kicker** (`standard.kickerHeight`, 75 mm) above its top are cast with that floor / base; wall lifts over `standard.maxWallLift` (3.5 m) are split into equal lifts. Node beats kicker beats lift where they overlap; neighbouring bands of the same pour are not split.
+- Casting order by level (a lift's top joint, a floor's or base's top): verticals come before the floor above; ties go foundation, lift, floor.
+- Ids: short element ids are kept (`C1-lift1`); long ones (Revit UniqueIds, IFC GlobalIds) become `C1`, `W1`, `F1` ... by kind and position, so the pour editor and Rebar comments stay readable. Every split cuts strictly inside its pour, so replaying the proposal never throws.
+- Not yet: slab bays by maximum pour area along gridlines, and joints placed by shear (spec "Joint checks"); split floors by hand in the pour editor.
+- Hosts: `rcd_propose_pours` returns `rcd.recipe/1`; Revit's pour editor **Propose** button replaces the steps with it (nothing stored until Save); CLI `rcd --propose-pours out.json` writes the model with the proposed recipe.
 
 ### Hosting rule
 - A bar is hosted by the **earliest-sequenced pour it passes through** (where it is first fixed and cast).
@@ -201,6 +210,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 
 ### Laps follow pours, not elements
 - Column splice levels = the column base + the top of every Foundation/Horizontal pour the column passes through, where that pour actually casts the concrete at the column (a ground slab poured later round the column is not a splice).
+- Kickers: where the member's foot is cast with the support pour below (a kicker, or a base the member is modelled into), its bars start at that pour's top (`startLevel`): starters lap above the kicker. Same for walls.
 - Horizontal runs (beams; slabs and walls next) are split where ownership changes along the run: the earlier pour's bars project by the lap, the later pour's bars start at the joint (`bar_runs`).
 - Lap bond conditions follow EC2 Fig. 8.2 (top bars in deep sections use poor bond).
 - Edit the pours and the laps, starters and BBS batches move with them.

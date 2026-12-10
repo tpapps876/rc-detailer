@@ -35,4 +35,9 @@ Model normalised(const Model& model);
 // a stage left by an exception is logged as failed, naming the member being detailed.
 DetailingRun runDetailing(const Model& model, const Logger& log = {});
 
+// A first pour recipe for the model's elements (hosting::proposePours, with the kicker height and
+// wall lift from the model's standard), for the user to review and edit. The model's own recipe
+// is ignored. Replaying it on the same elements never throws.
+std::vector<PourOp> proposePours(const Model& model, const Logger& log = {});
+
 }  // namespace rcd

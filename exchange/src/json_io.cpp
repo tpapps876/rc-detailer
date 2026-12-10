@@ -288,7 +288,9 @@ json standardToJson(const DetailingStandard& s) {
             {"maxLinkShift", s.maxLinkShift},
             {"crankClashes", s.crankClashes},
             {"crankSlope", s.crankSlope},
-            {"maxCastInShift", s.maxCastInShift}};
+            {"maxCastInShift", s.maxCastInShift},
+            {"kickerHeight", s.kickerHeight},
+            {"maxWallLift", s.maxWallLift}};
 }
 
 DetailingStandard standardFromJson(const json& j) {
@@ -309,6 +311,8 @@ DetailingStandard standardFromJson(const json& j) {
     s.crankClashes = j.value("crankClashes", s.crankClashes);
     s.crankSlope = j.value("crankSlope", s.crankSlope);
     s.maxCastInShift = j.value("maxCastInShift", s.maxCastInShift);
+    s.kickerHeight = j.value("kickerHeight", s.kickerHeight);
+    s.maxWallLift = j.value("maxWallLift", s.maxWallLift);
     return s;
 }
 
@@ -798,6 +802,17 @@ std::string runFromJson(const std::string& modelJson, const Logger& log) {
     const LogStage stage(log, "write result");
     const auto saved = drawingSetFromJson(modelJson);
     return resultToJson(run, m, saved ? *saved : io::defaultDrawingSet(run, m), presentationFromJson(modelJson));
+}
+
+std::string proposePoursFromJson(const std::string& modelJson, const Logger& log) {
+    const Model m = [&] {
+        const LogStage stage(log, "read model");
+        return modelFromJson(modelJson);
+    }();
+    const auto recipe = proposePours(m, log);
+    json out = {{"schema", kRecipeSchema}, {"pourRecipe", json::array()}};
+    for (const auto& op : recipe) out["pourRecipe"].push_back(opToJson(op));
+    return out.dump();
 }
 
 std::string logToJson(const std::vector<LogRecord>& records) {

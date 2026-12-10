@@ -14,7 +14,8 @@ namespace RcDetailer.Revit.Commands
 {
     /// <summary>
     /// Edits the stored pour recipe in the pour editor. Every change is previewed by running the
-    /// engine on the live model; "Combine picked" closes the form, lets the user pick elements in
+    /// engine on the live model; Propose asks the engine for a whole recipe (with the stored
+    /// standard's kicker height and wall lift); "Combine picked" closes the form, lets the user pick elements in
     /// Revit and reopens it. Save stores the recipe; nothing else in the model changes.
     /// </summary>
     [Transaction(TransactionMode.Manual)]
@@ -45,9 +46,22 @@ namespace RcDetailer.Revit.Commands
                 }
             }
 
+            (JsonArray?, string?) Propose()
+            {
+                try
+                {
+                    return (ctx.Engine.ProposePours(live), null);
+                }
+                catch (Exception ex)
+                {
+                    ctx.Log.Warning($"Pour proposal failed: {ex.Message}");
+                    return (null, ex.Message);
+                }
+            }
+
             while (true)
             {
-                using var form = new PourEditorForm(recipe, Preview);
+                using var form = new PourEditorForm(recipe, Preview, Propose);
                 var answer = form.ShowDialog();
                 if (answer == System.Windows.Forms.DialogResult.OK) break;
                 if (answer != System.Windows.Forms.DialogResult.Retry) return Result.Cancelled;

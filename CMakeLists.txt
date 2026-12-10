@@ -31,6 +31,7 @@ add_library(rcd_core
   core/src/hosting/export_host.cpp
   core/src/hosting/pour_relations.cpp
   core/src/hosting/pour_builder.cpp
+  core/src/hosting/pour_proposal.cpp
   core/src/hosting/pour_hosting.cpp
   core/src/detailing/bar_runs.cpp
   core/src/detailing/clash_resolver.cpp
@@ -138,6 +139,7 @@ if(BUILD_TESTING)
     tests/test_geometry.cpp
     tests/test_codes.cpp
     tests/test_hosting.cpp
+    tests/test_pour_proposal.cpp
     tests/test_column.cpp
     tests/test_exchange.cpp
     tests/test_grouping.cpp

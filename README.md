@@ -41,6 +41,7 @@ ctest --test-dir build -C Release --output-on-failure
 ./build/rcd --model model.json --out out       # run any model file
 ./build/rcd --style Typical --out out          # drawing style: AllBars | SingleLine | Typical | BarRange | SectionOnly
 ./build/rcd --model m.json --previous out/result.json --out out2   # mark clash findings new / active / resolved
+./build/rcd --model m.json --propose-pours m2.json   # m.json with the engine's proposed pours (floors, lifts, kickers)
 ```
 
 Writes `result.json`, `schedule.csv`, `pour_cards.txt`, `<column>_elevation.svg`, `pour_views/<seq>_<pour>.svg` `sheets/<sheet>.svg` and `sheets.pdf` (every sheet, a page each). Sheets come from the model's `drawings` section (default: one per pour, column, beam and wall elevation sheets, SECTIONS and SLABS mat plans); drawing styles can be set per sheet, view or member in its `presentation` section. Give a sheet a `size` (`A0`..`A4`) for a paper sheet: views placed at one standard scale (1:20, 1:25, 1:50 ...) above a title block filled from `drawings.titleBlock` (company, project, drawn, checked, date, revision, status).
@@ -84,7 +85,7 @@ Copy `RcDetailer.addin` and the contents of `revit\RcDetailer.Revit\bin\Release\
 
 Ribbon tab **RC Detailer**:
 - **Detail rebar:** exports concrete, runs the engine, creates Rebar and updates it in place on re-runs (unchanged rebar is kept, changed replaced, removed deleted); hosts on parts where Make parts has divided the element. Rebar in clash or cover findings is selected and shown red in the `RCD Clashes` 3D view. Edits made to our rebar in Revit are kept: a moved bar (whole-bar move), a changed bar size and a deleted bar become bar overrides, stored with the recipe and replayed by the engine on every run.
-- **Pours:** pour editor. Combine, split, sequence and rename pours; the pours are previewed after every step. Save stores the recipe.
+- **Pours:** pour editor. Propose a first recipe (floors, lifts, kickers, casting order), then combine, split, sequence and rename pours; the pours are previewed after every step. Save stores the recipe.
 - **Load pours:** stores a pour recipe from an `rcd.model/1` file (pour ids = Revit UniqueIds).
 - **Set junction:** pick the primary beam (or the wall that runs through), then the other member; or clear the choice. Stored with the recipe.
 - **Make parts:** divides walls and floors into parts at the pour joints so rebar is hosted per pour. Re-running re-divides only elements whose pours changed. Run before Detail rebar.

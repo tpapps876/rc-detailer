@@ -45,6 +45,14 @@ RCD_API int rcd_run(const char* model_json, char** result_json);
  */
 RCD_API int rcd_run_with_log(const char* model_json, char** result_json, char** log_json);
 
+/*
+ * Proposes a pour recipe for the model's elements (floors, column / wall lifts, kickers,
+ * casting order; the model's own recipe is ignored). On RCD_OK, *recipe_json is an rcd.recipe/1
+ * document {"schema", "pourRecipe": [...]}; on error {"error": "..."}. log_json as in
+ * rcd_run_with_log (may be null). Free both with rcd_free.
+ */
+RCD_API int rcd_propose_pours(const char* model_json, char** recipe_json, char** log_json);
+
 /* Returns the built-in example model as rcd.model/1 JSON. Free with rcd_free. */
 RCD_API char* rcd_example_model(void);
 
