@@ -5,6 +5,7 @@ using Autodesk.Revit.UI;
 using RcDetailer.Revit.Diagnostics;
 using RcDetailer.Revit.Native;
 using RcDetailer.Revit.UI;
+using RcDetailer.Revit.UI.Help;
 
 namespace RcDetailer.Revit.Commands
 {
@@ -71,6 +72,7 @@ namespace RcDetailer.Revit.Commands
             try
             {
                 log.Info($"Start: {ctx.Describe()}");
+                FollowHelp(data.Application, log);
                 var result = Run(ctx);
                 log.Info($"End: {result}");
                 return result;
@@ -96,6 +98,19 @@ namespace RcDetailer.Revit.Commands
                     message = $"{ex.Message}\n(Logged to {log.FilePath})";
                     return Result.Failed;
                 }
+            }
+        }
+
+        /// <summary>An open help panel turns to this command's page. Help never stops a command.</summary>
+        private void FollowHelp(UIApplication app, RunLog log)
+        {
+            try
+            {
+                HelpPanel.Current?.Follow(app, Name);
+            }
+            catch (Exception ex)
+            {
+                log.Warning($"Help panel: {ex.Message}");
             }
         }
     }

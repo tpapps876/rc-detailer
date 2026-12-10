@@ -58,15 +58,17 @@ revit/RcDetailer.Revit/  C# Revit 2025+ add-in (.NET 8): thin host over rcd_capi
   Exchange/              DTOs mirroring the JSON schemas
   RevitIO/               Revit → model (ConcreteExporter; linked models → obstructions, ObstructionExporter), result → Rebar updated in place (RebarWriter), pour cuts → parts (PartsWriter), findings → `RCD Clashes` 3D view (ClashHighlighter), drawing set → sheets/section views (SheetWriter), edited rebar → bar overrides (EditReader), extensible storage (ProjectStore)
   Native/Engine          the one way commands run the engine: DTOs in/out, engine log into the run log
-  Commands/              RcdCommand (base: run log, failure dialog), Detail rebar, Make parts, Make sheets, Pours, Load pours, Set junction, Reset bars, Approve clashes, Standard, Export model, Report issue, Open logs
+  Commands/              RcdCommand (base: run log, failure dialog), Detail rebar, Make parts, Make sheets, Pours, Load pours, Set junction, Reset bars, Approve clashes, Standard, Export model, Report issue, Open logs, Help
   Diagnostics/           Revit-free: RunLog (per-run log file), IssueReport (report bundle zip, prefilled GitHub issue link)
+  Help/                  Revit-free help content: HelpGuide (guide.json contents, command → page, link resolution, search), HelpMarkdown (Markdig dialect, heading ids), IHelpSource (embedded resources / folder)
   Resources/Icons/       ribbon icons: SVG sources, embedded 16/32 px PNGs made by tools/guide-images
+  UI/Help/               help panel: HelpPanel (Revit dockable pane provider), HelpPane (WPF: toolbar, contents/search list, page), HelpDocumentRenderer (Markdown → FlowDocument)
   UI/                    WinForms dialogs (StandardForm: standard switches, middle state = engine default; PourEditorForm: recipe steps + engine preview; Prompt), ReportDialog (result / failure dialogs with "Report this problem")
 revit/RcDetailer.Revit.Tests/  xunit tests of the add-in's Revit-free code (net8.0, no Revit or Windows needed)
 tools/ifc2rcd/           IFC → rcd.model/1 importer (Python, IfcOpenShell), fixture builder and tests
-tools/guide-images/      ribbon icon PNGs and the Revit guide's illustrations, from real engine runs of small test models (Node, Playwright)
+tools/guide-images/      ribbon icon PNGs and the help's illustrations, from real engine runs of small test models (Node, Playwright)
 docs/exchange-format.md  the engine ↔ host contract
-docs/revit-addin-guide.md  build, install and first test of the Revit add-in, with an illustration of every button
+docs/user-guide/         the user help (Markdown + guide.json + images): install, first test, every button; embedded in the add-in and shown in its help panel
 examples/                rcd_examples: sample models (stand-ins for IFC import)
 project/                 rcd_project: SQLite project file (rcd.project/1): the model document plus the history of runs
                          (open finding keys, bar id/mark/pour/signature per run); compareRuns lists bars added /
@@ -104,6 +106,14 @@ core LogStage / Logger ──► LogSink (front end's) ──► rcd_capi: rcd.l
 - **Stages are RAII.** `LogStage` writes `done` with the elapsed time when a stage ends, or `failed` at ERROR when it is left by an exception, without catching it. Each member is its own stage (`detail column C1`), so a crash names the member.
 - **The log is not the result.** Detailing problems stay `Issue`s in `rcd.result/1`; the log says what the run did. It crosses the C API as `rcd.log/1` (`rcd_run_with_log`), returned on failure too.
 - **Revit:** every command derives from `RcdCommand`, which opens a `RunLog` (one line per event, tagged with a run id, in a daily file kept 30 days) and logs Revit / add-in / engine versions, warnings, the engine log and any exception with its stack. Failures and result dialogs offer **Report this problem**; the ribbon's Support panel has **Report issue** (for wrong results without an error) and **Open logs**.
+
+## User help
+
+- **One source, shipped with the build.** The help is Markdown in `docs/user-guide/` (readable on GitHub), with `guide.json` for the contents order and each command's page. The add-in embeds it (`RcDetailer.Revit.Guide/<path>` resources), so every build carries the help for its own version and it works offline. No website.
+- **Content and display are separate.** `Help/` (Revit- and WPF-free, tested) loads pages, resolves links, searches and maps commands to pages. `UI/Help/` only displays: `HelpPanel` registers a Revit dockable pane at startup; `HelpPane` is plain WPF; `HelpDocumentRenderer` turns Markdig's syntax tree into a FlowDocument.
+- **Help follows the user.** `RcdCommand` turns an open help panel to the running command's page (`guide.json` `commands`). Revit's F1 contextual help can only open a URL or CHM file, so it is not used. `HelpPanel.Current` is the one object kept from startup, because Revit creates commands itself.
+- **Accessible.** System font, size and colours (follows text scaling and high contrast), keyboard shortcuts, heading levels and picture alt text exposed to screen readers, zoom with Ctrl+wheel. Tests fail if a command has no page, or a link, anchor, picture or alt text is missing, or heading levels skip.
+- **Kept current.** Every user-facing PR updates the matching page and `whats-new.md` (rule in CLAUDE.md).
 - **Reports need no credentials in the add-in.** `IssueReport` writes a zip (report, this run's log, today's log, the last model sent to the engine) to `%LOCALAPPDATA%\RcDetailer\reports`, opens its folder, and opens a GitHub new-issue page with title, environment and the last log lines filled in (label `revit-report`, URL kept under 7 KB). The user drags the zip in and submits. Trade-off: one click and a drag per report, instead of a silent upload, which would need a token in the add-in or a relay service to hold it.
 
 ## Data flow (engine)

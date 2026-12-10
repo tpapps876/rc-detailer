@@ -15,4 +15,5 @@ Standing rule from Tom: code must always be well architected and structured.
 - Units are millimetres and MPa throughout.
 - Add-in tests (Revit-free code, any OS): `dotnet test revit/RcDetailer.Revit.Tests`.
 - Log through `rcd::Logger` / `LogStage` (core) and `RunLog` (Revit); never write files or use a global logger in `core/`.
+- Every PR that changes what a user sees updates the matching page in `docs/user-guide/` and adds a line to `docs/user-guide/whats-new.md`. A new command also needs a `commands` entry in `docs/user-guide/guide.json` (the add-in tests check this).
 - IFC importer tests: `cd tools/ifc2rcd && RCD_BIN=../../build/rcd python -m unittest test_ifc2rcd` (needs `pip install ifcopenshell`).
