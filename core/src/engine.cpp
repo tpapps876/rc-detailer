@@ -8,6 +8,7 @@
 #include "rcd/checks/bar_checks.hpp"
 #include "rcd/checks/clash.hpp"
 #include "rcd/checks/cover.hpp"
+#include "rcd/checks/lap_checks.hpp"
 #include "rcd/detailing/beam_detailer.hpp"
 #include "rcd/detailing/clash_resolver.hpp"
 #include "rcd/detailing/column_detailer.hpp"
@@ -212,6 +213,7 @@ DetailingRun runDetailing(const Model& input, const Logger& log) {
         appendIssues(run.issues, checks::keepOutClashes(run.bars, keepOuts));
         appendIssues(run.issues, checks::barClashes(run.bars, model.clashRules.barTolerance));
         appendIssues(run.issues, checks::concreteCover(run.bars, concrete, covers));
+        appendIssues(run.issues, checks::lapFit(run.bars));
         checks::applyApprovals(run.issues, model.clashRules.approved);
         checks::trackFindings(run.issues, model.clashRules.previousKeys);
         appendIssues(run.issues, checks::stockLength(run.bars, model.standard.stockLength));

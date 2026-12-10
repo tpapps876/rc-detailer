@@ -22,9 +22,26 @@ const Pour* supportPourBelow(double x, double y, double zBase, const std::vector
 }
 
 double startLevel(double x, double y, double zBase, double zTop, const std::vector<Pour>& pours) {
-    const Pour* base = supportPourBelow(x, y, zBase, pours);
-    const auto top = base ? base->solid.topAt(x, y) : std::nullopt;
-    return top && *top > zBase && *top < zTop - kEps ? *top : zBase;
+    // Climb through the support concrete cast at the member's foot (a kicker cast with the base,
+    // a ground slab cast round it first), owned by that pour (no earlier pour casts it).
+    double start = zBase;
+    for (bool raised = true; raised;) {
+        raised = false;
+        const Vec3 above{x, y, start + 2 * kEps};
+        for (const auto& p : pours) {
+            if (!isSupportPour(p) || !p.solid.contains(above)) continue;
+            const auto top = p.solid.topAt(x, y);
+            if (!top || *top <= start + kEps || *top >= zTop - kEps) continue;
+            const bool ownedEarlier = std::any_of(pours.begin(), pours.end(), [&](const Pour& q) {
+                return q.sequence < p.sequence && q.solid.contains(above);
+            });
+            if (ownedEarlier) continue;
+            start = *top;
+            raised = true;
+            break;
+        }
+    }
+    return start;
 }
 
 std::vector<double> spliceLevelsAt(double x, double y, double zBase, double zTop, const std::vector<Pour>& pours) {

@@ -39,6 +39,7 @@ core/                    rcd_core: the engine (no I/O)
     detailing/vertical_runs.hpp    splice levels and starter pour for vertical bars (columns, walls)
     checks/bar_checks.hpp          checks on every bar (stock length)
     checks/clash.hpp           clashes: bars vs keep-outs (cast-ins, obstructions), bar vs bar (segment distance < sum of radii)
+    checks/lap_checks.hpp      joint checks: laps that do not fit between joints (three bars at a section, a bar inside its lap)
     checks/cover.hpp           bar vs concrete: bars outside the cast concrete (pours less openings), cover below EC2 c_nom - 10 mm
     detailing/junctions.hpp    where members meet: slab top mat over beams/columns, slab free edges
     detailing/openings.hpp     openings in walls/slabs: bars cut at cover, trimmers, corner diagonals, wall U-bars
@@ -210,7 +211,8 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 
 ### Laps follow pours, not elements
 - Column splice levels = the column base + the top of every Foundation/Horizontal pour the column passes through, where that pour actually casts the concrete at the column (a ground slab poured later round the column is not a splice).
-- Kickers: where the member's foot is cast with the support pour below (a kicker, or a base the member is modelled into), its bars start at that pour's top (`startLevel`): starters lap above the kicker. Same for walls.
+- Kickers: where the member's foot is cast with a support pour (a kicker cast with the base, a ground slab cast round it first, a base it is modelled into), its bars start at the top of that concrete (`startLevel`, climbing through each support pour that owns the foot): starters lap above the kicker. Same for walls.
+- Joint checks (`checks::lapFit`, after marks): a lift or bay shorter than the lap makes three coaxial bars of one member overlap (`lapfit:<a>|<b>|<c>`), and a stretch after a joint shorter than the lap leaves a bar wholly inside the one it laps with (`lapinside:<inner>|<outer>`). Warnings with bars and place, tracked and approvable like clashes. Not checked: lap stagger (every lap is sized as 100% lapped, EC2 8.7.2(4) for one layer) and joints in high-shear zones (needs member actions).
 - Horizontal runs (beams; slabs and walls next) are split where ownership changes along the run: the earlier pour's bars project by the lap, the later pour's bars start at the joint (`bar_runs`).
 - Lap bond conditions follow EC2 Fig. 8.2 (top bars in deep sections use poor bond).
 - Edit the pours and the laps, starters and BBS batches move with them.

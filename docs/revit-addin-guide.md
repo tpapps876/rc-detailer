@@ -167,7 +167,7 @@ The add-in writes **into the Revit project**, plus its own log and report files.
 |---|---|
 | Rebar | Revit Rebar elements, Mark = bar mark, Comments = `Pour: <id>` |
 | Run summary, warnings, failed bars | The *RC Detailer* dialog after **Detail rebar** (first 20 failed bars listed as `[FAILED]`) |
-| Clash and cover findings | Rebar selected after the run, and shown red/orange in the 3D view `RCD Clashes` |
+| Clash, cover and lap-fit findings | Rebar selected after the run, and shown red/orange in the 3D view `RCD Clashes`. *Lap does not fit between joints* means a lift or bay is shorter than the lap: move the joint in **Pours** (or approve it if you will use couplers) |
 | Sheets and views | `RCD-<id>` sheets, `RCD <view>` views (**Make sheets**) |
 | Pour recipe, standard, overrides, run state | Extensible storage inside the `.rvt` (saved with the project) |
 | Model JSON | The file you choose in **Export model** |

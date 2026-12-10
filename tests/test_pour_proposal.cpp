@@ -137,6 +137,11 @@ TEST_CASE("proposePours: the examples detail with the proposed recipe") {
         CHECK(std::none_of(run.issues.begin(), run.issues.end(),
                            [](const Issue& i) { return i.severity == Severity::Error; }));
     }
+    // Two storey column: its foot (0..275) is cast with the ground slab and kicker, so its bars
+    // start at 275, and splice again on the L1 kicker at 3075.
+    auto column = examples::twoStoreyColumn();
+    column.pourRecipe = proposePours(column);
+    CHECK(runDetailing(column).members.at("C1").spliceLevels == (std::vector<double>{275, 3075}));
     // Wall W1 on strip footing F1 (top 0): its verticals start on the 75 mm kicker.
     auto wall = examples::wallSlab();
     wall.pourRecipe = proposePours(wall);

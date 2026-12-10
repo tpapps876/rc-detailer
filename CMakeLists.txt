@@ -28,6 +28,7 @@ add_library(rcd_core
   core/src/checks/bar_checks.cpp
   core/src/checks/clash.cpp
   core/src/checks/cover.cpp
+  core/src/checks/lap_checks.cpp
   core/src/hosting/export_host.cpp
   core/src/hosting/pour_relations.cpp
   core/src/hosting/pour_builder.cpp
@@ -140,6 +141,7 @@ if(BUILD_TESTING)
     tests/test_codes.cpp
     tests/test_hosting.cpp
     tests/test_pour_proposal.cpp
+    tests/test_lap_checks.cpp
     tests/test_column.cpp
     tests/test_exchange.cpp
     tests/test_grouping.cpp

@@ -15,8 +15,9 @@ bool isSupportPour(const Pour& p);
 // it (the member's foot cast with it: a kicker, or a base the member is modelled into).
 const Pour* supportPourBelow(double x, double y, double zBase, const std::vector<Pour>& pours);
 
-// Where the member's own bars start: zBase, or the top of the support pour below where that is
-// higher (the top of a kicker cast with the base or floor), if still below zTop.
+// Where the member's own bars start: zBase, raised to the top of any support pour that casts the
+// member's foot (a kicker cast with the base or floor, a ground slab cast round it first), while
+// below zTop.
 double startLevel(double x, double y, double zBase, double zTop, const std::vector<Pour>& pours);
 
 // startLevel, plus the top of every support pour at (x, y) strictly between it and zTop where that
