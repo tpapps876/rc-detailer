@@ -58,6 +58,7 @@ revit/RcDetailer.Revit/  C# Revit 2025+ add-in (.NET 8): thin host over rcd_capi
   UI/                    WinForms dialogs (StandardForm: standard switches, middle state = engine default; PourEditorForm: recipe steps + engine preview; Prompt)
 tools/ifc2rcd/           IFC → rcd.model/1 importer (Python, IfcOpenShell), fixture builder and tests
 docs/exchange-format.md  the engine ↔ host contract
+docs/revit-addin-guide.md  build, install and first test of the Revit add-in
 examples/                rcd_examples: sample models (stand-ins for IFC import)
 project/                 rcd_project: SQLite project file (rcd.project/1): the model document plus the history of runs
                          (open finding keys, bar id/mark/pour/signature per run); compareRuns lists bars added /
