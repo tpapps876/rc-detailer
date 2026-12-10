@@ -239,7 +239,7 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
     if (base) {
         const double footZ = *base->solid.bottomAt(mid.x, mid.y) + st.foundationBottomCover +
                              st.foundationMatAllowance + V.dia / 2.0;
-        const double topZ = f.z0 + out.lapVertical;
+        const double topZ = out.spliceLevels.front() + out.lapVertical;  // above a kicker cast with the base
         const double foot = std::max(st.starterFootMin, st.starterFootFactor * V.dia);
         for (double v : faces)
             for (double u : uPositions) {

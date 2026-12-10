@@ -8,6 +8,7 @@
 #include "rcd/checks/bar_checks.hpp"
 #include "rcd/checks/clash.hpp"
 #include "rcd/checks/cover.hpp"
+#include "rcd/checks/lap_checks.hpp"
 #include "rcd/detailing/beam_detailer.hpp"
 #include "rcd/detailing/clash_resolver.hpp"
 #include "rcd/detailing/column_detailer.hpp"
@@ -19,6 +20,7 @@
 #include "rcd/hosting/export_host.hpp"
 #include "rcd/hosting/pour_builder.hpp"
 #include "rcd/hosting/pour_hosting.hpp"
+#include "rcd/hosting/pour_proposal.hpp"
 #include "rcd/hosting/pour_relations.hpp"
 
 namespace rcd {
@@ -211,6 +213,7 @@ DetailingRun runDetailing(const Model& input, const Logger& log) {
         appendIssues(run.issues, checks::keepOutClashes(run.bars, keepOuts));
         appendIssues(run.issues, checks::barClashes(run.bars, model.clashRules.barTolerance));
         appendIssues(run.issues, checks::concreteCover(run.bars, concrete, covers));
+        appendIssues(run.issues, checks::lapFit(run.bars));
         checks::applyApprovals(run.issues, model.clashRules.approved);
         checks::trackFindings(run.issues, model.clashRules.previousKeys);
         appendIssues(run.issues, checks::stockLength(run.bars, model.standard.stockLength));
@@ -223,6 +226,13 @@ DetailingRun runDetailing(const Model& input, const Logger& log) {
     log.info("run", count(run.bars, "bars") + ", issues: " + bySeverity(Severity::Error) + " errors, " +
                         bySeverity(Severity::Warning) + " warnings, " + bySeverity(Severity::Info) + " info");
     return run;
+}
+
+std::vector<PourOp> proposePours(const Model& model, const Logger& log) {
+    LogStage stage(log, "propose pours");
+    auto recipe = hosting::proposePours(model.elements, hosting::PourRules::from(model.standard));
+    log.info(stage.name(), std::to_string(model.elements.size()) + " elements, " + std::to_string(recipe.size()) + " steps");
+    return recipe;
 }
 
 }  // namespace rcd

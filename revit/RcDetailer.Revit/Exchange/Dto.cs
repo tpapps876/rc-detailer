@@ -486,6 +486,13 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("records")] public List<LogRecordDto> Records { get; set; } = new();
     }
 
+    /// <summary>A proposed pour recipe (rcd.recipe/1, from rcd_propose_pours).</summary>
+    public sealed class RecipeDto
+    {
+        [JsonPropertyName("schema")] public string Schema { get; set; } = "";
+        [JsonPropertyName("pourRecipe")] public JsonArray PourRecipe { get; set; } = new();
+    }
+
     public static class Json
     {
         public static readonly JsonSerializerOptions Options = new()
@@ -500,6 +507,9 @@ namespace RcDetailer.Revit.Exchange
             JsonSerializer.Deserialize<ResultDto>(json, Options) ?? new ResultDto();
 
         public static ModelDto? ReadModel(string json) => JsonSerializer.Deserialize<ModelDto>(json, Options);
+
+        public static RecipeDto ReadRecipe(string json) =>
+            JsonSerializer.Deserialize<RecipeDto>(json, Options) ?? new RecipeDto();
 
         public static LogDto ReadLog(string json) =>
             JsonSerializer.Deserialize<LogDto>(json, Options) ?? new LogDto();

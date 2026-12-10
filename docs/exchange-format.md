@@ -1,6 +1,6 @@
 # Exchange format
 
-The engine talks to Revit (and any other host) only through two JSON documents, plus the engine's log of each run.
+The engine talks to Revit (and any other host) only through two JSON documents, plus the engine's log of each run and, on request, a proposed pour recipe.
 Units are millimetres. Schemas are versioned; breaking changes bump the number.
 
 ```
@@ -27,7 +27,7 @@ Revit add-in ──rcd.model/1──► rcd_capi.dll (rcd_run) ──rcd.result/
 | `barOverrides[]` | The engineer's edits to generated bars, replayed every run (straight after detailing): `bar` (bar id), `edit` (`remove` / `move` / `diameter`), `offset` [x, y, z] mm (move: the whole bar), `dia` (diameter: a BS 8666 size; required), `note`. Moved and resized bars are not moved by the clash resolver. An override whose bar is no longer generated is reported (WARNING, stale). Revit reads them back from edited rebar. |
 | `openings[]` | Holes through walls/slabs: `id`, `element` (the wall or slab element), `box`, `externalId`. Bars stop at cover from the opening; trimmers replace the cut bars (half each side, opening + 2 lbd long). |
 | `clashRules` | Optional: `barTolerance` (mm overlap counted as touching, default 0.5), `castInClearance` (mm, default 0), `obstructionClearance` (mm from bar surface to obstructions, default 0), `approved[]` {`key`, `note`}: findings accepted by the engineer, reported as INFO "Approved: ..."; approvals matching nothing are reported; `previousKeys[]`: the last run's `openFindingKeys`, written back by the host so findings are marked new / active / resolved. Kept with the pour recipe. |
-| `standard` | Optional company standard overrides (`lapRounding`, `lengthRounding`, `starterFootMin`, `openingDiagonals`, `wallOpeningUBars` (default true), `wallCornerUBars` (default false), `autoResolveClashes` (default true), `maxLinkShift` (mm, default 50), `crankClashes` (default true), `crankSlope` (default 6), ...). Missing/null = defaults. |
+| `standard` | Optional company standard overrides (`lapRounding`, `lengthRounding`, `starterFootMin`, `openingDiagonals`, `wallOpeningUBars` (default true), `wallCornerUBars` (default false), `autoResolveClashes` (default true), `maxLinkShift` (mm, default 50), `crankClashes` (default true), `crankSlope` (default 6), `kickerHeight` (mm, default 75; 0 = none) and `maxWallLift` (mm, default 3500) for proposed pours, ...). Missing/null = defaults. |
 
 ### Pour operations
 Every element starts as its own pour (pour id = element id). Then, in order:
@@ -53,7 +53,7 @@ Every element starts as its own pour (pour id = element id). Then, in order:
 | `castIns[]` | As in the model, with `pour` = the pour it is cast in (earliest pour it sits in or touches) |
 | `bars[]` | `id` (stable), `mark`, `member`, `role` (`main`/`starter`/`link`), `dia`, `count`, `shape` {`code`, `A`..`E`}, `length`, `path[]` (centreline points), `hostPour`, `pours[]`, `projections[]` {`pour`, `length`}, `exportHost` {`elementId`, `externalId`}, `typical` (the representative bar of its member/mark/pour set, drawn in Typical views), `range` (on a representative whose set has 2+ bars: `count` and the range line `from` / `to`, bar midpoints, drawn in BarRange views), `edited` (true only on a bar a `barOverrides` move or diameter applied to), `signature` (16 hex digits; changes only when dia, role, host pour, export host or path (0.1 mm) change: hosts keep rebar whose signature is unchanged) |
 | `partCuts[]` | Elements the pours cut: `element`, `externalId`, `box`, `cuts[]` {`axis`, `at`, `extent` (bounds of the cut face; flat on an axis plane)} or, for a raking joint, {`axis`: `tilted`, `plane`, `extent`}, `signature` (hash of the cuts; changes when they do): where to divide the element into per-pour pieces (Revit parts) |
-| `issues[]` | `severity` (`INFO`/`WARNING`/`ERROR`), `member`, `message`; clash and cover findings add `bars[]` (bar ids involved; a clash: both), `at` (worst location, mm) and `key` (stable id to approve it: `bar:<mark>\|<mark>`, `castin:<item>\|<mark>`, `obstruction:<id>\|<mark>`, `cover:<mark>`, `outside:<mark>`), `status` (`new` / `active` against `clashRules.previousKeys`; `resolved` on the INFO entry for a finding that has gone) |
+| `issues[]` | `severity` (`INFO`/`WARNING`/`ERROR`), `member`, `message`; clash and cover findings add `bars[]` (bar ids involved; a clash: both), `at` (worst location, mm) and `key` (stable id to approve it: `bar:<mark>\|<mark>`, `castin:<item>\|<mark>`, `obstruction:<id>\|<mark>`, `cover:<mark>`, `outside:<mark>`, `lapfit:<a>\|<b>\|<c>` (lap does not fit between joints), `lapinside:<inner>\|<outer>`), `status` (`new` / `active` against `clashRules.previousKeys`; `resolved` on the INFO entry for a finding that has gone) |
 | `openFindingKeys[]` | Keys of the open (unapproved) clash / cover findings: store as `clashRules.previousKeys` for the next run |
 | `schedule[]` | BS 8666 rows grouped by pour |
 | `members` | Per member: `lapLength`, `spliceLevels` |
@@ -64,6 +64,15 @@ Every element starts as its own pour (pour id = element id). Then, in order:
 Revit needs one host element per bar. The engine picks it (`exportHost`):
 the source elements of the bar's **host pour**, the one holding most of the bar, with the bar's own member element winning ties.
 So a starter cast in the base is hosted on the foundation, and a column link inside slab concrete stays on the column.
+
+## `rcd.recipe/1` (engine → host, proposed pours)
+
+The engine's proposed pour recipe for a model's elements (`rcd_propose_pours`), for the host to show, edit and store as the model's `pourRecipe`. The model's own recipe is ignored.
+
+| Field | Meaning |
+|---|---|
+| `schema` | `rcd.recipe/1` |
+| `pourRecipe[]` | Pour operations, exactly as in `rcd.model/1`: splits of columns and walls (at floor / base soffits, kicker tops and equal wall lifts), combines (each floor with the nodes and kickers cast with it; each base with its kickers), renames (`C1 lift 1 (+275 to +2750)`, `Floor 2 (+3000)`, `Base F1`), then a `sequence` for every pour, by level. Rules: ARCHITECTURE.md, "Proposed pours". |
 
 ## `rcd.log/1` (engine → host, diagnostics)
 
@@ -76,5 +85,6 @@ The engine's log of one run, for the host's own log file and issue reports. Not 
 ## C API (`capi/include/rcd_capi.h`)
 - `int rcd_run(const char* model_json, char** result_json)`: returns `RCD_OK` or an error code; `result_json` is the result or `{"error": "..."}`.
 - `int rcd_run_with_log(const char* model_json, char** result_json, char** log_json)`: as `rcd_run`; when `log_json` is not null it is set to an `rcd.log/1` document, on success and on failure. The Revit add-in uses this.
+- `int rcd_propose_pours(const char* model_json, char** recipe_json, char** log_json)`: `recipe_json` is an `rcd.recipe/1` document or `{"error": "..."}`; `log_json` (may be null) as for `rcd_run_with_log`. The pour editor's **Propose** button uses this.
 - `char* rcd_example_model(void)`, `const char* rcd_version(void)`, `void rcd_free(char*)`.
 - Strings are UTF-8; always free returned strings with `rcd_free`.
