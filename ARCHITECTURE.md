@@ -58,10 +58,13 @@ revit/RcDetailer.Revit/  C# Revit 2025+ add-in (.NET 8): thin host over rcd_capi
   Native/Engine          the one way commands run the engine: DTOs in/out, engine log into the run log
   Commands/              RcdCommand (base: run log, failure dialog), Detail rebar, Make parts, Make sheets, Pours, Load pours, Set junction, Reset bars, Approve clashes, Standard, Export model, Report issue, Open logs
   Diagnostics/           Revit-free: RunLog (per-run log file), IssueReport (report bundle zip, prefilled GitHub issue link)
+  Resources/Icons/       ribbon icons: SVG sources, embedded 16/32 px PNGs made by tools/guide-images
   UI/                    WinForms dialogs (StandardForm: standard switches, middle state = engine default; PourEditorForm: recipe steps + engine preview; Prompt), ReportDialog (result / failure dialogs with "Report this problem")
 revit/RcDetailer.Revit.Tests/  xunit tests of the add-in's Revit-free code (net8.0, no Revit or Windows needed)
 tools/ifc2rcd/           IFC → rcd.model/1 importer (Python, IfcOpenShell), fixture builder and tests
+tools/guide-images/      ribbon icon PNGs and the Revit guide's illustrations, from real engine runs of small test models (Node, Playwright)
 docs/exchange-format.md  the engine ↔ host contract
+docs/revit-addin-guide.md  build, install and first test of the Revit add-in, with an illustration of every button
 examples/                rcd_examples: sample models (stand-ins for IFC import)
 project/                 rcd_project: SQLite project file (rcd.project/1): the model document plus the history of runs
                          (open finding keys, bar id/mark/pour/signature per run); compareRuns lists bars added /

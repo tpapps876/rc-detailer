@@ -80,7 +80,7 @@ cmake -S . -B build -DRCD_WITH_PROJECT=OFF && cmake --build build --config Relea
 dotnet build revit\RcDetailer.Revit\RcDetailer.Revit.csproj -c Release
 ```
 
-Copy `RcDetailer.addin` and the contents of `revit\RcDetailer.Revit\bin\Release\net8.0-windows\` (including `rcd_capi.dll`) to `%APPDATA%\Autodesk\Revit\Addins\2025\`. CI also publishes the built add-in as an artifact.
+Copy `RcDetailer.addin` and the contents of `revit\RcDetailer.Revit\bin\Release\net8.0-windows\` (including `rcd_capi.dll`) to `%APPDATA%\Autodesk\Revit\Addins\2025\`. CI also publishes the built add-in as an artifact. Step-by-step build, install and first test: [docs/revit-addin-guide.md](docs/revit-addin-guide.md).
 
 Ribbon tab **RC Detailer**:
 - **Detail rebar:** exports concrete, runs the engine, creates Rebar and updates it in place on re-runs (unchanged rebar is kept, changed replaced, removed deleted); hosts on parts where Make parts has divided the element. Rebar in clash or cover findings is selected and shown red in the `RCD Clashes` 3D view. Edits made to our rebar in Revit are kept: a moved bar (whole-bar move), a changed bar size and a deleted bar become bar overrides, stored with the recipe and replayed by the engine on every run.
