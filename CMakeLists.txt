@@ -22,6 +22,7 @@ add_library(rcd_core
   core/src/geometry.cpp
   core/src/model.cpp
   core/src/engine.cpp
+  core/src/log.cpp
   core/src/codes/ec2.cpp
   core/src/codes/bs8666.cpp
   core/src/checks/bar_checks.cpp
@@ -150,6 +151,7 @@ if(BUILD_TESTING)
     tests/test_zones.cpp
     tests/test_overrides.cpp
     tests/test_sheets.cpp
+    tests/test_log.cpp
   )
   target_include_directories(rcd_tests PRIVATE tests)
   target_link_libraries(rcd_tests PRIVATE rcd_exchange rcd_examples rcd_capi nlohmann_json::nlohmann_json)

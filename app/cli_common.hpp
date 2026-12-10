@@ -18,7 +18,7 @@ Model readModel(const std::string& modelText);
 // Built-in example model by name (column, beam, wall); throws for anything else.
 Model example(const std::string& name);
 
-// Runs `model` and writes result.json, schedule, pour cards, elevations, pour views and sheets
+// Runs `model` and writes result.json, run.log (the engine log), schedule, pour cards, elevations, pour views and sheets
 // to `outDir`. `modelText` is the model document (empty for an example): its presentation and
 // drawing set are used. Prints pour cards and issues; returns the run.
 DetailingRun runAndWrite(const Model& model, const std::string& modelText, const std::filesystem::path& outDir,

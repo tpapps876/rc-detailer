@@ -4,6 +4,7 @@
 //
 //   rcd.model/1  : elements (with Revit UniqueId), pour recipe, members, standard
 //   rcd.result/1 : pours, bars (path, shape, host pour, export host), issues, BBS
+//   rcd.log/1    : the engine's log of one run (stages, counts, timings, failures)
 //
 // See docs/exchange-format.md for the field-by-field description.
 #include <functional>
@@ -20,6 +21,7 @@ namespace rcd::exchange {
 
 inline constexpr const char* kModelSchema = "rcd.model/1";
 inline constexpr const char* kResultSchema = "rcd.result/1";
+inline constexpr const char* kLogSchema = "rcd.log/1";
 
 struct FormatError : std::runtime_error {
     using std::runtime_error::runtime_error;
@@ -65,6 +67,10 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
                          const io::PresentationSettings& presentation);
 
 // Convenience: model JSON in, result JSON out. Throws FormatError / std::invalid_argument.
-std::string runFromJson(const std::string& modelJson);
+// `log` gets the parse, the engine's stages (see runDetailing) and the result writing.
+std::string runFromJson(const std::string& modelJson, const Logger& log = {});
+
+// An rcd.log/1 document of the records, in order.
+std::string logToJson(const std::vector<LogRecord>& records);
 
 }  // namespace rcd::exchange

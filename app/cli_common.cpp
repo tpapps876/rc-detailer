@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -66,6 +67,25 @@ Model example(const std::string& name) {
     throw std::runtime_error("Unknown example: " + name + " (column, beam, wall)");
 }
 
+namespace {
+
+// Writes each engine log record as a line as it arrives, so a run that throws still leaves
+// the stages up to the failure in run.log.
+class StreamSink final : public LogSink {
+public:
+    explicit StreamSink(std::ostream& out) : out_(out) {}
+    void write(const LogRecord& r) override {
+        out_ << toString(r.level) << ' ' << r.stage << ": " << r.message;
+        if (r.durationMs) out_ << " (" << std::fixed << std::setprecision(1) << *r.durationMs << " ms)";
+        out_ << '\n' << std::flush;
+    }
+
+private:
+    std::ostream& out_;
+};
+
+}  // namespace
+
 DetailingRun runAndWrite(const Model& input, const std::string& modelText, const fs::path& outDir,
                          const std::string& styleOverride) {
     const Model model = normalised(input);  // what the run details (wall legs, round columns)
@@ -76,10 +96,12 @@ DetailingRun runAndWrite(const Model& input, const std::string& modelText, const
         if (!s) throw std::runtime_error("Unknown style: " + styleOverride + " (AllBars, SingleLine, Typical)");
         presentation.project = *s;
     }
-    DetailingRun run = runDetailing(model);
+    fs::create_directories(outDir);
+    std::ofstream logFile(outDir / "run.log");
+    StreamSink logSink(logFile);
+    DetailingRun run = runDetailing(model, Logger(logSink));
     const auto rows = io::buildSchedule(run, model.standard.lengthRounding);
 
-    fs::create_directories(outDir);
     {
         std::ostringstream s;
         io::writeScheduleCsv(s, rows);
@@ -124,7 +146,7 @@ DetailingRun runAndWrite(const Model& input, const std::string& modelText, const
 
     io::writePourCards(std::cout, run, rows);
     io::writeIssues(std::cout, run.issues);
-    std::cout << "\nWrote result.json, schedule.csv, pour_cards.txt, elevation, pour view and sheet SVGs, sheets.pdf to "
+    std::cout << "\nWrote result.json, run.log, schedule.csv, pour_cards.txt, elevation, pour view and sheet SVGs, sheets.pdf to "
               << outDir << "\n";
     return run;
 }

@@ -94,6 +94,12 @@ Ribbon tab **RC Detailer**:
 - **Standard:** company-standard switches (opening diagonals and U-bars, corner U-bars, clash fixing and cranks, shift limits); stored with the recipe; middle state / blank keeps the engine default.
 - **Export model:** writes the model as JSON for the CLI.
 
+Panel **Support**:
+- **Report issue:** for a problem without an error message (wrong bars, a missing view). Asks for one line, runs the engine on the current model, writes a report file and opens a prefilled GitHub issue; drag the report file (its folder opens) into the issue and submit.
+- **Open logs:** opens `%LOCALAPPDATA%\RcDetailer\logs`. Every command run is logged there (one file per day, kept 30 days): Revit, add-in and engine versions, warnings, the engine's stages and timings, and any error with its stack trace.
+
+When a command fails, its dialog shows the error and offers **Report this problem** (same as Report issue, with the error and stack trace filled in); result dialogs offer it too. The CLI writes the engine log to `run.log` in the output folder.
+
 Cast-ins come from structural connection plates/anchors, and from generic models or specialty equipment with a text parameter `RCD Cast In` (`BasePlate`, `HoldingDownBolt`, `Anchor`, `Sleeve`, `Duct`, `Other`).
 
 Detailing zones are generic models with a text parameter `RCD Zone Layer` (`B1`, `B2`, `T1`, `T2`) plus `RCD Zone Mode` (`replace` / `add`), `RCD Zone Dia`, `RCD Zone Spacing` and `RCD Zone Priority`; the zone is the element's box. In IFC, use an `RCD_Zone` property set with the same fields (`Layer`, `Mode`, `Dia`, `Spacing`, `Priority`).

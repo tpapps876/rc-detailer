@@ -52,6 +52,16 @@ jobs:
           name: RcDetailer.Revit
           path: revit/RcDetailer.Revit/bin/Release/net8.0-windows/
 
+  addin-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Test add-in diagnostics (Revit-free)
+        run: dotnet test revit/RcDetailer.Revit.Tests/RcDetailer.Revit.Tests.csproj
+
   occt:
     runs-on: ubuntu-latest
     steps:

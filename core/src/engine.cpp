@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iterator>
 #include <map>
+#include <string>
 
 #include "rcd/checks/bar_checks.hpp"
 #include "rcd/checks/clash.hpp"
@@ -44,6 +45,15 @@ std::map<std::string, double> nominalCovers(const Model& model) {
     return covers;
 }
 
+template <class T>
+std::string count(const std::vector<T>& v, const char* what) {
+    return std::to_string(v.size()) + " " + what;
+}
+
+void appendIssues(std::vector<Issue>& to, std::vector<Issue> from) {
+    to.insert(to.end(), std::make_move_iterator(from.begin()), std::make_move_iterator(from.end()));
+}
+
 }  // namespace
 
 Model normalised(const Model& in) {
@@ -76,108 +86,142 @@ Model normalised(const Model& in) {
     return m;
 }
 
-DetailingRun runDetailing(const Model& input) {
-    const Model model = normalised(input);
+DetailingRun runDetailing(const Model& input, const Logger& log) {
+    const LogStage whole(log, "run");
+    log.info("run", count(input.elements, "elements") + ", " + count(input.columns, "columns") + ", " +
+                        count(input.beams, "beams") + ", " + count(input.slabs, "slabs") + ", " +
+                        count(input.walls, "walls") + ", " + count(input.pourRecipe, "pour operations"));
+    const Model model = [&] {
+        const LogStage stage(log, "normalise", LogLevel::Debug);
+        return normalised(input);
+    }();
     DetailingRun run;
     run.elements = model.elements;
     {
+        const LogStage stage(log, "pours");
         hosting::PourBuilder pb(model.elements);
         for (const auto& op : model.pourRecipe) pb.apply(op);
         run.pours = pb.build();
         run.issues = pb.overlaps();
+        log.info("pours", count(run.pours, "pours"));
     }
 
-    {
-        auto overrideIssues = detailing::checkJunctionOverrides(model);
-        run.issues.insert(run.issues.end(), overrideIssues.begin(), overrideIssues.end());
-    }
+    appendIssues(run.issues, detailing::checkJunctionOverrides(model));
 
-    // 1. Generate bars per member (rules only; no hosting yet).
+    // 1. Generate bars per member (rules only; no hosting yet). Each member is its own stage,
+    //    so a failure names it.
+    const auto detailed = [&](const std::string& kind, const std::string& id, auto&& detailOne) {
+        const LogStage stage(log, "detail " + kind + " " + id, LogLevel::Debug);
+        const auto before = run.bars.size();
+        detailOne();
+        log.debug(stage.name(), std::to_string(run.bars.size() - before) + " bars");
+    };
     for (const auto& c : model.columns) {
-        const auto& [col, design] = c;
-        const auto ctx = detailing::columnContext(c, model);
-        auto detail = detailing::detailColumn(col, design, run.pours, model.standard, ctx);
-        run.members[col.id] = {detail.lapLength, detail.spliceLevels};
-        std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
-        run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
+        detailed("column", c.column.id, [&] {
+            const auto& [col, design] = c;
+            const auto ctx = detailing::columnContext(c, model);
+            auto detail = detailing::detailColumn(col, design, run.pours, model.standard, ctx);
+            run.members[col.id] = {detail.lapLength, detail.spliceLevels};
+            std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
+            appendIssues(run.issues, std::move(detail.issues));
+        });
     }
     for (const auto& slab : model.slabs) {
-        const auto ctx = detailing::slabContext(slab, model);
-        auto detail = detailing::detailSlab(slab, model.elements, run.pours, model.standard, ctx);
-        std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
-        run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
+        detailed("slab", slab.id, [&] {
+            const auto ctx = detailing::slabContext(slab, model);
+            auto detail = detailing::detailSlab(slab, model.elements, run.pours, model.standard, ctx);
+            std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
+            appendIssues(run.issues, std::move(detail.issues));
+        });
     }
     for (const auto& wall : model.walls) {
-        const auto ctx = detailing::wallContext(wall, model);
-        auto detail = detailing::detailWall(wall, model.elements, run.pours, model.standard, ctx);
-        run.members[wall.id] = {detail.lapVertical, detail.spliceLevels};
-        std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
-        run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
+        detailed("wall", wall.id, [&] {
+            const auto ctx = detailing::wallContext(wall, model);
+            auto detail = detailing::detailWall(wall, model.elements, run.pours, model.standard, ctx);
+            run.members[wall.id] = {detail.lapVertical, detail.spliceLevels};
+            std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
+            appendIssues(run.issues, std::move(detail.issues));
+        });
     }
     for (const auto& beam : model.beams) {
-        const auto ctx = detailing::beamContext(beam, model);
-        auto detail = detailing::detailBeam(beam, model.elements, run.pours, model.standard, ctx);
-        run.members[beam.id] = {detail.lapBottom, {}};
-        std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
-        run.issues.insert(run.issues.end(), detail.issues.begin(), detail.issues.end());
+        detailed("beam", beam.id, [&] {
+            const auto ctx = detailing::beamContext(beam, model);
+            auto detail = detailing::detailBeam(beam, model.elements, run.pours, model.standard, ctx);
+            run.members[beam.id] = {detail.lapBottom, {}};
+            std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
+            appendIssues(run.issues, std::move(detail.issues));
+        });
     }
+    log.info("detail", count(run.bars, "bars"));
 
     // 1b. The engineer's edits from the host app (moves, sizes, removals).
-    {
-        auto edits = detailing::applyOverrides(run.bars, model.barOverrides);
-        run.issues.insert(run.issues.end(), edits.begin(), edits.end());
+    if (!model.barOverrides.empty()) {
+        const LogStage stage(log, "overrides");
+        appendIssues(run.issues, detailing::applyOverrides(run.bars, model.barOverrides));
     }
 
     // 2. Host every bar in the pour it is cast in, then check the sequence.
-    hosting::assignHosts(run.bars, run.pours);
-    auto seq = hosting::checkSequencing(run.bars, run.pours);
-    run.issues.insert(run.issues.end(), seq.begin(), seq.end());
+    {
+        const LogStage stage(log, "hosting");
+        hosting::assignHosts(run.bars, run.pours);
+        appendIssues(run.issues, hosting::checkSequencing(run.bars, run.pours));
 
-    // 3. Cast-in items: place in pours, check against bars.
-    run.castIns = model.castIns;
-    auto castIssues = hosting::assignCastInPours(run.castIns, run.pours);
-    run.issues.insert(run.issues.end(), castIssues.begin(), castIssues.end());
+        // 3. Cast-in items: place in pours, check against bars.
+        run.castIns = model.castIns;
+        appendIssues(run.issues, hosting::assignCastInPours(run.castIns, run.pours));
 
-    // 4. Export host (one source element per bar, for Revit/IFC).
-    std::map<std::string, std::string> elementOf;  // member -> its element
-    for (const auto& c : model.columns) elementOf[c.column.id] = c.column.elementId;
-    for (const auto& b : model.beams) elementOf[b.id] = b.elementId;
-    for (const auto& s : model.slabs) elementOf[s.id] = s.elementId;
-    for (const auto& w : model.walls) elementOf[w.id] = w.elementId;
-    for (auto& bar : run.bars) {
-        const std::string preferred = elementOf.count(bar.memberId) ? elementOf[bar.memberId] : "";
-        std::vector<std::string> candidates;
-        for (const auto& p : run.pours)
-            if (p.id == bar.hostPourId) candidates = p.sourceElements;
-        bar.sourceElementId = hosting::sourceElementHost(bar, model.elements, candidates, preferred);
+        // 4. Export host (one source element per bar, for Revit/IFC).
+        std::map<std::string, std::string> elementOf;  // member -> its element
+        for (const auto& c : model.columns) elementOf[c.column.id] = c.column.elementId;
+        for (const auto& b : model.beams) elementOf[b.id] = b.elementId;
+        for (const auto& s : model.slabs) elementOf[s.id] = s.elementId;
+        for (const auto& w : model.walls) elementOf[w.id] = w.elementId;
+        for (auto& bar : run.bars) {
+            const std::string preferred = elementOf.count(bar.memberId) ? elementOf[bar.memberId] : "";
+            std::vector<std::string> candidates;
+            for (const auto& p : run.pours)
+                if (p.id == bar.hostPourId) candidates = p.sourceElements;
+            bar.sourceElementId = hosting::sourceElementHost(bar, model.elements, candidates, preferred);
+        }
     }
 
     // 5. Marks, then clash checks (messages quote marks).
-    auto markIssues = detailing::assignMarks(run.bars, model.detailGroups);
-    run.issues.insert(run.issues.end(), markIssues.begin(), markIssues.end());
-    const auto concrete = concreteOf(run, model);
-    const auto covers = nominalCovers(model);
-    const auto keepOuts = checks::keepOuts(run.castIns, model.obstructions, model.clashRules);
-    if (model.standard.autoResolveClashes) {
-        detailing::ClashResolveOptions opt;
-        opt.maxLinkShift = model.standard.maxLinkShift;
-        opt.maxCastInShift = model.standard.maxCastInShift;
-        opt.crank = model.standard.crankClashes;
-        opt.crankSlope = model.standard.crankSlope;
-        opt.barTolerance = model.clashRules.barTolerance;
-        auto fixes = detailing::resolveClashes(run.bars, keepOuts, concrete, covers, detailing::memberPriority(model), opt);
-        run.issues.insert(run.issues.end(), fixes.begin(), fixes.end());
+    {
+        const LogStage stage(log, "marks");
+        appendIssues(run.issues, detailing::assignMarks(run.bars, model.detailGroups));
     }
-    auto clashes = checks::keepOutClashes(run.bars, keepOuts);
-    run.issues.insert(run.issues.end(), clashes.begin(), clashes.end());
-    auto barClashes = checks::barClashes(run.bars, model.clashRules.barTolerance);
-    run.issues.insert(run.issues.end(), barClashes.begin(), barClashes.end());
-    auto cover = checks::concreteCover(run.bars, concrete, covers);
-    run.issues.insert(run.issues.end(), cover.begin(), cover.end());
-    checks::applyApprovals(run.issues, model.clashRules.approved);
-    checks::trackFindings(run.issues, model.clashRules.previousKeys);
-    auto stock = checks::stockLength(run.bars, model.standard.stockLength);
-    run.issues.insert(run.issues.end(), stock.begin(), stock.end());
+    {
+        const LogStage stage(log, "checks");
+        const auto concrete = concreteOf(run, model);
+        const auto covers = nominalCovers(model);
+        const auto keepOuts = checks::keepOuts(run.castIns, model.obstructions, model.clashRules);
+        if (model.standard.autoResolveClashes) {
+            const LogStage resolve(log, "resolve clashes", LogLevel::Debug);
+            detailing::ClashResolveOptions opt;
+            opt.maxLinkShift = model.standard.maxLinkShift;
+            opt.maxCastInShift = model.standard.maxCastInShift;
+            opt.crank = model.standard.crankClashes;
+            opt.crankSlope = model.standard.crankSlope;
+            opt.barTolerance = model.clashRules.barTolerance;
+            auto fixes =
+                detailing::resolveClashes(run.bars, keepOuts, concrete, covers, detailing::memberPriority(model), opt);
+            log.debug(resolve.name(), std::to_string(fixes.size()) + " fixes");
+            appendIssues(run.issues, std::move(fixes));
+        }
+        appendIssues(run.issues, checks::keepOutClashes(run.bars, keepOuts));
+        appendIssues(run.issues, checks::barClashes(run.bars, model.clashRules.barTolerance));
+        appendIssues(run.issues, checks::concreteCover(run.bars, concrete, covers));
+        checks::applyApprovals(run.issues, model.clashRules.approved);
+        checks::trackFindings(run.issues, model.clashRules.previousKeys);
+        appendIssues(run.issues, checks::stockLength(run.bars, model.standard.stockLength));
+    }
+
+    const auto bySeverity = [&](Severity s) {
+        return std::to_string(std::count_if(run.issues.begin(), run.issues.end(),
+                                            [s](const Issue& i) { return i.severity == s; }));
+    };
+    log.info("run", count(run.bars, "bars") + ", issues: " + bySeverity(Severity::Error) + " errors, " +
+                        bySeverity(Severity::Warning) + " warnings, " + bySeverity(Severity::Info) + " info");
     return run;
 }
 

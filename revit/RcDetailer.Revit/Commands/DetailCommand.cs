@@ -7,7 +7,6 @@ using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using RcDetailer.Revit.Exchange;
-using RcDetailer.Revit.Native;
 using RcDetailer.Revit.RevitIO;
 
 namespace RcDetailer.Revit.Commands
@@ -15,58 +14,53 @@ namespace RcDetailer.Revit.Commands
     /// <summary>Revit → engine → Revit: export concrete, run detailing, read back the engineer's edits to
     /// our rebar as bar overrides (and run again with them), then create / update rebar.</summary>
     [Transaction(TransactionMode.Manual)]
-    public sealed class DetailCommand : IExternalCommand
+    public sealed class DetailCommand : RcdCommand
     {
-        public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
+        protected override string Name => "Detail rebar";
+
+        private protected override Result Run(CommandContext ctx)
         {
-            var uidoc = data.Application.ActiveUIDocument;
+            var uidoc = ctx.UiDoc;
             var doc = uidoc.Document;
-            try
+            var warnings = new List<string>();
+            var model = ModelBuilder.Build(doc, warnings);
+            var result = ctx.Engine.Run(model);
+
+            // Edits made in Revit since the last run: keep them (the engine replays them every run).
+            var edits = new EditReader(doc);
+            var found = edits.Read(result);
+            warnings.AddRange(edits.Warnings);
+            if (found.Count > 0)
             {
-                var warnings = new List<string>();
-                var model = ModelBuilder.Build(doc, warnings);
-                var result = Run(model);
-
-                // Edits made in Revit since the last run: keep them (the engine replays them every run).
-                var edits = new EditReader(doc);
-                var found = edits.Read(result);
-                warnings.AddRange(edits.Warnings);
-                if (found.Count > 0)
-                {
-                    BarOverrides.Merge(model.BarOverrides, found);
-                    result = Run(model);
-                }
-
-                var writer = new RebarWriter(doc);
-                var clashes = new ClashHighlighter(doc);
-                using (var tx = new Transaction(doc, "RC Detailer: create rebar"))
-                {
-                    tx.Start();
-                    writer.Write(result);
-                    clashes.Write(result);
-                    SaveRunState(doc, result, model.BarOverrides);
-                    tx.Commit();
-                }
-                if (clashes.Flagged.Count > 0) uidoc.Selection.SetElementIds(clashes.Flagged);
-
-                var summary = Summary(result, writer, warnings);
-                if (found.Count > 0)
-                    summary += $"Kept {found.Count} edit(s) made in Revit as bar overrides " +
-                               $"({string.Join(", ", found.Select(f => $"{f.Bar} {f.Edit}"))}). 'Reset bars' undoes them.\n";
-                if (clashes.Flagged.Count > 0)
-                    summary += $"{clashes.Flagged.Count} rebar in clash/cover findings: selected, and shown in the 'RCD Clashes' 3D view (red new, orange still open).\n";
-                summary += $"Findings: {Count(result, "new")} new, {Count(result, "active")} still open, {Count(result, "resolved")} resolved since the last run.";
-                TaskDialog.Show("RC Detailer", summary);
-                return Result.Succeeded;
+                BarOverrides.Merge(model.BarOverrides, found);
+                result = ctx.Engine.Run(model);
             }
-            catch (Exception ex)
+
+            var writer = new RebarWriter(doc);
+            var clashes = new ClashHighlighter(doc);
+            using (var tx = new Transaction(doc, "RC Detailer: create rebar"))
             {
-                message = ex.Message;
-                return Result.Failed;
+                tx.Start();
+                writer.Write(result);
+                clashes.Write(result);
+                SaveRunState(doc, result, model.BarOverrides);
+                tx.Commit();
             }
+            if (clashes.Flagged.Count > 0) uidoc.Selection.SetElementIds(clashes.Flagged);
+            ctx.Log.Info($"Rebar: {writer.Created} new, {writer.Replaced} changed, {writer.Kept} kept, {writer.Deleted} removed");
+            ctx.Log.Warning(warnings);
+            ctx.Log.Warning(writer.Failures.Select(f => $"Rebar not created: {f}"));
+
+            var summary = Summary(result, writer, warnings);
+            if (found.Count > 0)
+                summary += $"Kept {found.Count} edit(s) made in Revit as bar overrides " +
+                           $"({string.Join(", ", found.Select(f => $"{f.Bar} {f.Edit}"))}). 'Reset bars' undoes them.\n";
+            if (clashes.Flagged.Count > 0)
+                summary += $"{clashes.Flagged.Count} rebar in clash/cover findings: selected, and shown in the 'RCD Clashes' 3D view (red new, orange still open).\n";
+            summary += $"Findings: {Count(result, "new")} new, {Count(result, "active")} still open, {Count(result, "resolved")} resolved since the last run.";
+            ctx.ShowResult(summary);
+            return Result.Succeeded;
         }
-
-        private static ResultDto Run(ModelDto model) => Json.ReadResult(RcdNative.Run(Json.Write(model)));
 
         private static int Count(ResultDto result, string status) => result.Issues.Count(i => i.Status == status);
 

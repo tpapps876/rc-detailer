@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace RcDetailer.Revit.Exchange
 {
-    // C# mirror of docs/exchange-format.md (rcd.model/1, rcd.result/1). Units: mm.
+    // C# mirror of docs/exchange-format.md (rcd.model/1, rcd.result/1, rcd.log/1). Units: mm.
 
     public sealed class BoxDto
     {
@@ -470,6 +470,22 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("partCuts")] public List<PartCutsDto> PartCuts { get; set; } = new();
     }
 
+    /// <summary>One record of the engine's log (rcd.log/1).</summary>
+    public sealed class LogRecordDto
+    {
+        [JsonPropertyName("level")] public string Level { get; set; } = "INFO";
+        [JsonPropertyName("stage")] public string Stage { get; set; } = "";
+        [JsonPropertyName("message")] public string Message { get; set; } = "";
+        [JsonPropertyName("ms")] public double? Ms { get; set; }
+    }
+
+    /// <summary>The engine's log of one run: stages, counts, timings, and the stage that failed.</summary>
+    public sealed class LogDto
+    {
+        [JsonPropertyName("schema")] public string Schema { get; set; } = "";
+        [JsonPropertyName("records")] public List<LogRecordDto> Records { get; set; } = new();
+    }
+
     public static class Json
     {
         public static readonly JsonSerializerOptions Options = new()
@@ -484,5 +500,8 @@ namespace RcDetailer.Revit.Exchange
             JsonSerializer.Deserialize<ResultDto>(json, Options) ?? new ResultDto();
 
         public static ModelDto? ReadModel(string json) => JsonSerializer.Deserialize<ModelDto>(json, Options);
+
+        public static LogDto ReadLog(string json) =>
+            JsonSerializer.Deserialize<LogDto>(json, Options) ?? new LogDto();
     }
 }

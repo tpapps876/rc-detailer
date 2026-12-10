@@ -1,6 +1,8 @@
+using System;
 using System.Reflection;
 using Autodesk.Revit.UI;
 using RcDetailer.Revit.Commands;
+using RcDetailer.Revit.Diagnostics;
 
 namespace RcDetailer.Revit
 {
@@ -8,6 +10,23 @@ namespace RcDetailer.Revit
     public sealed class App : IExternalApplication
     {
         public Result OnStartup(UIControlledApplication app)
+        {
+            try
+            {
+                CreateRibbon(app);
+                return Result.Succeeded;
+            }
+            catch (Exception ex)
+            {
+                using var log = new RunLog("Startup");
+                log.Error(ex);
+                return Result.Failed;
+            }
+        }
+
+        public Result OnShutdown(UIControlledApplication app) => Result.Succeeded;
+
+        private static void CreateRibbon(UIControlledApplication app)
         {
             const string tab = "RC Detailer";
             app.CreateRibbonTab(tab);
@@ -54,9 +73,16 @@ namespace RcDetailer.Revit
             {
                 ToolTip = "Write the model as rcd.model/1 JSON for the rcd CLI.",
             });
-            return Result.Succeeded;
-        }
 
-        public Result OnShutdown(UIControlledApplication app) => Result.Succeeded;
+            var support = app.CreateRibbonPanel(tab, "Support");
+            support.AddItem(new PushButtonData("rcd_report", "Report\nissue", asm, typeof(ReportIssueCommand).FullName)
+            {
+                ToolTip = "Report a problem: opens a prefilled GitHub issue and a report file (log + model) to attach.",
+            });
+            support.AddItem(new PushButtonData("rcd_logs", "Open\nlogs", asm, typeof(OpenLogsCommand).FullName)
+            {
+                ToolTip = "Open the log folder (%LOCALAPPDATA%\\RcDetailer\\logs). Every run is logged there.",
+            });
+        }
     }
 }
