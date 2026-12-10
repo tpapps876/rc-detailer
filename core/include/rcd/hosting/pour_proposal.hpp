@@ -11,11 +11,14 @@
 //     touches them in plan: a horizontal joint at the soffit (the deepest touching member), the
 //     node up to the top cast with that floor / base, and a kicker above its top cast with it too.
 //   * Wall lifts longer than maxWallLift are split into equal lifts.
+//   * Groups cast together (a lift pit's walls): lifts of the group's elements at the same levels
+//     are combined into one pour per lift ("LP1 lift 1"), so corner bars are cast in one go.
 //   * Casting order by level (each pour's top: a lift's joint, a floor's or base's top), so
 //     verticals are cast before the floor above; ties: foundations, then lifts, then floors.
 //
 // Ids: short element ids (IFC names, examples) are used as they are; long ones (Revit UniqueIds)
 // become C1, W1, F1 ... by kind and position. Floors are L1, L2 ... from the bottom up.
+#include <string>
 #include <vector>
 
 #include "rcd/model.hpp"
@@ -26,6 +29,12 @@ struct PourRules {
     double kickerHeight = 75;   // kicker above each floor / base, cast with it (mm; 0 = none)
     double maxWallLift = 3500;  // longest wall lift before it is split into equal lifts (mm)
     double tolerance = 1;       // levels and plan contact closer than this count as touching (mm)
+    // Vertical elements cast together, lift by lift: a group's name (pour id prefix) and element ids.
+    struct CastTogether {
+        std::string name;
+        std::vector<std::string> elementIds;
+    };
+    std::vector<CastTogether> castTogether{};
 
     static PourRules from(const DetailingStandard& standard);
 };

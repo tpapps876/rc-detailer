@@ -11,12 +11,16 @@ Revit add-in ──rcd.model/1──► rcd_capi.dll (rcd_run) ──rcd.result/
 
 | Field | Meaning |
 |---|---|
-| `elements[]` | Concrete elements: `id`, `kind` (`Foundation`, `Pad`, `Column`, `Wall`, `Beam`, `Slab`), `box` {`min`,`max`} (bounds), `externalId` (Revit UniqueId / IFC GlobalId), optional `pieces[]` (real shape as convex pieces, see Geometry; absent = the box), or optional `brep` (the real solid as Open CASCADE .brep text) with `brepScale` (factor to mm, default 1): front ends built with Open CASCADE turn it into pieces (curved solids stay boxes, with a warning). From Revit, `id` = UniqueId. |
+| `elements[]` | Concrete elements: `id`, `kind` (`Foundation`, `Pad`, `Column`, `Wall`, `Beam`, `Slab`), `box` {`min`,`max`} (bounds), `externalId` (Revit UniqueId / IFC GlobalId), optional `pieces[]` (real shape as convex pieces, see Geometry; absent = the box), or optional `brep` (the real solid as Open CASCADE .brep text) with `brepScale` (factor to mm, default 1): front ends built with Open CASCADE turn it into pieces (curved solids stay boxes, with a warning). From Revit, `id` = UniqueId. For construction systems, optional `typeName` (Revit `Family: Type`, IFC type / ObjectType name), `predefinedType` (IFC PredefinedType, e.g. `PILE_CAP`, `FOOTING_BEAM`; `PILE` for an IfcPile) and `systemTag` (the user's tag: a role below, or `None` to opt out). |
 | `pourRecipe[]` | The user's hosts, as replayable operations (below). Stored in the Revit project, replayed on every run so pours survive model edits. |
 | `columns[]` | Column members: `id`, `elementId`, `x`, `y`, `b`, `h`, `zBase`, `zTop`, optional `diameter` (round column: bars on a circle, shape 75 hoops), `design` {`barDia`, `barsAlongB`, `barsAlongH`, `barCount` (round columns, default 6, EC2 9.5.2(4) min 4), `linkDia`, `cover`, `fck`, `fyk`}. |
 | `beams[]` | Beam members: `id`, `elementId` (geometry comes from that element; span along its longer plan side), `design` {`bottom` {`count`,`dia`}, `top` {`count`,`dia`}, `linkDia`, `linkSpacing`, `cover`, `fck`, `fyk`}. |
 | `slabs[]` | Slab members: `id`, `elementId`, `design` {`b1`,`b2`,`t1`,`t2`: {`dia`,`spacing`} (spacing 0 = no layer; B1/T1 along X), `coverBottom`, `coverTop`, `freeEdgeUBars` (default true: U-bars on unsupported edges, EC2 9.3.1.4), `fck`, `fyk`}. |
 | `walls[]` | Wall members: `id`, `elementId`, `design` {`vertical`,`horizontal`: {`dia`,`spacing`} per face, `cover`, `fck`, `fyk`}. |
+| `pileCaps[]` | Pile cap members: `id`, `elementId`, `design` {`bottom` (U-bars both ways), `top`, `sides` (horizontal U-bars): {`dia`,`spacing`}, `cover` (default 75), `fck`, `fyk`}. Usually left out: the engine adds one for each recognised pile cap. |
+| `piles[]` | Pile members (projection bars into the cap): `id`, `elementId`, optional `body` (box; a pile nested in a cap's family), `design` {`barCount` (default 6), `barDia` (16), `cover` (75), `projection` (mm above the pile head; 0 = lb,rqd), `fck`, `fyk`}. Usually left out, as pile caps. |
+| `designDefault` | On `beams[]`, `slabs[]`, `walls[]`, `pileCaps[]`, `piles[]`: true when the host had no design for the member (it sent defaults). A recognised construction system's design then replaces it; false (default) keeps the host's design. |
+| `systemMappings[]` | The company's type-name table: `pattern` (case-insensitive, `*` any text) and `target` (a role, or a system: `PiledFoundation`, `LiftPit`). Checked before the shipped table; first match wins. |
 | `detailGroups[]` | `id` (mark prefix), `name`, `members[]`. Members detailed as one: shared marks, "No. of mbrs" on the BBS. Independent of pours. A member is in at most one group. |
 | `castIns[]` | Cast-in items: `id`, `type` (`BasePlate`, `HoldingDownBolt`, `Anchor`, `Sleeve`, `Duct`, `Other`), `box`, `description`, `externalId`, optional `pour` (user override; otherwise the engine places it). |
 | `zones[]` | User detailing zones on slab layers: `id`, `name`, `member` (slab id; empty = every slab the region overlaps), `layer` (`B1`, `B2`, `T1`, `T2`), `mode` (`replace`: across the region's band square to the layer's bars, the layer uses `bar` for the bars' full length, i.e. strips; `add`: extra bars midway between the layer's bars over the region, every n-th gap where n = `bar.spacing` / the layer's spacing), `bar` {`dia`, `spacing`}, `region` (box), `priority` (overlapping zones of one layer: higher wins, equal: first listed; an overlapped `add` zone is dropped with a warning), `externalId`. A layer is as thick as its largest bar, zone bars included. |
@@ -27,7 +31,7 @@ Revit add-in ──rcd.model/1──► rcd_capi.dll (rcd_run) ──rcd.result/
 | `barOverrides[]` | The engineer's edits to generated bars, replayed every run (straight after detailing): `bar` (bar id), `edit` (`remove` / `move` / `diameter`), `offset` [x, y, z] mm (move: the whole bar), `dia` (diameter: a BS 8666 size; required), `note`. Moved and resized bars are not moved by the clash resolver. An override whose bar is no longer generated is reported (WARNING, stale). Revit reads them back from edited rebar. |
 | `openings[]` | Holes through walls/slabs: `id`, `element` (the wall or slab element), `box`, `externalId`. Bars stop at cover from the opening; trimmers replace the cut bars (half each side, opening + 2 lbd long). |
 | `clashRules` | Optional: `barTolerance` (mm overlap counted as touching, default 0.5), `castInClearance` (mm, default 0), `obstructionClearance` (mm from bar surface to obstructions, default 0), `approved[]` {`key`, `note`}: findings accepted by the engineer, reported as INFO "Approved: ..."; approvals matching nothing are reported; `previousKeys[]`: the last run's `openFindingKeys`, written back by the host so findings are marked new / active / resolved. Kept with the pour recipe. |
-| `standard` | Optional company standard overrides (`lapRounding`, `lengthRounding`, `starterFootMin`, `openingDiagonals`, `wallOpeningUBars` (default true), `wallCornerUBars` (default false), `autoResolveClashes` (default true), `maxLinkShift` (mm, default 50), `crankClashes` (default true), `crankSlope` (default 6), `kickerHeight` (mm, default 75; 0 = none) and `maxWallLift` (mm, default 3500) for proposed pours, ...). Missing/null = defaults. |
+| `standard` | Optional company standard overrides (`lapRounding`, `lengthRounding`, `starterFootMin`, `openingDiagonals`, `wallOpeningUBars` (default true), `wallCornerUBars` (default false), `autoResolveClashes` (default true), `maxLinkShift` (mm, default 50), `crankClashes` (default true), `crankSlope` (default 6), `kickerHeight` (mm, default 75; 0 = none) and `maxWallLift` (mm, default 3500) for proposed pours, `liftPitCornerUBars` (default true), `liftPitMaxPlan` (mm, default 5000: walls closing a larger box are not a lift pit), `liftPitMaxDepth` (mm, default 2500: walls rising higher above the base are a core, not a pit), ...). Missing/null = defaults. |
 
 ### Pour operations
 Every element starts as its own pour (pour id = element id). Then, in order:
@@ -39,6 +43,16 @@ Every element starts as its own pour (pour id = element id). Then, in order:
 | `rename` | `pour`, `name` | |
 | `sequence` | `pour`, `value` | Casting order (lower = earlier) |
 | `kind` | `pour`, `value` (`Foundation`/`Vertical`/`Horizontal`) | |
+
+### Construction systems
+The engine recognises standard construction systems before detailing and adds their members with the system's default design (rules: ARCHITECTURE.md, "Construction systems").
+
+| System | Roles (`systemTag` / mapping target) | Members added |
+|---|---|---|
+| `PiledFoundation` | `PileCap`, `Pile`, `GroundBeam` | `pileCaps[]`, `piles[]` (one per pile element, and per pile nested in a cap family), `beams[]` |
+| `LiftPit` | `LiftPitWall`, `LiftPitBase` | `walls[]`, `slabs[]` |
+
+Recognised in order, first wins: `systemTag`, then `systemMappings` and the shipped type-name table, then `predefinedType`, then geometry. A role that does not suit the element's kind (a wall tagged `PileCap`) is reported as a WARNING and ignored.
 
 ### Geometry
 - A **plane** is {`normal` [x, y, z], `offset`}: the points with normal · p = offset (normal unit length; any length is normalised on input). Its -ve side is "below". On input {`normal`, `point`} is also accepted.
@@ -56,7 +70,8 @@ Every element starts as its own pour (pour id = element id). Then, in order:
 | `issues[]` | `severity` (`INFO`/`WARNING`/`ERROR`), `member`, `message`; clash and cover findings add `bars[]` (bar ids involved; a clash: both), `at` (worst location, mm) and `key` (stable id to approve it: `bar:<mark>\|<mark>`, `castin:<item>\|<mark>`, `obstruction:<id>\|<mark>`, `cover:<mark>`, `outside:<mark>`, `lapfit:<a>\|<b>\|<c>` (lap does not fit between joints), `lapinside:<inner>\|<outer>`), `status` (`new` / `active` against `clashRules.previousKeys`; `resolved` on the INFO entry for a finding that has gone) |
 | `openFindingKeys[]` | Keys of the open (unapproved) clash / cover findings: store as `clashRules.previousKeys` for the next run |
 | `schedule[]` | BS 8666 rows grouped by pour |
-| `members` | Per member: `lapLength`, `spliceLevels` |
+| `systems[]` | Elements recognised as part of a construction system: `element`, `externalId`, `system` (`PiledFoundation` / `LiftPit`), `role`, `recognisedBy` (`Tag` / `Mapping` / `HostData` / `Geometry`), `why` (the tag, pattern, predefined type or geometry rule), `instance` (one lift pit's elements share it: `LP1`, ...) |
+| `members` | Per member: `lapLength`, `spliceLevels` (piles: `lapLength` = projection into the cap) |
 | `drawings` | The model's drawing set (or the default) resolved for hosts: `sheets[]` {`id`, `title`, `style`, `views[]` {`id`, `kind`, `target`, `style` (resolved view/sheet/project), `lookAlong` (`X`/`Y`: view direction; `Z`: looking down, a plan), `fromHigh` (viewer on the high-coordinate side: far-face wall elevations), `box` {`min`, `max`}: the model region the view frames; for sections and plans its extent along `lookAlong` is the projected slice, the cut plane at its near face (its top for `Z`)}}. Views with unknown targets are left out. Paper sheets add `size`, `paper` [width, height] mm, `scale` (1:N for every view), `revision`, and on each view `place` {`x`, `y`, `width`, `height`} (mm from the sheet's top left). `titleBlock` as in the model. |
 | `memberStyles` | Member id → style overrides from `presentation.members` |
 

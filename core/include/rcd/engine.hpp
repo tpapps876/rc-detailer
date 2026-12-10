@@ -7,6 +7,7 @@
 
 #include "rcd/log.hpp"
 #include "rcd/model.hpp"
+#include "rcd/systems/recognition.hpp"
 
 namespace rcd {
 
@@ -22,11 +23,14 @@ struct DetailingRun {
     std::vector<CastInItem> castIns;  // with their pour assigned
     std::vector<Issue> issues;
     std::map<std::string, MemberSummary> members;
+    std::vector<systems::SystemMatch> systems;  // construction systems found, per element
 };
 
-// The model as the engine details it: round columns' elements get their cylinder (when the host
-// sent no shape), and a wall element made of several straight legs (an L or T in one element)
-// becomes one wall member per leg (`<id>/1`, `<id>/2`, ... with `leg` set). Idempotent.
+// The model as the engine details it: elements recognised as part of a construction system get
+// the system's members and default designs (systems::withTemplates), round columns' elements get
+// their cylinder (when the host sent no shape), and a wall element made of several straight legs
+// (an L or T in one element) becomes one wall member per leg (`<id>/1`, `<id>/2`, ... with `leg`
+// set). Idempotent.
 // runDetailing applies it; front ends that draw or export a run use it too.
 Model normalised(const Model& model);
 

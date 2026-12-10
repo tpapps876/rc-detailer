@@ -198,5 +198,57 @@ class RealShapesTest(unittest.TestCase):
         self.assertTrue(hoops and all(b["shape"]["code"] == "75" for b in hoops))
 
 
+class PiledTest(unittest.TestCase):
+    """Construction systems: what the engine needs to recognise piled foundations and lift pits."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.ifc = os.path.join(cls.tmp.name, "piled.ifc")
+        make_fixture.make_piled(cls.ifc)
+        cls.warnings = []
+        cls.model = ifc2rcd.convert(ifcopenshell.open(cls.ifc), "name", cls.warnings)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def element(self, eid):
+        return next(e for e in self.model["elements"] if e["id"] == eid)
+
+    def test_piles_and_predefined_types(self):
+        self.assertEqual(self.element("P1")["kind"], "Foundation")
+        self.assertEqual(self.element("P1")["predefinedType"], "PILE")
+        self.assertEqual(self.element("PC1")["predefinedType"], "PILE_CAP")
+        self.assertNotIn("predefinedType", self.element("LPB"))  # NOTDEFINED is left out
+
+    def test_type_names_and_tags(self):
+        self.assertEqual(self.element("GB1")["typeName"], "Ground beam 300x600")
+        self.assertEqual(self.element("LPS")["systemTag"], "LiftPitWall")
+        self.assertNotIn("systemTag", self.element("LPN"))
+
+    def test_members_without_design_are_design_default(self):
+        self.assertTrue(all(w["designDefault"] for w in self.model["walls"]))
+        self.assertTrue(self.model["beams"][0]["designDefault"])
+
+    @unittest.skipUnless(os.environ.get("RCD_BIN"), "set RCD_BIN to the rcd executable for end-to-end tests")
+    def test_end_to_end_systems(self):
+        d = pathlib.Path(self.tmp.name)
+        ifc2rcd.main([self.ifc, "-o", str(d / "piled.json"), "--ids", "name"])
+        run = subprocess.run([os.environ["RCD_BIN"], "--model", str(d / "piled.json"), "--out", str(d / "out")],
+                             capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        result = json.loads((d / "out" / "result.json").read_text())
+        by = {s["element"]: (s["role"], s["recognisedBy"]) for s in result["systems"]}
+        self.assertEqual(by["PC1"][0], "PileCap")
+        self.assertEqual(by["P1"], ("Pile", "HostData"))
+        self.assertEqual(by["GB1"], ("GroundBeam", "Mapping"))
+        self.assertEqual(by["LPS"], ("LiftPitWall", "Tag"))
+        self.assertEqual(by["LPN"], ("LiftPitWall", "Geometry"))
+        self.assertEqual(by["LPB"], ("LiftPitBase", "Geometry"))
+        members = {b["member"] for b in result["bars"]}
+        self.assertTrue({"PC1", "P1", "GB1", "LPB", "LPS"} <= members)
+
+
 if __name__ == "__main__":
     unittest.main()

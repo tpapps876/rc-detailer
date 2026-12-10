@@ -35,6 +35,10 @@ namespace RcDetailer.Revit.RevitIO
         public const string ParamTopDia = "RCD Top Dia";
         public const string ParamLinkSpacing = "RCD Link Spacing";
 
+        // The user's construction-system tag (text, instance or type): PileCap, Pile, GroundBeam,
+        // LiftPitWall, LiftPitBase, or None so the engine leaves the element out of any system.
+        public const string ParamSystem = "RCD System";
+
         // Generic models / specialty equipment with this text parameter are exported as cast-ins.
         // Value: BasePlate, HoldingDownBolt, Anchor, Sleeve, Duct or Other.
         public const string ParamCastIn = "RCD Cast In";
@@ -63,6 +67,8 @@ namespace RcDetailer.Revit.RevitIO
                         Kind = kind,
                         ExternalId = e.UniqueId,
                         Box = new BoxDto { Min = Units.ToMm(bb.Min), Max = Units.ToMm(bb.Max) },
+                        TypeName = TypeNameOf(doc, e),
+                        SystemTag = SystemTagOf(doc, e),
                     };
                     var shape = ShapeExporter.Of(e, dto.Box, $"{kind} {e.Name}", warnings);
                     if (shape.Diameter == null) dto.Pieces = shape.Pieces;
@@ -184,6 +190,21 @@ namespace RcDetailer.Revit.RevitIO
             return column;
         }
 
+        /// <summary>"Family: Type" (the type name alone for system families such as walls and floors).</summary>
+        private static string? TypeNameOf(Document doc, Element e)
+        {
+            if (doc.GetElement(e.GetTypeId()) is not ElementType type) return null;
+            return string.IsNullOrEmpty(type.FamilyName) ? type.Name : $"{type.FamilyName}: {type.Name}";
+        }
+
+        /// <summary>The RCD System tag on the instance, else on its type; null when blank.</summary>
+        private static string? SystemTagOf(Document doc, Element e)
+        {
+            var tag = e.LookupParameter(ParamSystem)?.AsString();
+            if (string.IsNullOrWhiteSpace(tag)) tag = doc.GetElement(e.GetTypeId())?.LookupParameter(ParamSystem)?.AsString();
+            return string.IsNullOrWhiteSpace(tag) ? null : tag!.Trim();
+        }
+
         private static BeamDto ToBeam(Element e, ElementDto el, List<string> warnings)
         {
             var beam = new BeamDto { Id = MemberId(e, "B"), ElementId = el.Id };
@@ -197,7 +218,8 @@ namespace RcDetailer.Revit.RevitIO
             d.LinkSpacing = ReadInt(e, ParamLinkSpacing, (int)d.LinkSpacing, ref found);
             d.Cover = ReadInt(e, ParamCover, (int)d.Cover, ref found);
             d.Fck = ReadInt(e, ParamFck, d.Fck, ref found);
-            if (!found) warnings.Add($"Beam {beam.Id}: no RCD design parameters, using defaults (3H20 B, 2H16 T, H8@200)");
+            beam.DesignDefault = !found;
+            if (!found && el.SystemTag == null) warnings.Add($"Beam {beam.Id}: no RCD design parameters, using defaults (3H20 B, 2H16 T, H8@200) unless it is part of a construction system");
             return beam;
         }
 
@@ -226,7 +248,8 @@ namespace RcDetailer.Revit.RevitIO
             ReadMat(e, "T2", d.T2, ref found);
             d.CoverBottom = d.CoverTop = ReadInt(e, ParamCover, (int)d.CoverBottom, ref found);
             d.Fck = ReadInt(e, ParamFck, d.Fck, ref found);
-            if (!found) warnings.Add($"Slab {slab.Id}: no RCD design parameters, using defaults (H12@200 B&T)");
+            slab.DesignDefault = !found;
+            if (!found && el.SystemTag == null) warnings.Add($"Slab {slab.Id}: no RCD design parameters, using defaults (H12@200 B&T) unless it is part of a construction system");
             return slab;
         }
 
@@ -240,7 +263,8 @@ namespace RcDetailer.Revit.RevitIO
             ReadMat(e, "Horizontal", d.Horizontal, ref found);
             d.Cover = ReadInt(e, ParamCover, (int)d.Cover, ref found);
             d.Fck = ReadInt(e, ParamFck, d.Fck, ref found);
-            if (!found) warnings.Add($"Wall {wall.Id}: no RCD design parameters, using defaults (H12@200 V, H10@200 H)");
+            wall.DesignDefault = !found;
+            if (!found && el.SystemTag == null) warnings.Add($"Wall {wall.Id}: no RCD design parameters, using defaults (H12@200 V, H10@200 H) unless it is part of a construction system");
             return wall;
         }
 

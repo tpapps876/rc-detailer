@@ -1,0 +1,155 @@
+{
+ "schema": "rcd.model/1",
+ "units": "mm",
+ "elements": [
+  {
+   "id": "PC1",
+   "kind": "Foundation",
+   "box": {
+    "min": [
+     0,
+     0,
+     -1050
+    ],
+    "max": [
+     2400,
+     2400,
+     0
+    ]
+   },
+   "externalId": "uid-PC1",
+   "typeName": "Pile Cap-1 Pile: 2400x2400x1050"
+  },
+  {
+   "id": "P1",
+   "kind": "Foundation",
+   "box": {
+    "min": [
+     900,
+     900,
+     -6050
+    ],
+    "max": [
+     1500,
+     1500,
+     -1050
+    ]
+   },
+   "externalId": "uid-P1",
+   "typeName": "Precast Pile: 600x600"
+  },
+  {
+   "id": "GB1",
+   "kind": "Beam",
+   "box": {
+    "min": [
+     2400,
+     1050,
+     -600
+    ],
+    "max": [
+     7000,
+     1350,
+     0
+    ]
+   },
+   "externalId": "uid-GB1",
+   "typeName": "Concrete-Rectangular Beam: 300x600"
+  },
+  {
+   "id": "LPB",
+   "kind": "Foundation",
+   "box": {
+    "min": [
+     8000,
+     0,
+     -1400
+    ],
+    "max": [
+     11000,
+     3000,
+     -1000
+    ]
+   },
+   "externalId": "uid-LPB",
+   "typeName": "Foundation Slab: 400"
+  },
+  {
+   "id": "LPS",
+   "kind": "Wall",
+   "box": {
+    "min": [
+     8000,
+     0,
+     -1000
+    ],
+    "max": [
+     11000,
+     250,
+     0
+    ]
+   },
+   "externalId": "uid-LPS",
+   "typeName": "Basic Wall: RC 250"
+  },
+  {
+   "id": "LPN",
+   "kind": "Wall",
+   "box": {
+    "min": [
+     8000,
+     2750,
+     -1000
+    ],
+    "max": [
+     11000,
+     3000,
+     0
+    ]
+   },
+   "externalId": "uid-LPN",
+   "typeName": "Basic Wall: RC 250"
+  },
+  {
+   "id": "LPW",
+   "kind": "Wall",
+   "box": {
+    "min": [
+     8000,
+     250,
+     -1000
+    ],
+    "max": [
+     8250,
+     2750,
+     0
+    ]
+   },
+   "externalId": "uid-LPW",
+   "typeName": "Basic Wall: RC 250"
+  },
+  {
+   "id": "LPE",
+   "kind": "Wall",
+   "box": {
+    "min": [
+     10750,
+     250,
+     -1000
+    ],
+    "max": [
+     11000,
+     2750,
+     0
+    ]
+   },
+   "externalId": "uid-LPE",
+   "typeName": "Basic Wall: RC 250"
+  }
+ ],
+ "pourRecipe": [],
+ "columns": [],
+ "beams": [],
+ "slabs": [],
+ "walls": []
+}

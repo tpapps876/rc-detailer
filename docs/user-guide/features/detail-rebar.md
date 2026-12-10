@@ -6,7 +6,7 @@
 
 1. Set up [pours](pours.md) and, for walls and floors, [make parts](pours.md#make-parts). Both are optional for a first run.
 2. Click **Detail rebar**.
-3. Read the summary. It lists bars created, updated, kept and removed, warnings, and any failed bars (the first 20, marked `[FAILED]`).
+3. Read the summary. It lists bars created, updated, kept and removed, the [construction systems](systems.md) it recognised, warnings, and any failed bars (the first 20, marked `[FAILED]`).
 
 ![Detail rebar summary after the first run](../images/detail-summary.png)
 

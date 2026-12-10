@@ -24,6 +24,8 @@ core/                    rcd_core: the engine (no I/O)
     log.hpp              Logger / LogSink / LogStage: the engine's run log, written to a sink the front end supplies
     codes/ec2.hpp        EC2 + UK NA: bond, laps, column link rules
     codes/bs8666.hpp     shape codes, radii, scheduling lengths
+    systems/recognition.hpp    construction systems: which system and role each element plays (tag, mapping, host data, geometry)
+    systems/library.hpp        what each system brings: member templates, default designs, its own standard settings
     hosting/pour_builder.hpp   users make hosts: combine elements, split with break planes
     hosting/pour_proposal.hpp  a first pour recipe from the elements (floors, lifts, kickers, casting order)
     hosting/pour_hosting.hpp   assign each bar to its pour; sequencing checks
@@ -35,6 +37,7 @@ core/                    rcd_core: the engine (no I/O)
     detailing/beam_detailer.hpp    beam bars: top/bottom with end bobs, laps at joints, links stopping at columns
     detailing/slab_detailer.hpp    slab mats B1/B2/T1/T2, lapped at bay joints
     detailing/wall_detailer.hpp    wall verticals (starters, lifts) and horizontals outside them
+    detailing/pile_cap_detailer.hpp  piled foundations: pile cap U-bar mats and side U-bars, pile projection bars
     detailing/bar_runs.hpp         split a straight run of bars at joints by pour sequence (beams, slabs, walls)
     detailing/vertical_runs.hpp    splice levels and starter pour for vertical bars (columns, walls)
     checks/bar_checks.hpp          checks on every bar (stock length)
@@ -119,6 +122,8 @@ core LogStage / Logger ──► LogSink (front end's) ──► rcd_capi: rcd.l
 ## Data flow (engine)
 
 ```
+Model ──► systems::recognise ──► systems::withTemplates (members + default designs) ──► normalised model
+
 ConcreteElements (IFC/Revit)  ──►  PourBuilder replays pourRecipe (combine / split / sequence)  ──►  Pours
                                                                                    │
 Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──► Bars ◄─────┘
@@ -147,6 +152,16 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Ids: short element ids are kept (`C1-lift1`); long ones (Revit UniqueIds, IFC GlobalIds) become `C1`, `W1`, `F1` ... by kind and position, so the pour editor and Rebar comments stay readable. Every split cuts strictly inside its pour, so replaying the proposal never throws.
 - Not yet: slab bays by maximum pour area along gridlines, and joints placed by shear (spec "Joint checks"); split floors by hand in the pour editor.
 - Hosts: `rcd_propose_pours` returns `rcd.recipe/1`; Revit's pour editor **Propose** button replaces the steps with it (nothing stored until Save); CLI `rcd --propose-pours out.json` writes the model with the proposed recipe.
+
+### Construction systems
+- A construction system (Phase 0: `PiledFoundation`, `LiftPit`) is a known way of building part of a structure, with its own members, default designs and rules. `systems::recognise(model)` gives each element a `SystemRole` (`PileCap`, `Pile`, `GroundBeam`, `LiftPitWall`, `LiftPitBase`), saying how it was found (`RecognisedBy`) and why; it is pure and runs first in `normalised`.
+- Recognition order, first wins: (1) the user's tag (`ConcreteElement::systemTag`, Revit `RCD System`, IFC `RCD_System.Tag`; `None` opts out); (2) the company's type-name table (`Model::systemMappings`, `pattern` with `*`, case-insensitive) then the shipped one (`systems::shippedMappings`: pile cap, pile, ground / foundation / tie beam, lift pit); (3) host data (IFC PredefinedType `PILE_CAP`, `FOOTING_BEAM`, IfcPile = `PILE`); (4) geometry: a slender foundation (height at least 3 x its plan size) hanging under a foundation is a pile and that foundation its cap; a foundation family with slender pieces below its body is a cap with nested piles; a beam meeting a pile cap is a ground beam; walls standing on a base and covering at least half of each side of a box no larger than `standard.liftPitMaxPlan` (5 m), no taller than `standard.liftPitMaxDepth` (2.5 m) above the base, are a lift pit (instances `LP1`, ...). A role must suit the element's kind (a wall cannot be a pile cap); a tag or mapping that does not is a warning and is ignored.
+- `systems::withTemplates` adds a member for each recognised element that has none (named by the element id when short, else `PC1`, `P1`, `GB1`, `LPW1`, `LPB1`), with the system's default design (`systems/library`). A member the host sent with `designDefault` (no design parameters) gets the system's design; a designed member is kept as it is. Idempotent.
+- Each system reads its own standard settings (`systems::standardFor`): lift pit walls use `liftPitCornerUBars` (on) for their corners.
+- Piled foundations (`detailing/pile_cap_detailer`): caps get bottom U-bar mats both ways (legs up the faces, under the top mat), a straight top mat and horizontal side U-bars in pairs (a closed ring of two Us), cover 75; piles get `barCount` projection bars on a circle at cover, lapped with the pile cage below the head and anchored lb,rqd (EC2 8.4.3, good bond) into the cap, stopping under the top mat (a shorter fit is a warning). Ground beams are beams: an end reaching into a cap anchors inside the cap's bottom mat and side U-bars (`beamContext`), a beam running through laps through it, and links stop at the cap faces. Clash priority: cap bars give way to everything (rank 0), pile bars never move (rank 5).
+- Lift pits: walls and base are ordinary walls and slabs with the system's designs (walls H16 / H12 at 200, cover 50; base H16 at 200 both mats, cover 75 under, 50 over). Walls at a base's edge turn their outer-face starter feet into the base (`detailWall`; the other face's feet sit one bar higher, and walls along Y two bars above walls along X, so feet cross clear at the corners). Proposed pours cast a pit's walls together, lift by lift (`PourRules::castTogether`), so the corner U-bars are cast in one go.
+- Result: `DetailingRun::systems` (JSON `systems[]`); Revit lists them in the Detail rebar summary.
+- Not yet: the colour-coded confirmation screen before detailing, BS 8102 crack-width checks for water-retaining walls, heave voids and pile cages below the head.
 
 ### Hosting rule
 - A bar is hosted by the **earliest-sequenced pour it passes through** (where it is first fixed and cast).
@@ -207,7 +222,7 @@ Members + design (Column, ColumnDesign) ──► detailing::detailColumn ──
 - Primary > secondary beam: of two perpendicular beams that meet, the deeper is primary (then longer span, then id). The secondary's bottom bars sit on the primary's, its top bars under the primary's, its links shrink to wrap them, and an end framing into the primary anchors inside the primary's bars (cover + link + bar from its far face). Built by `beamContext`.
 - Column > beam: beam bars end inside the column's links (column cover + link from its far face); top bar bobs sit inside the bottom bar bobs.
 - Column links clear the bars of beams and slab mats through the column (`ColumnContext::keepOut`): a link in a band moves down below it.
-- Starter feet and head bobs point out of the bar's own face (no foot crosses another bar); head bobs go outwards into the slab where it extends far enough, else inwards.
+- Starter feet and head bobs point out of the bar's own face (no foot crosses another bar); head bobs go outwards into the slab where it extends far enough, else inwards. A wall at the edge of its base turns that face's feet into the base, under the other face's feet (one bar higher; walls along Y two bars above walls along X so corner feet cross clear).
 - Slab bars parallel to a beam inside the slab step off the beam's bar lines (`SlabContext`), clearing its end bobs.
 - Wall T-junctions and L corners: the stem's horizontals run through the through wall and turn along its far face, just inside its far verticals, with a lap-length leg (non-contact lap with the far-face bars). Legs turn away from the stem's centre, or back across at an L corner, where the crossed face turns one bar earlier. Stem verticals stop at the through wall's face; stem horizontals sit one bar above the through wall's; the through wall's verticals step off the stem's bar lines. At an L corner the shorter wall is the stem.
 - Openings (`Model::openings`, hosted by a wall or slab element): every bar whose main segment passes through the opening (grown by cover) is cut, its bobs kept on the remaining pieces. Trimmers replace the cut bars per layer (direction, level, size): half each side, opening + 2 lbd long (lb,rqd at fyd, EC2 8.4.3), at EC2 8.2 clear spacing, stepping off existing bars; sides at a member edge (a door at the wall base) get none. Corner diagonals (company standard `openingDiagonals`, on by default): one per face per corner at 45 deg, 2 lbd long, clear of the opening grown by cover, just inside each face's innermost layer; none at corners on a member edge. Wall openings also get U-bars (standard `wallOpeningUBars`, on by default): wherever a bar is cut on both faces, a U across the thickness at cover from the opening face, legs a tension lap back along the faces (coaxial with the cut bars, i.e. laps); bars stop, trimmers start and diagonals sit 2 x the largest bar further out so the U fits. Applied last in the slab and wall detailers.

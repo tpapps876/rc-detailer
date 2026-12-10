@@ -40,6 +40,19 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("pieces")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public List<PieceDto>? Pieces { get; set; }
+        /// <summary>"Family: Type", for recognising construction systems by type name.</summary>
+        [JsonPropertyName("typeName")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? TypeName { get; set; }
+        /// <summary>IFC PredefinedType (not sent from Revit).</summary>
+        [JsonPropertyName("predefinedType")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? PredefinedType { get; set; }
+        /// <summary>The user's "RCD System" tag: a role (PileCap, Pile, GroundBeam, LiftPitWall,
+        /// LiftPitBase) or None to opt out.</summary>
+        [JsonPropertyName("systemTag")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? SystemTag { get; set; }
     }
 
     public sealed class ColumnDesignDto
@@ -93,6 +106,8 @@ namespace RcDetailer.Revit.Exchange
     {
         [JsonPropertyName("id")] public string Id { get; set; } = "";
         [JsonPropertyName("elementId")] public string ElementId { get; set; } = "";
+        /// <summary>No RCD design parameters: a recognised construction system's design replaces the defaults.</summary>
+        [JsonPropertyName("designDefault")] public bool DesignDefault { get; set; }
         [JsonPropertyName("design")] public BeamDesignDto Design { get; set; } = new();
     }
 
@@ -119,6 +134,8 @@ namespace RcDetailer.Revit.Exchange
     {
         [JsonPropertyName("id")] public string Id { get; set; } = "";
         [JsonPropertyName("elementId")] public string ElementId { get; set; } = "";
+        /// <summary>No RCD design parameters: a recognised construction system's design replaces the defaults.</summary>
+        [JsonPropertyName("designDefault")] public bool DesignDefault { get; set; }
         [JsonPropertyName("design")] public SlabDesignDto Design { get; set; } = new();
     }
 
@@ -135,6 +152,8 @@ namespace RcDetailer.Revit.Exchange
     {
         [JsonPropertyName("id")] public string Id { get; set; } = "";
         [JsonPropertyName("elementId")] public string ElementId { get; set; } = "";
+        /// <summary>No RCD design parameters: a recognised construction system's design replaces the defaults.</summary>
+        [JsonPropertyName("designDefault")] public bool DesignDefault { get; set; }
         [JsonPropertyName("design")] public WallDesignDto Design { get; set; } = new();
     }
 
@@ -279,6 +298,11 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("beams")] public List<BeamDto> Beams { get; set; } = new();
         [JsonPropertyName("slabs")] public List<SlabDto> Slabs { get; set; } = new();
         [JsonPropertyName("walls")] public List<WallDto> Walls { get; set; } = new();
+        // Pile caps and piles are added by the engine from recognised construction systems; kept raw.
+        [JsonPropertyName("pileCaps")] public JsonArray PileCaps { get; set; } = new();
+        [JsonPropertyName("piles")] public JsonArray Piles { get; set; } = new();
+        // The company's type-name table (pattern -> system or role), checked before the shipped one.
+        [JsonPropertyName("systemMappings")] public List<TypeMappingDto> SystemMappings { get; set; } = new();
         [JsonPropertyName("detailGroups")] public List<DetailGroupDto> DetailGroups { get; set; } = new();
         [JsonPropertyName("castIns")] public List<CastInDto> CastIns { get; set; } = new();
         [JsonPropertyName("obstructions")] public List<ObstructionDto> Obstructions { get; set; } = new();
@@ -455,6 +479,46 @@ namespace RcDetailer.Revit.Exchange
         [JsonPropertyName("status")] public string? Status { get; set; }
     }
 
+    public sealed class TypeMappingDto
+    {
+        [JsonPropertyName("pattern")] public string Pattern { get; set; } = "";
+        [JsonPropertyName("target")] public string Target { get; set; } = "";
+    }
+
+    /// <summary>An element the engine recognised as part of a construction system.</summary>
+    public sealed class SystemMatchDto
+    {
+        [JsonPropertyName("element")] public string Element { get; set; } = "";
+        [JsonPropertyName("externalId")] public string ExternalId { get; set; } = "";
+        [JsonPropertyName("system")] public string System { get; set; } = "";
+        [JsonPropertyName("role")] public string Role { get; set; } = "";
+        /// <summary>Tag, Mapping, HostData or Geometry.</summary>
+        [JsonPropertyName("recognisedBy")] public string RecognisedBy { get; set; } = "";
+        [JsonPropertyName("why")] public string Why { get; set; } = "";
+        [JsonPropertyName("instance")] public string? Instance { get; set; }
+    }
+
+    /// <summary>Summary lines for the construction systems in a result (pure; no Revit API).</summary>
+    public static class Systems
+    {
+        /// <summary>One line per system: "PiledFoundation: 2 PileCap, 4 Pile, 3 GroundBeam (by geometry 7, tag 2)".
+        /// Lift pits are counted by instance.</summary>
+        public static List<string> Describe(IReadOnlyList<SystemMatchDto> matches)
+        {
+            var lines = new List<string>();
+            foreach (var system in matches.Select(m => m.System).Distinct())
+            {
+                var of = matches.Where(m => m.System == system).ToList();
+                var roles = string.Join(", ", of.GroupBy(m => m.Role).Select(g => $"{g.Count()} {g.Key}"));
+                var by = string.Join(", ", of.GroupBy(m => m.RecognisedBy).Select(g => $"{g.Key.ToLowerInvariant()} {g.Count()}"));
+                var instances = of.Where(m => !string.IsNullOrEmpty(m.Instance)).Select(m => m.Instance).Distinct().Count();
+                var count = instances > 0 ? $" x{instances}" : "";
+                lines.Add($"{system}{count}: {roles} (by {by})");
+            }
+            return lines;
+        }
+    }
+
     public sealed class ResultDto
     {
         [JsonPropertyName("schema")] public string Schema { get; set; } = "";
@@ -468,6 +532,7 @@ namespace RcDetailer.Revit.Exchange
         // Keys of the open clash / cover findings: stored as clashRules.previousKeys for the next run.
         [JsonPropertyName("openFindingKeys")] public List<string> OpenFindingKeys { get; set; } = new();
         [JsonPropertyName("partCuts")] public List<PartCutsDto> PartCuts { get; set; } = new();
+        [JsonPropertyName("systems")] public List<SystemMatchDto> Systems { get; set; } = new();
     }
 
     /// <summary>One record of the engine's log (rcd.log/1).</summary>

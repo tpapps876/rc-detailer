@@ -10,6 +10,7 @@
     ] },
     { "title": "Features", "pages": [
       { "title": "Detail rebar", "page": "features/detail-rebar.md" },
+      { "title": "Construction systems", "page": "features/systems.md" },
       { "title": "Pours, parts and loading", "page": "features/pours.md" },
       { "title": "Set junction", "page": "features/junctions.md" },
       { "title": "Your edits and Reset bars", "page": "features/edits.md" },

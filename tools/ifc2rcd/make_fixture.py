@@ -145,5 +145,24 @@ def make_links(path):
     f.write(path)
 
 
+def make_piled(path):
+    """Piled foundation and lift pit: pile cap PC1 (IfcFooting PILE_CAP, 2400 square x 1050) on
+    pile P1 (IfcPile, 600 square, 15 m), ground beam GB1 (IfcBeam with ObjectType "Ground beam")
+    from the cap to x = 8000, and a lift pit: base LPB (IfcFooting, no type) with four 250 walls,
+    the south wall tagged RCD_System.Tag = LiftPitWall."""
+    f, body, storey = new_file("RCD piled")
+    box = box_maker(f, body, storey)
+    box("IfcFooting", "PC1", (0, 0, -1050), (2400, 2400, 0), predefined="PILE_CAP")
+    box("IfcPile", "P1", (900, 900, -16050), (1500, 1500, -1050))
+    gb = box("IfcBeam", "GB1", (2400, 1050, -600), (8000, 1350, 0), predefined="BEAM")
+    gb.ObjectType = "Ground beam 300x600"
+    box("IfcFooting", "LPB", (20000, 0, -1400), (23000, 3000, -1000), predefined="NOTDEFINED")
+    box("IfcWall", "LPS", (20000, 0, -1000), (23000, 250, 0), props={"RCD_System": {"Tag": "LiftPitWall"}})
+    box("IfcWall", "LPN", (20000, 2750, -1000), (23000, 3000, 0))
+    box("IfcWall", "LPW", (20000, 250, -1000), (20250, 2750, 0))
+    box("IfcWall", "LPE", (22750, 250, -1000), (23000, 2750, 0))
+    f.write(path)
+
+
 if __name__ == "__main__":
     make(sys.argv[1] if len(sys.argv) > 1 else "fixture.ifc")

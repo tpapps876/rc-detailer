@@ -36,6 +36,12 @@ struct BeamContext {
     // or inside a primary beam's bars.
     std::optional<double> startU, endU;
     std::vector<Box3> primaryBoxes;  // links stop at these faces
+    // Pile caps the beam meets (ground beams): anchored = an end stops inside the cap.
+    struct CapEnd {
+        std::string capId;
+        bool anchored = false;
+    };
+    std::vector<CapEnd> caps;
 };
 
 // Builds the context from the model. Of two perpendicular beams that meet, the deeper is

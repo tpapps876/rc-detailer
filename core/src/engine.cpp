@@ -16,12 +16,14 @@
 #include "rcd/detailing/slab_detailer.hpp"
 #include "rcd/detailing/wall_detailer.hpp"
 #include "rcd/detailing/marking.hpp"
+#include "rcd/detailing/pile_cap_detailer.hpp"
 #include "rcd/detailing/overrides.hpp"
 #include "rcd/hosting/export_host.hpp"
 #include "rcd/hosting/pour_builder.hpp"
 #include "rcd/hosting/pour_hosting.hpp"
 #include "rcd/hosting/pour_proposal.hpp"
 #include "rcd/hosting/pour_relations.hpp"
+#include "rcd/systems/library.hpp"
 
 namespace rcd {
 namespace {
@@ -44,6 +46,8 @@ std::map<std::string, double> nominalCovers(const Model& model) {
     for (const auto& b : model.beams) covers[b.id] = b.design.cover;
     for (const auto& s : model.slabs) covers[s.id] = std::min(s.design.coverBottom, s.design.coverTop);
     for (const auto& w : model.walls) covers[w.id] = w.design.cover;
+    for (const auto& c : model.pileCaps) covers[c.id] = c.design.cover;
+    for (const auto& p : model.piles) covers[p.id] = p.design.cover;
     return covers;
 }
 
@@ -56,10 +60,29 @@ void appendIssues(std::vector<Issue>& to, std::vector<Issue> from) {
     to.insert(to.end(), std::make_move_iterator(from.begin()), std::make_move_iterator(from.end()));
 }
 
+
+const ConcreteElement* elementById(const std::vector<ConcreteElement>& elements, const std::string& id) {
+    const auto it = std::find_if(elements.begin(), elements.end(), [&](const ConcreteElement& e) { return e.id == id; });
+    return it == elements.end() ? nullptr : &*it;
+}
+
+// The cap over a pile: a pile cap whose body the pile head reaches into or touches from below.
+std::optional<detailing::CapOver> capOver(const Box3& pile, const Model& model) {
+    for (const auto& cap : model.pileCaps) {
+        const ConcreteElement* e = elementById(model.elements, cap.elementId);
+        if (!e) continue;
+        const Box3 body = systems::capBody(*e);
+        const bool plan = pile.min.x < body.max.x && body.min.x < pile.max.x && pile.min.y < body.max.y &&
+                          body.min.y < pile.max.y;
+        if (plan && pile.max.z >= body.min.z - 1.0 && pile.max.z < body.max.z) return detailing::CapOver{cap.design, body};
+    }
+    return std::nullopt;
+}
+
 }  // namespace
 
 Model normalised(const Model& in) {
-    Model m = in;
+    Model m = systems::withTemplates(in, systems::recognise(in));
     // Round columns: the element is the cylinder (an inscribed 32-gon) unless the host sent a shape.
     for (const auto& c : m.columns) {
         if (!c.column.round()) continue;
@@ -99,12 +122,20 @@ DetailingRun runDetailing(const Model& input, const Logger& log) {
     }();
     DetailingRun run;
     run.elements = model.elements;
+    const auto recognition = systems::recognise(model);
+    run.systems = recognition.matches;
+    appendIssues(run.issues, recognition.issues);
+    // The company standard as it applies to a member of a construction system.
+    const auto standardOf = [&](const std::string& elementId) {
+        const auto* match = recognition.find(elementId);
+        return systems::standardFor(match ? match->role : SystemRole::None, model.standard);
+    };
     {
         const LogStage stage(log, "pours");
         hosting::PourBuilder pb(model.elements);
         for (const auto& op : model.pourRecipe) pb.apply(op);
         run.pours = pb.build();
-        run.issues = pb.overlaps();
+        appendIssues(run.issues, pb.overlaps());
         log.info("pours", count(run.pours, "pours"));
     }
 
@@ -139,7 +170,7 @@ DetailingRun runDetailing(const Model& input, const Logger& log) {
     for (const auto& wall : model.walls) {
         detailed("wall", wall.id, [&] {
             const auto ctx = detailing::wallContext(wall, model);
-            auto detail = detailing::detailWall(wall, model.elements, run.pours, model.standard, ctx);
+            auto detail = detailing::detailWall(wall, model.elements, run.pours, standardOf(wall.elementId), ctx);
             run.members[wall.id] = {detail.lapVertical, detail.spliceLevels};
             std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
             appendIssues(run.issues, std::move(detail.issues));
@@ -150,6 +181,32 @@ DetailingRun runDetailing(const Model& input, const Logger& log) {
             const auto ctx = detailing::beamContext(beam, model);
             auto detail = detailing::detailBeam(beam, model.elements, run.pours, model.standard, ctx);
             run.members[beam.id] = {detail.lapBottom, {}};
+            std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
+            appendIssues(run.issues, std::move(detail.issues));
+        });
+    }
+    for (const auto& cap : model.pileCaps) {
+        detailed("pile cap", cap.id, [&] {
+            const ConcreteElement* e = elementById(model.elements, cap.elementId);
+            if (!e) {
+                run.issues.push_back({Severity::Error, cap.id, "Pile cap element " + cap.elementId + " not found"});
+                return;
+            }
+            auto detail = detailing::detailPileCap(cap, systems::capBody(*e), standardOf(cap.elementId));
+            std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
+            appendIssues(run.issues, std::move(detail.issues));
+        });
+    }
+    for (const auto& pile : model.piles) {
+        detailed("pile", pile.id, [&] {
+            const ConcreteElement* e = elementById(model.elements, pile.elementId);
+            if (!e) {
+                run.issues.push_back({Severity::Error, pile.id, "Pile element " + pile.elementId + " not found"});
+                return;
+            }
+            const Box3 body = pile.body.value_or(e->box);
+            auto detail = detailing::detailPile(pile, body, capOver(body, model), standardOf(pile.elementId));
+            run.members[pile.id] = {detail.projection, {}};
             std::move(detail.bars.begin(), detail.bars.end(), std::back_inserter(run.bars));
             appendIssues(run.issues, std::move(detail.issues));
         });
@@ -178,6 +235,8 @@ DetailingRun runDetailing(const Model& input, const Logger& log) {
         for (const auto& b : model.beams) elementOf[b.id] = b.elementId;
         for (const auto& s : model.slabs) elementOf[s.id] = s.elementId;
         for (const auto& w : model.walls) elementOf[w.id] = w.elementId;
+        for (const auto& c : model.pileCaps) elementOf[c.id] = c.elementId;
+        for (const auto& p : model.piles) elementOf[p.id] = p.elementId;
         for (auto& bar : run.bars) {
             const std::string preferred = elementOf.count(bar.memberId) ? elementOf[bar.memberId] : "";
             std::vector<std::string> candidates;
@@ -230,7 +289,13 @@ DetailingRun runDetailing(const Model& input, const Logger& log) {
 
 std::vector<PourOp> proposePours(const Model& model, const Logger& log) {
     LogStage stage(log, "propose pours");
-    auto recipe = hosting::proposePours(model.elements, hosting::PourRules::from(model.standard));
+    auto rules = hosting::PourRules::from(model.standard);
+    // Construction systems' pour rules: a lift pit's walls are cast together, lift by lift.
+    std::map<std::string, std::vector<std::string>> pits;
+    for (const auto& m : systems::recognise(model).matches)
+        if (m.role == SystemRole::LiftPitWall && !m.instance.empty()) pits[m.instance].push_back(m.elementId);
+    for (auto& [name, walls] : pits) rules.castTogether.push_back({name, std::move(walls)});
+    auto recipe = hosting::proposePours(model.elements, rules);
     log.info(stage.name(), std::to_string(model.elements.size()) + " elements, " + std::to_string(recipe.size()) + " steps");
     return recipe;
 }

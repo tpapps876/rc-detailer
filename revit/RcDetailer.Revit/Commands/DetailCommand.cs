@@ -88,6 +88,9 @@ namespace RcDetailer.Revit.Commands
             foreach (var p in result.Pours)
                 sb.AppendLine($"  {p.Sequence}. {p.Name}: {result.Bars.Count(b => b.HostPour == p.Id)} bars, " +
                               $"{result.CastIns.Count(c => c.Pour == p.Id)} cast-ins");
+            var systems = Systems.Describe(result.Systems);
+            if (systems.Count > 0) sb.AppendLine("Construction systems:");
+            foreach (var line in systems) sb.AppendLine($"  {line}");
             foreach (var i in result.Issues.Where(i => i.Severity != "INFO"))
                 sb.AppendLine($"[{i.Severity}] {i.Member}: {i.Message}");
             foreach (var w in warnings) sb.AppendLine($"[WARNING] {w}");
