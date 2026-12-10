@@ -46,6 +46,9 @@ add_library(rcd_core
   core/src/detailing/overrides.cpp
   core/src/detailing/vertical_runs.cpp
   core/src/detailing/marking.cpp
+  core/src/detailing/pile_cap_detailer.cpp
+  core/src/systems/recognition.cpp
+  core/src/systems/library.cpp
 )
 target_include_directories(rcd_core PUBLIC core/include)
 rcd_set_warnings(rcd_core)
@@ -156,6 +159,7 @@ if(BUILD_TESTING)
     tests/test_overrides.cpp
     tests/test_sheets.cpp
     tests/test_log.cpp
+    tests/test_systems.cpp
   )
   target_include_directories(rcd_tests PRIVATE tests)
   target_link_libraries(rcd_tests PRIVATE rcd_exchange rcd_examples rcd_capi nlohmann_json::nlohmann_json)

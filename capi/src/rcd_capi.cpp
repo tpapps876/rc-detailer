@@ -90,7 +90,7 @@ std::string propose(const std::string& modelJson, const rcd::Logger& log) {
 
 extern "C" {
 
-const char* rcd_version(void) { return "0.4.0"; }
+const char* rcd_version(void) { return "0.5.0"; }
 
 int rcd_run(const char* model_json, char** result_json) {
     return rcd_run_with_log(model_json, result_json, nullptr);

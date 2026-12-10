@@ -1,5 +1,8 @@
 #include "rcd/model.hpp"
 
+#include <algorithm>
+#include <cctype>
+
 namespace rcd {
 
 const char* toString(PourKind k) {
@@ -33,6 +36,31 @@ PourKind defaultPourKind(ElementKind k) {
         case ElementKind::Slab: return PourKind::Horizontal;
     }
     return PourKind::Vertical;
+}
+
+const char* toString(SystemRole r) {
+    switch (r) {
+        case SystemRole::None: return "None";
+        case SystemRole::PileCap: return "PileCap";
+        case SystemRole::Pile: return "Pile";
+        case SystemRole::GroundBeam: return "GroundBeam";
+        case SystemRole::LiftPitWall: return "LiftPitWall";
+        case SystemRole::LiftPitBase: return "LiftPitBase";
+    }
+    return "?";
+}
+
+std::optional<SystemRole> systemRoleFrom(const std::string& name) {
+    auto lower = [](std::string s) {
+        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        s.erase(std::remove_if(s.begin(), s.end(), [](unsigned char c) { return std::isspace(c) != 0; }), s.end());
+        return s;
+    };
+    const std::string n = lower(name);
+    for (auto r : {SystemRole::None, SystemRole::PileCap, SystemRole::Pile, SystemRole::GroundBeam,
+                   SystemRole::LiftPitWall, SystemRole::LiftPitBase})
+        if (n == lower(toString(r))) return r;
+    return std::nullopt;
 }
 
 const char* toString(BarRole r) {

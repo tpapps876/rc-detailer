@@ -195,6 +195,8 @@ function detailSummary(result, warnings, { kept = false } = {}) {
   for (const p of result.pours)
     lines.push(`  ${p.sequence}. ${uid(p.name)}: ${result.bars.filter((b) => b.hostPour === p.id).length} bars, ` +
                `${result.castIns.filter((c) => c.pour === p.id).length} cast-ins`);
+  const systems = describeSystems(result.systems ?? []);
+  if (systems.length) lines.push('Construction systems:', ...systems.map((l) => `  ${l}`));
   for (const i of result.issues.filter((i) => i.severity !== 'INFO')) lines.push(`[${i.severity}] ${i.member}: ${i.message}`);
   for (const w of warnings) lines.push(`[WARNING] ${w}`);
   const count = (s) => result.issues.filter((i) => i.status === s).length;
@@ -203,6 +205,22 @@ function detailSummary(result, warnings, { kept = false } = {}) {
   if (flagged) text += `${flagged} rebar in clash/cover findings: selected, and shown in the 'RCD Clashes' 3D view (red new, orange still open).\n`;
   text += `Findings: ${kept ? 0 : count('new')} new, ${kept ? count('new') : count('active')} still open, ${count('resolved')} resolved since the last run.`;
   return text;
+}
+
+// As Systems.Describe in the add-in: one line per system, roles and how they were recognised.
+function describeSystems(matches) {
+  const groupCounts = (items, key) => {
+    const counts = new Map();
+    for (const m of items) counts.set(key(m), (counts.get(key(m)) ?? 0) + 1);
+    return [...counts];
+  };
+  return [...new Set(matches.map((m) => m.system))].map((system) => {
+    const of = matches.filter((m) => m.system === system);
+    const roles = groupCounts(of, (m) => m.role).map(([r, n]) => `${n} ${r}`).join(', ');
+    const by = groupCounts(of, (m) => m.recognisedBy).map(([b, n]) => `${b.toLowerCase()} ${n}`).join(', ');
+    const instances = new Set(of.filter((m) => m.instance).map((m) => m.instance)).size;
+    return `${system}${instances ? ` x${instances}` : ''}: ${roles} (by ${by})`;
+  });
 }
 
 const NO_RECIPE = 'No pour recipe stored: every element is its own pour. Use Pours > Propose (or Load pours) to set one.';
@@ -240,9 +258,11 @@ function standardForm() {
     box('mid', 'Diagonal bars at opening corners'), box('on', 'U-bars round wall openings'),
     box('mid', 'U-bars at wall L corners (instead of L-bars)'), box('mid', 'Fix common clashes automatically'),
     box('off', 'Crank straight bars locally (instead of moving the whole bar)'),
+    box('mid', 'Lift pits: U-bars at the wall corners'),
     num('Largest automatic link nudge (mm)', ''), num('Largest move clear of a cast-in (mm)', '75'),
     num('Crank slope, run per unit offset (1 in n)', ''),
     num('Proposed pours: kicker height (mm, 0 = none)', ''), num('Proposed pours: longest wall lift (mm)', '3000'),
+    num('Lift pits: largest plan size recognised (mm)', ''), num('Lift pits: tallest walls recognised (mm)', ''),
     '<div style="color:#6b7280;margin-top:6px">Middle state / blank = engine default.</div>'].join(''), ['OK', 'Cancel']), 520);
 }
 
@@ -307,6 +327,11 @@ async function main() {
   const finding = clash.result.issues.find((i) => i.severity !== 'INFO');
   await shot(page(taskDialog(`${finding.member}: ${finding.message}`, { main: 'Approve 1 finding(s)?', buttons: ['OK', 'Cancel'] }), 620, DIALOG_FROM_ENGINE), 'approve-dialog.png');
   await shot(standardForm(), 'standard-form.png');
+
+  // Construction systems: a pile cap on a pile with a ground beam, and a lift pit (proposed pours).
+  const piled = runProposed('piled.json');
+  await shot(view3d(piled.result, piled.model, { width: 900, height: 470, title: 'Construction systems: pile cap, pile and ground beam; lift pit' }), 'systems-3d.png');
+  await shot(page(taskDialog(detailSummary(piled.result, [])), 680, DIALOG_FROM_ENGINE), 'systems-summary.png');
   await shot(page(taskDialog(`Wrote C:\\Users\\you\\Documents\\rcd-model.json\n${NO_RECIPE}`), 560), 'export-dialog.png');
 
   await browser.close();

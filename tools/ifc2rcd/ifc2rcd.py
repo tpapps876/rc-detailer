@@ -7,6 +7,11 @@
   `brepScale` 1000): rcd built with Open CASCADE turns it into convex pieces (sloped slabs, L walls,
   raking faces). Round columns are recognised from their geometry and get a `diameter` instead.
 * Columns -> `columns`, design from the `RCD_ColumnDesign` property set if present.
+* Piles (IfcPile) -> Foundation elements with predefinedType PILE. Every element carries what the
+  engine needs to recognise construction systems: `typeName` (its type's name, else ObjectType),
+  `predefinedType` (PILE_CAP, FOOTING_BEAM, ...) and `systemTag` (`RCD_System.Tag`). Beams, slabs and
+  walls without an RCD design property set are sent with `designDefault` so a recognised system's
+  design replaces the defaults.
 * Cast-ins (anchor bolts, anchor plates, base plates, anything with `RCD_CastIn.Type`) -> `castIns`.
 * Openings (IfcOpeningElement voiding a concrete element) -> `openings`.
 * Detailing zones: anything with an `RCD_Zone` property set (Layer B1/B2/T1/T2, Mode replace/add,
@@ -48,6 +53,8 @@ def element_kind(e) -> str | None:
     pt = (uel.get_predefined_type(e) or "").upper()
     if e.is_a("IfcFooting"):
         return "Pad" if pt == "PAD_FOOTING" else "Foundation"
+    if e.is_a("IfcPile"):
+        return "Foundation"
     if e.is_a("IfcColumn"):
         return "Column"
     if e.is_a("IfcWall"):
@@ -57,6 +64,20 @@ def element_kind(e) -> str | None:
     if e.is_a("IfcSlab"):
         return "Slab"
     return None
+
+
+def system_fields(e, psets) -> dict:
+    """typeName, predefinedType and systemTag for recognising construction systems (left out when empty)."""
+    t = uel.get_type(e)
+    type_name = (t.Name if t is not None and t.Name else None) or getattr(e, "ObjectType", None) or ""
+    predefined = (uel.get_predefined_type(e) or "").upper()
+    if e.is_a("IfcPile"):
+        predefined = "PILE"
+    if predefined in ("NOTDEFINED", "USERDEFINED"):
+        predefined = ""
+    tag = str(psets.get("RCD_System", {}).get("Tag", "") or "").strip()
+    fields = {"typeName": type_name, "predefinedType": predefined, "systemTag": tag}
+    return {k: v for k, v in fields.items() if v}
 
 
 def cast_in_type(e, psets) -> str | None:
@@ -203,7 +224,7 @@ def convert(f, ids: str = "guid", warnings: list[str] | None = None) -> dict:
         if eid in used:
             eid = e.GlobalId
         used.add(eid)
-        element = {"id": eid, "kind": kind, "box": box, "externalId": e.GlobalId}
+        element = {"id": eid, "kind": kind, "box": box, "externalId": e.GlobalId, **system_fields(e, psets)}
         if e.id() in solids:
             element["brep"] = solids[e.id()]
             element["brepScale"] = 1000
@@ -324,7 +345,7 @@ def beam(eid, psets, warnings) -> dict:
                 design[dst] = d[src]
     else:
         warnings.append(f"Beam {eid}: no RCD_BeamDesign property set, using defaults")
-    return {"id": eid, "elementId": eid, "design": design}
+    return {"id": eid, "elementId": eid, "design": design, "designDefault": not d}
 
 
 # property -> (design key, sub key or None)
@@ -350,7 +371,7 @@ def mats(eid, pset, fields, label, warnings) -> dict:
                 design[key] = pset[prop]
     else:
         warnings.append(f"{label} {eid}: no RCD_{label}Design property set, using defaults")
-    return {"id": eid, "elementId": eid, "design": design}
+    return {"id": eid, "elementId": eid, "design": design, "designDefault": not pset}
 
 
 def merge_recipe(model: dict, saved: dict) -> None:

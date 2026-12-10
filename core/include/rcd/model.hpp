@@ -24,6 +24,12 @@ enum class ElementKind { Foundation, Pad, Column, Wall, Beam, Slab };
 const char* toString(ElementKind k);
 PourKind defaultPourKind(ElementKind k);
 
+// The part an element plays in a standard construction system (systems/recognition.hpp).
+enum class SystemRole { None, PileCap, Pile, GroundBeam, LiftPitWall, LiftPitBase };
+const char* toString(SystemRole r);
+// "PileCap", "Pile", "GroundBeam", "LiftPitWall", "LiftPitBase", "None" (case-insensitive).
+std::optional<SystemRole> systemRoleFrom(const std::string& name);
+
 // A concrete element as imported (IFC / Revit). It only contributes concrete;
 // it never owns bars.
 struct ConcreteElement {
@@ -32,7 +38,19 @@ struct ConcreteElement {
     Box3 box;                // bounds (the whole element when `shape` is empty)
     std::string externalId;  // Revit UniqueId / IFC GlobalId, for round-tripping
     Solid shape{};           // real shape as convex pieces (sloped, round, polygonal); empty = box
+    // What the host knows about it, for recognising construction systems:
+    std::string typeName{};        // Revit "Family: Type" / IFC type or ObjectType name
+    std::string predefinedType{};  // IFC PredefinedType (PILE_CAP, FOOTING_BEAM, ...; PILE for IfcPile)
+    std::string systemTag{};       // the user's tag: a SystemRole name, or "None" to opt out
     Solid solid() const { return shape.empty() ? Solid({Piece(box)}) : shape; }
+};
+
+// A company's type-name mapping row: elements whose typeName matches `pattern` (case-insensitive,
+// `*` any text) are `target`: a SystemRole name, or a system ("PiledFoundation", "LiftPit") whose
+// role follows from the element's kind and shape.
+struct TypeMapping {
+    std::string pattern;
+    std::string target;
 };
 
 // A pour is a volume of concrete cast in one go: the HOST for bars.
@@ -116,6 +134,9 @@ struct DetailingStandard {
     double maxCastInShift = 100;        // largest automatic move of a bar clear of a cast-in (mm)
     double kickerHeight = 75;           // proposed pours: kicker above each floor / base (mm; 0 = none)
     double maxWallLift = 3500;          // proposed pours: longest wall lift (mm)
+    bool liftPitCornerUBars = true;     // lift pit walls: U-bars at the corners (wallCornerUBars for them)
+    double liftPitMaxPlan = 5000;       // geometry: a box of walls this size or smaller (outside, mm) is a lift pit
+    double liftPitMaxDepth = 2500;      // ... with walls no taller than this above the base (taller: a core, not a pit)
 };
 
 struct BarShape {
@@ -268,6 +289,7 @@ struct SlabInput {
     std::string id;
     std::string elementId;  // geometry from the element's box
     SlabDesign design;
+    bool designDefault = false;  // host had no design: a construction system's design replaces it
 };
 
 // Wall design: same bars on both faces. Horizontal bars outside the verticals (EC2 9.6.3(1)).
@@ -286,12 +308,54 @@ struct WallInput {
     // One straight leg of a wall element that is not straight (an L or T in one element): the
     // leg's box replaces the element's. Set by `normalised`, not by hosts.
     std::optional<Box3> leg{};
+    bool designDefault = false;  // host had no design: a construction system's design replaces it
 };
 
 struct BeamInput {
     std::string id;
     std::string elementId;  // its concrete element (axis-aligned box: span along the longer plan side)
     BeamDesign design;
+    // The host had no design for it (defaults): a construction system's design replaces it.
+    bool designDefault = false;
+};
+
+// Pile cap design. Bottom mat: U-bars, legs up the faces (B1 along X, B2 along Y on top of it);
+// top mat straight (T1 along X over T2); horizontal U-bars round the sides between the mats.
+// Spacing 0 = no layer.
+struct PileCapDesign {
+    BarMat bottom{20, 150};
+    BarMat top{16, 200};
+    BarMat sides{12, 200};
+    double cover = 75;  // to the outermost bars, every face
+    int fck = 32;
+    int fyk = 500;
+};
+
+struct PileCapInput {
+    std::string id;
+    std::string elementId;  // the cap's element; pieces hanging below its top body are piles
+    PileCapDesign design;
+    bool designDefault = false;
+};
+
+// Pile projection bars: the top of the pile's cage, lapped into the cap above.
+struct PileDesign {
+    int barCount = 6;
+    int barDia = 16;
+    double cover = 75;
+    double projection = 0;  // above the pile head (mm); 0 = anchorage lb,rqd at fyd, good bond (EC2 8.4.3)
+    int fck = 32;
+    int fyk = 500;
+};
+
+struct PileInput {
+    std::string id;
+    std::string elementId;
+    PileDesign design;
+    // The pile's own body when it is part of another element (a cap family with nested piles):
+    // set by `normalised`, not by hosts.
+    std::optional<Box3> body{};
+    bool designDefault = false;
 };
 
 // A detail group: members detailed as one (shared marks, "No. of mbrs" on the BBS),
@@ -358,6 +422,9 @@ struct Model {
     std::vector<BeamInput> beams;
     std::vector<SlabInput> slabs;
     std::vector<WallInput> walls;
+    std::vector<PileCapInput> pileCaps;
+    std::vector<PileInput> piles;
+    std::vector<TypeMapping> systemMappings;  // the company's type-name mapping table (first match wins)
     std::vector<DetailGroup> detailGroups;
     std::vector<CastInItem> castIns;
     std::vector<Obstruction> obstructions;

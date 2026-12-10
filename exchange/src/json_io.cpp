@@ -197,7 +197,7 @@ BarLayer layerFrom(const json& j, BarLayer l) {
 
 json beamToJson(const BeamInput& b) {
     const auto& d = b.design;
-    return {{"id", b.id}, {"elementId", b.elementId},
+    return {{"id", b.id}, {"elementId", b.elementId}, {"designDefault", b.designDefault},
             {"design", {{"bottom", layerToJson(d.bottom)}, {"top", layerToJson(d.top)}, {"linkDia", d.linkDia},
                         {"linkSpacing", d.linkSpacing}, {"cover", d.cover}, {"fck", d.fck}, {"fyk", d.fyk}}}};
 }
@@ -206,6 +206,7 @@ BeamInput beamFromJson(const json& j) {
     BeamInput b;
     b.id = j.at("id");
     b.elementId = j.value("elementId", b.id);
+    b.designDefault = j.value("designDefault", false);
     const json d = optional(j, "design", json::object());
     auto& bd = b.design;
     bd.bottom = layerFrom(optional(d, "bottom", nullptr), bd.bottom);
@@ -226,7 +227,7 @@ BarMat matFrom(const json& j, BarMat m) {
 
 json slabToJson(const SlabInput& s) {
     const auto& d = s.design;
-    return {{"id", s.id}, {"elementId", s.elementId},
+    return {{"id", s.id}, {"elementId", s.elementId}, {"designDefault", s.designDefault},
             {"design", {{"b1", matToJson(d.b1)}, {"b2", matToJson(d.b2)}, {"t1", matToJson(d.t1)},
                         {"t2", matToJson(d.t2)}, {"coverBottom", d.coverBottom}, {"coverTop", d.coverTop},
                         {"freeEdgeUBars", d.freeEdgeUBars},
@@ -237,6 +238,7 @@ SlabInput slabFromJson(const json& j) {
     SlabInput s;
     s.id = j.at("id");
     s.elementId = j.value("elementId", s.id);
+    s.designDefault = j.value("designDefault", false);
     const json d = optional(j, "design", json::object());
     auto& sd = s.design;
     sd.b1 = matFrom(optional(d, "b1", nullptr), sd.b1);
@@ -253,7 +255,7 @@ SlabInput slabFromJson(const json& j) {
 
 json wallToJson(const WallInput& w) {
     const auto& d = w.design;
-    return {{"id", w.id}, {"elementId", w.elementId},
+    return {{"id", w.id}, {"elementId", w.elementId}, {"designDefault", w.designDefault},
             {"design", {{"vertical", matToJson(d.vertical)}, {"horizontal", matToJson(d.horizontal)},
                         {"cover", d.cover}, {"fck", d.fck}, {"fyk", d.fyk}}}};
 }
@@ -262,6 +264,7 @@ WallInput wallFromJson(const json& j) {
     WallInput w;
     w.id = j.at("id");
     w.elementId = j.value("elementId", w.id);
+    w.designDefault = j.value("designDefault", false);
     const json d = optional(j, "design", json::object());
     auto& wd = w.design;
     wd.vertical = matFrom(optional(d, "vertical", nullptr), wd.vertical);
@@ -270,6 +273,55 @@ WallInput wallFromJson(const json& j) {
     wd.fck = d.value("fck", wd.fck);
     wd.fyk = d.value("fyk", wd.fyk);
     return w;
+}
+
+json pileCapToJson(const PileCapInput& c) {
+    const auto& d = c.design;
+    return {{"id", c.id}, {"elementId", c.elementId}, {"designDefault", c.designDefault},
+            {"design", {{"bottom", matToJson(d.bottom)}, {"top", matToJson(d.top)}, {"sides", matToJson(d.sides)},
+                        {"cover", d.cover}, {"fck", d.fck}, {"fyk", d.fyk}}}};
+}
+
+PileCapInput pileCapFromJson(const json& j) {
+    PileCapInput c;
+    c.id = j.at("id");
+    c.elementId = j.value("elementId", c.id);
+    c.designDefault = j.value("designDefault", false);
+    const json d = optional(j, "design", json::object());
+    auto& cd = c.design;
+    cd.bottom = matFrom(optional(d, "bottom", nullptr), cd.bottom);
+    cd.top = matFrom(optional(d, "top", nullptr), cd.top);
+    cd.sides = matFrom(optional(d, "sides", nullptr), cd.sides);
+    cd.cover = d.value("cover", cd.cover);
+    cd.fck = d.value("fck", cd.fck);
+    cd.fyk = d.value("fyk", cd.fyk);
+    return c;
+}
+
+json pileToJson(const PileInput& p) {
+    const auto& d = p.design;
+    json j{{"id", p.id}, {"elementId", p.elementId}, {"designDefault", p.designDefault},
+           {"design", {{"barCount", d.barCount}, {"barDia", d.barDia}, {"cover", d.cover},
+                       {"projection", d.projection}, {"fck", d.fck}, {"fyk", d.fyk}}}};
+    if (p.body) j["body"] = box(*p.body);
+    return j;
+}
+
+PileInput pileFromJson(const json& j) {
+    PileInput p;
+    p.id = j.at("id");
+    p.elementId = j.value("elementId", p.id);
+    p.designDefault = j.value("designDefault", false);
+    if (j.contains("body")) p.body = boxFrom(j["body"]);
+    const json d = optional(j, "design", json::object());
+    auto& pd = p.design;
+    pd.barCount = d.value("barCount", pd.barCount);
+    pd.barDia = d.value("barDia", pd.barDia);
+    pd.cover = d.value("cover", pd.cover);
+    pd.projection = d.value("projection", pd.projection);
+    pd.fck = d.value("fck", pd.fck);
+    pd.fyk = d.value("fyk", pd.fyk);
+    return p;
 }
 
 json standardToJson(const DetailingStandard& s) {
@@ -290,7 +342,10 @@ json standardToJson(const DetailingStandard& s) {
             {"crankSlope", s.crankSlope},
             {"maxCastInShift", s.maxCastInShift},
             {"kickerHeight", s.kickerHeight},
-            {"maxWallLift", s.maxWallLift}};
+            {"maxWallLift", s.maxWallLift},
+            {"liftPitCornerUBars", s.liftPitCornerUBars},
+            {"liftPitMaxPlan", s.liftPitMaxPlan},
+            {"liftPitMaxDepth", s.liftPitMaxDepth}};
 }
 
 DetailingStandard standardFromJson(const json& j) {
@@ -313,6 +368,9 @@ DetailingStandard standardFromJson(const json& j) {
     s.maxCastInShift = j.value("maxCastInShift", s.maxCastInShift);
     s.kickerHeight = j.value("kickerHeight", s.kickerHeight);
     s.maxWallLift = j.value("maxWallLift", s.maxWallLift);
+    s.liftPitCornerUBars = j.value("liftPitCornerUBars", s.liftPitCornerUBars);
+    s.liftPitMaxPlan = j.value("liftPitMaxPlan", s.liftPitMaxPlan);
+    s.liftPitMaxDepth = j.value("liftPitMaxDepth", s.liftPitMaxDepth);
     return s;
 }
 
@@ -347,6 +405,9 @@ Model modelFromJson(const std::string& text, const BrepReader& readBrep) {
             ConcreteElement el{e.at("id"), parseEnum(e.at("kind"), "element kind", kElementKinds),
                                boxFrom(e.at("box")), e.value("externalId", "")};
             el.shape = shapeFrom(e, el.id, readBrep);
+            el.typeName = e.value("typeName", "");
+            el.predefinedType = e.value("predefinedType", "");
+            el.systemTag = e.value("systemTag", "");
             m.elements.push_back(std::move(el));
         }
         for (const auto& op : optional(j, "pourRecipe", json::array())) m.pourRecipe.push_back(opFromJson(op));
@@ -354,6 +415,10 @@ Model modelFromJson(const std::string& text, const BrepReader& readBrep) {
         for (const auto& b : optional(j, "beams", json::array())) m.beams.push_back(beamFromJson(b));
         for (const auto& s : optional(j, "slabs", json::array())) m.slabs.push_back(slabFromJson(s));
         for (const auto& w : optional(j, "walls", json::array())) m.walls.push_back(wallFromJson(w));
+        for (const auto& c : optional(j, "pileCaps", json::array())) m.pileCaps.push_back(pileCapFromJson(c));
+        for (const auto& p : optional(j, "piles", json::array())) m.piles.push_back(pileFromJson(p));
+        for (const auto& r : optional(j, "systemMappings", json::array()))
+            m.systemMappings.push_back({r.at("pattern"), r.at("target")});
         for (const auto& g : optional(j, "detailGroups", json::array()))
             m.detailGroups.push_back({g.at("id"), g.value("name", g.at("id").get<std::string>()),
                                       g.at("members").get<std::vector<std::string>>()});
@@ -423,6 +488,9 @@ std::string modelToJson(const Model& m) {
     for (const auto& e : m.elements) {
         json ej{{"id", e.id}, {"kind", toString(e.kind)}, {"box", box(e.box)}, {"externalId", e.externalId}};
         if (!e.shape.empty()) ej["pieces"] = piecesJson(e.shape);
+        if (!e.typeName.empty()) ej["typeName"] = e.typeName;
+        if (!e.predefinedType.empty()) ej["predefinedType"] = e.predefinedType;
+        if (!e.systemTag.empty()) ej["systemTag"] = e.systemTag;
         j["elements"].push_back(ej);
     }
     j["pourRecipe"] = json::array();
@@ -435,6 +503,12 @@ std::string modelToJson(const Model& m) {
     for (const auto& s : m.slabs) j["slabs"].push_back(slabToJson(s));
     j["walls"] = json::array();
     for (const auto& w : m.walls) j["walls"].push_back(wallToJson(w));
+    j["pileCaps"] = json::array();
+    for (const auto& c : m.pileCaps) j["pileCaps"].push_back(pileCapToJson(c));
+    j["piles"] = json::array();
+    for (const auto& p : m.piles) j["piles"].push_back(pileToJson(p));
+    j["systemMappings"] = json::array();
+    for (const auto& r : m.systemMappings) j["systemMappings"].push_back({{"pattern", r.pattern}, {"target", r.target}});
     j["detailGroups"] = json::array();
     for (const auto& g : m.detailGroups)
         j["detailGroups"].push_back({{"id", g.id}, {"name", g.name}, {"members", g.memberIds}});
@@ -750,6 +824,14 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
                                  {"numberOfMembers", r.numberOfMembers}, {"numberInEach", r.numberInEach},
                                  {"totalNumber", r.totalNumber}, {"length", r.length},
                                  {"shapeCode", r.shapeCode}, {"dims", r.dims}, {"massKg", r.massKg}});
+    j["systems"] = json::array();
+    for (const auto& sm : run.systems) {
+        json sj{{"element", sm.elementId}, {"externalId", externalOf[sm.elementId]},
+                {"system", systems::systemOf(sm.role)}, {"role", toString(sm.role)},
+                {"recognisedBy", systems::toString(sm.by)}, {"why", sm.why}};
+        if (!sm.instance.empty()) sj["instance"] = sm.instance;
+        j["systems"].push_back(std::move(sj));
+    }
     j["members"] = json::object();
     for (const auto& [id, s] : run.members)
         j["members"][id] = {{"lapLength", s.lapLength}, {"spliceLevels", s.spliceLevels}};

@@ -11,6 +11,7 @@ Host-independent reinforced concrete detailing engine (C++20). UK: EC2 + UK NA, 
 - Walls: starters in the foundation, vertical lifts spliced at slab pours, horizontal bars outside the verticals lapped at joints, L-bars or (option) U-bars at corners, EC2 9.6 min/max steel and spacing checks.
 - Columns: starter bars in the base, one lift of bars per slab pour, EC2 laps, links at EC2 9.5.3 spacings (reduced in lap and slab zones), cross-ties where a middle bar is more than 150 mm from a restrained bar (EC2 9.5.3(6)).
 - Integral checks on every run: bar vs bar, bar vs cast-in, bar vs other disciplines (MEP, steel, precast from linked models), and bar vs concrete (bars outside the concrete or in openings; cover below EC2 4.4.1 c_nom - 10 mm), and laps that do not fit between construction joints (a lift or bay shorter than the lap). Common clashes are fixed automatically (links nudged along the member, lower-priority bars cranked or stepped over/under, bars moved clear of cast-ins and obstructions, keeping cover), each fix reported. Remaining findings are ringed red in the drawings and can be approved (`clashRules` in the model); each run marks findings new, still open or resolved since the last run (Revit remembers the last run; CLI `--previous result.json`).
+- **Construction systems:** piled foundations (pile caps with U-bar mats and side U-bars, pile projection bars, ground beams anchored into caps) and lift pits (base mats, starters turned into the base, corner U-bars, walls cast together) are recognised by tag, type name, IFC type or geometry and detailed with their own default designs (`systems/`).
 - Every bar hosted in its pour; projections into later pours recorded; sequencing checks.
 - Outputs: BS 8666 schedule CSV grouped by pour, pour cards, SVG elevations (both wall faces), sections and slab mat plans coloured by host pour.
 - **Pours vs detail groups:** pours can hold several separate elements (pads cast together); detail groups share marks across identical members whether or not they're cast together.
@@ -67,7 +68,7 @@ python tools/ifc2rcd/ifc2rcd.py model.ifc -o model.json --recipe my-pours.json
 ./build/rcd --model model.json --out out
 ```
 
-- Footings, columns, walls, beams and slabs (concrete or no material) become elements; columns become members (design from the `RCD_ColumnDesign` property set).
+- Footings, piles, columns, walls, beams and slabs (concrete or no material) become elements, with their type name, IFC PredefinedType and `RCD_System.Tag` for recognising construction systems; columns become members (design from the `RCD_ColumnDesign` property set).
 - Anchor bolts, anchor plates, base plates and anything with `RCD_CastIn.Type` become cast-ins.
 - Services (ducts, pipes, trays), steel members and precast units become obstructions the bars are kept clear of (`RCD_Obstruction.Discipline` overrides). `--links services.ifc steel.ifc` adds other disciplines' files (their holding-down bolts become cast-ins).
 - Openings (`IfcOpeningElement` voiding a wall or slab) become openings: bars stop at them and trimmers, corner diagonals and (walls) U-bars are added.

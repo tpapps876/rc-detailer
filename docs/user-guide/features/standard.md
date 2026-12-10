@@ -18,3 +18,6 @@ A box in its **middle state**, or a **blank** number, keeps the engine's default
 | Crank slope (1 in n) | Slope of a crank |
 | Proposed pours: kicker height (mm, 0 = none) | Kicker cast with the floor or base below, used by [Propose pours](pours.md#propose-pours). Default 75 |
 | Proposed pours: longest wall lift (mm) | Tall walls are split into equal lifts no longer than this. Default 3500 |
+| Lift pits: U-bars at the wall corners | Closes a lift pit's wall corners with U-bars. Default on. See [Construction systems](systems.md#lift-pits) |
+| Lift pits: largest plan size recognised (mm) | Walls closing a larger box are not taken as a lift pit. Default 5000 |
+| Lift pits: tallest walls recognised (mm) | Walls rising higher above the base are a core, not a lift pit. Default 2500 |

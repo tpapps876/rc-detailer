@@ -31,6 +31,12 @@ Add these as **instance** project parameters on the category shown.
 
 `B1` is the outer bottom layer, `B2` the inner bottom layer, `T1` the outer top layer and `T2` the inner top layer.
 
+Pile caps, piles, ground beams and lift pits need no design parameters: they get their system's design. See [Construction systems](features/systems.md).
+
+## Construction system tag
+
+To say which construction system an element belongs to, add the **text** parameter `RCD System` to the element or its type: `PileCap`, `Pile`, `GroundBeam`, `LiftPitWall` or `LiftPitBase`, or `None` to keep it out of every system. Without it, the type name and the geometry decide. See [Construction systems](features/systems.md#how-an-element-is-recognised).
+
 ## Detailing zones
 
 To change a slab mat over an area (for example extra bottom bars over a span), place a **Generic Model** box over the area with these parameters:

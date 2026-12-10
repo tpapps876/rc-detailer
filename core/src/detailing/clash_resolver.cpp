@@ -108,6 +108,9 @@ std::map<std::string, int> memberPriority(const Model& model) {
     for (const auto& b : model.beams) rank[b.id] = 2;
     for (const auto& w : model.walls) rank[w.id] = 3;
     for (const auto& c : model.columns) rank[c.column.id] = 4;
+    // Piled foundations: cap mats give way to everything framing in; pile bars never move.
+    for (const auto& c : model.pileCaps) rank[c.id] = 0;
+    for (const auto& p : model.piles) rank[p.id] = 5;
     return rank;
 }
 

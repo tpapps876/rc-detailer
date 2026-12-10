@@ -19,6 +19,7 @@ namespace RcDetailer.Revit.UI
             ("wallCornerUBars", "U-bars at wall L corners (instead of L-bars)"),
             ("autoResolveClashes", "Fix common clashes automatically"),
             ("crankClashes", "Crank straight bars locally (instead of moving the whole bar)"),
+            ("liftPitCornerUBars", "Lift pits: U-bars at the wall corners"),
         };
 
         private static readonly (string Key, string Label)[] Numbers =
@@ -28,6 +29,8 @@ namespace RcDetailer.Revit.UI
             ("crankSlope", "Crank slope, run per unit offset (1 in n)"),
             ("kickerHeight", "Proposed pours: kicker height (mm, 0 = none)"),
             ("maxWallLift", "Proposed pours: longest wall lift (mm)"),
+            ("liftPitMaxPlan", "Lift pits: largest plan size recognised (mm)"),
+            ("liftPitMaxDepth", "Lift pits: tallest walls recognised (mm)"),
         };
 
         private readonly Dictionary<string, CheckBox> _switches = new();

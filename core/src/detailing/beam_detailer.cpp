@@ -9,6 +9,7 @@
 #include "rcd/codes/bs8666.hpp"
 #include "rcd/codes/ec2.hpp"
 #include "rcd/detailing/bar_runs.hpp"
+#include "rcd/systems/library.hpp"
 
 namespace rcd::detailing {
 namespace {
@@ -179,6 +180,32 @@ BeamContext beamContext(const BeamInput& beam, const Model& model) {
         if (p0 <= f.u0 + kTol && p1 < (f.u0 + f.u1) / 2) ctx.startU = p0 + inset;
         if (p1 >= f.u1 - kTol && p0 > (f.u0 + f.u1) / 2) ctx.endU = p1 - inset;
     }
+    // Pile caps (piled foundations): an end that reaches into a cap anchors to the cap's far
+    // face, inside its side U-bars and bottom mat; a beam running through a cap laps through
+    // it. Links stop at the cap faces.
+    for (const auto& cap : model.pileCaps) {
+        const ConcreteElement* ce = elementOf(cap.elementId, elements);
+        if (!ce) continue;
+        const Box3 b = systems::capBody(*ce);
+        const Box3& a = el->box;
+        const bool meet = a.min.x <= b.max.x + kTol && b.min.x <= a.max.x + kTol && a.min.y <= b.max.y + kTol &&
+                          b.min.y <= a.max.y + kTol && a.min.z < b.max.z && b.min.z < a.max.z;
+        if (!meet) continue;
+        const auto& cd = cap.design;
+        const double p0 = f.alongX ? b.min.x : b.min.y, p1 = f.alongX ? b.max.x : b.max.y;
+        const double inset = cd.cover + cd.sides.dia + cd.bottom.dia;
+        bool anchored = false;
+        if (p0 <= f.u0 + kTol && p1 < (f.u0 + f.u1) / 2) {
+            ctx.startU = p0 + inset;
+            anchored = true;
+        }
+        if (p1 >= f.u1 - kTol && p0 > (f.u0 + f.u1) / 2) {
+            ctx.endU = p1 - inset;
+            anchored = true;
+        }
+        ctx.caps.push_back({cap.id, anchored});
+        ctx.primaryBoxes.push_back(b);
+    }
     return ctx;
 }
 
@@ -255,6 +282,11 @@ BeamDetail detailBeam(const BeamInput& beam, const std::vector<ConcreteElement>&
         out.issues.push_back({Severity::Info, beam.id,
                               "Secondary to " + p + ": bars pass inside " + p + "'s bars" +
                                   (ctx.startU || ctx.endU ? ", anchored into " + p : std::string())});
+
+    for (const auto& c : ctx.caps)
+        out.issues.push_back({Severity::Info, beam.id,
+                              (c.anchored ? "Anchored into pile cap " : "Bars lap through pile cap ") + c.capId +
+                                  "; links stop at the cap faces"});
 
     std::ostringstream info;
     info << "Laps: bottom " << out.lapBottom << " mm, top " << out.lapTop << " mm ("

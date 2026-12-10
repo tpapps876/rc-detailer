@@ -241,16 +241,30 @@ WallDetail detailWall(const WallInput& wall, const std::vector<ConcreteElement>&
                              st.foundationMatAllowance + V.dia / 2.0;
         const double topZ = out.spliceLevels.front() + out.lapVertical;  // above a kicker cast with the base
         const double foot = std::max(st.starterFootMin, st.starterFootFactor * V.dia);
+        // The foot points away from the wall centre, unless the base stops at that face (a wall at
+        // the base's edge: lift pit walls, perimeter walls): then it turns into the base.
+        // Both feet then point the same way: the turned foot passes under the other face's bar,
+        // whose foot sits one bar higher. At a corner of such walls (a lift pit) the feet of walls
+        // along Y sit two bars above those of walls along X, so the turned feet cross clear.
+        auto footDir = [&](double v) {
+            const double away = v < vm ? -1.0 : 1.0;
+            return base->solid.contains(f.at(um, v + away * foot, footZ)) ? away : -away;
+        };
+        const double dir0 = footDir(faces[0]), dir1 = footDir(faces[1]);
+        const bool sameWay = dir0 == dir1;
+        const double footZ0 = footZ + (sameWay && !f.alongX ? 2.0 * V.dia : 0.0);
         for (double v : faces)
             for (double u : uPositions) {
-                const double out_ = v < vm ? -1.0 : 1.0;  // foot points away from the wall centre
+                const double out_ = v == faces[0] ? dir0 : dir1;
+                const bool turned = out_ != (v < vm ? -1.0 : 1.0);
+                const double z = sameWay && !turned ? footZ0 + V.dia : footZ0;
                 Bar bar;
                 bar.id = wall.id + "-S-" + std::to_string(++k);
                 bar.memberId = wall.id;
                 bar.role = BarRole::Starter;
                 bar.dia = V.dia;
-                bar.path = {f.at(u, v + out_ * (foot - V.dia / 2.0), footZ), f.at(u, v, footZ), f.at(u, v, topZ)};
-                bar.shape = bs8666::lBar(topZ - (footZ - V.dia / 2.0), foot);
+                bar.path = {f.at(u, v + out_ * (foot - V.dia / 2.0), z), f.at(u, v, z), f.at(u, v, topZ)};
+                bar.shape = bs8666::lBar(topZ - (z - V.dia / 2.0), foot);
                 out.bars.push_back(std::move(bar));
             }
     } else {

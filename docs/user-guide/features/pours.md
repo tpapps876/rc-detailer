@@ -32,6 +32,7 @@ Click **Propose** in the pour editor for a first recipe worked out from the mode
 - Each foundation is its own pour.
 - Columns and walls are split at the slab soffit. The node and a 75 mm kicker are cast with the floor or base below.
 - Tall walls are split into equal lifts of at most 3.5 m.
+- A lift pit's four walls are cast together, one pour per lift (`LP1 lift 1`). See [Construction systems](systems.md#lift-pits).
 - Pours are cast in level order: verticals before the floor above.
 - Pours get short names: `C1`, `W1`, `F1`, `L1`, ...
 

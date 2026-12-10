@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -249,6 +250,13 @@ std::vector<PourOp> proposePours(const std::vector<ConcreteElement>& elements, c
         }
     }
 
+    // Lift pieces per element: (element id) -> (z0, z1, piece id), for groups cast together.
+    struct LiftPiece {
+        double z0, z1;
+        std::string id;
+    };
+    std::map<std::string, std::vector<LiftPiece>> liftsOf;
+
     // Vertical elements: split into lifts, nodes and kickers.
     for (const auto* vp : ordered) {
         const auto& v = *vp;
@@ -264,6 +272,7 @@ std::vector<PourOp> proposePours(const std::vector<ConcreteElement>& elements, c
                 renames.push_back({id, base + " lift " + std::to_string(liftNo) + " (" + level(b.z0) + " to " +
                                            level(b.z1) + ")"});
                 finals.push_back({id, b.z1, 1});
+                liftsOf[v.id].push_back({b.z0, b.z1, id});
             } else {
                 const char* what = b.owner == Owner::Node ? "-node" : "-kicker";
                 pieceIds.push_back(ids.make(base + what + std::to_string(++nodeNo)));
@@ -279,6 +288,33 @@ std::vector<PourOp> proposePours(const std::vector<ConcreteElement>& elements, c
             const std::string high = i + 2 == bands.size() ? pieceIds.back() : ids.make(base + "-rest" + std::to_string(i + 1));
             recipe.push_back(SplitOp{rest, {Axis::Z, bands[i].z1}, pieceIds[i], high});
             rest = high;
+        }
+    }
+
+    // Groups cast together: lifts at the same levels in every element of the group become one pour.
+    for (const auto& g : rules.castTogether) {
+        if (g.elementIds.size() < 2 || !liftsOf.count(g.elementIds.front())) continue;
+        int liftNo = 0;
+        for (const auto& first : liftsOf[g.elementIds.front()]) {
+            std::vector<std::string> parts;
+            for (const auto& id : g.elementIds) {
+                const auto it = liftsOf.find(id);
+                if (it == liftsOf.end()) break;
+                const auto same = std::find_if(it->second.begin(), it->second.end(), [&](const LiftPiece& p) {
+                    return std::abs(p.z0 - first.z0) <= rules.tolerance && std::abs(p.z1 - first.z1) <= rules.tolerance;
+                });
+                if (same == it->second.end()) break;
+                parts.push_back(same->id);
+            }
+            if (parts.size() != g.elementIds.size()) continue;
+            const std::string id = ids.make(g.name + "-lift" + std::to_string(++liftNo));
+            recipe.push_back(CombineOp{parts, id, std::nullopt});
+            const std::set<std::string> gone(parts.begin(), parts.end());
+            std::erase_if(renames, [&](const RenameOp& r) { return gone.count(r.pour) > 0; });
+            std::erase_if(finals, [&](const Final& f) { return gone.count(f.id) > 0; });
+            renames.push_back({id, g.name + " lift " + std::to_string(liftNo) + " (" + level(first.z0) + " to " +
+                                       level(first.z1) + ")"});
+            finals.push_back({id, first.z1, 1});
         }
     }
 
