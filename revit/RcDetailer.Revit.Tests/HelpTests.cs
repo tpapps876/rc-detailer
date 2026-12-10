@@ -152,7 +152,7 @@ namespace RcDetailer.Revit.Tests
         [Fact]
         public void Search_ranks_title_matches_then_most_matches_then_contents_order()
         {
-            // "kicker": Pours twice; What's new and Standard once each, What's new first in the contents.
+            // "kicker": Pours at least 3 times; Standard and What's new twice each, What's new first in the contents.
             Assert.Equal(new[] { "features/pours.md", "whats-new.md", "features/standard.md" },
                 Guide.Search("kicker").Select(h => h.Page));
             // Both words on a page; the Clashes page has "clashes" in its title.

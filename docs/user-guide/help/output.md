@@ -6,7 +6,7 @@ The add-in writes **into the Revit project**, plus its own log and report files.
 |---|---|
 | Rebar | Revit Rebar elements. Mark = bar mark, Comments = `Pour: <id>` |
 | Run summary, warnings, failed bars | The *RC Detailer* dialog after **Detail rebar** (first 20 failed bars, marked `[FAILED]`) |
-| Clash and cover findings | Rebar selected after the run, shown red and orange in the 3D view `RCD Clashes` |
+| Clash, cover and lap-fit findings | Rebar selected after the run, shown red and orange in the 3D view `RCD Clashes` |
 | Sheets and views | `RCD-<id>` sheets and `RCD <view>` views (**Make sheets**) |
 | Pour recipe, standard, your edits, run state | Stored inside the `.rvt` file, saved with the project |
 | Model JSON | The file you choose in **Export model** |

@@ -14,6 +14,7 @@
   <ItemGroup>
     <Compile Include="..\RcDetailer.Revit\Diagnostics\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\RcDetailer.Revit\Exchange\Dto.cs" Link="Linked\Dto.cs" />
+    <Compile Include="..\RcDetailer.Revit\Exchange\PourRecipe.cs" Link="Linked\PourRecipe.cs" />
     <Compile Include="..\RcDetailer.Revit\Help\*.cs" Link="Linked\Help\%(Filename)%(Extension)" />
   </ItemGroup>
 

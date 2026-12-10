@@ -2,7 +2,7 @@
 
 A **pour** is a piece of concrete cast in one go. RC Detailer hosts rebar per pour: bars stop at pour joints and lap with the bars of the next pour, and starters are cast with the earlier pour.
 
-By default each element is its own pour, named after its Revit UniqueId. Use the pour editor to match how the job will really be cast.
+By default each element is its own pour, named after its Revit UniqueId, and **Detail rebar** warns: *No pour recipe stored ... Use Pours > Propose (or Load pours) to set one.* Use the pour editor to match how the job will really be cast. [Propose](#propose-pours) gives a good first recipe.
 
 ## Pour editor
 
@@ -26,21 +26,20 @@ Select the floor's pour, **Split...**, axis `X`, at the bay joint. Then run [Mak
 
 ## Propose pours
 
-> [!IMPORTANT]
-> **Coming in PR 4**
->
-> This feature is in [PR 4](https://github.com/tpapps876/rc-detailer/pull/4) and is not in the current build yet.
-
-The pour editor gets a **Propose** button that suggests a first recipe from the model:
+Click **Propose** in the pour editor for a first recipe worked out from the model:
 
 - One pour per floor (slabs and the beams under them).
 - Each foundation is its own pour.
-- Columns and walls are split at the soffit, with the node and a 75 mm kicker cast with the floor below.
-- Tall walls are split into equal lifts of at most 3500 mm.
-- Casting order by level: verticals before the floor above.
+- Columns and walls are split at the slab soffit. The node and a 75 mm kicker are cast with the floor or base below.
+- Tall walls are split into equal lifts of at most 3.5 m.
+- Pours are cast in level order: verticals before the floor above.
 - Pours get short names: `C1`, `W1`, `F1`, `L1`, ...
 
-It asks before replacing your steps, and every proposed step stays editable. Nothing is stored until you **Save**. The kicker height and the largest wall lift are set in [Standard](standard.md).
+It asks before replacing your steps. Every proposed step stays editable, and nothing is stored until you **Save**. The kicker height and the longest wall lift are set in [Standard](standard.md).
+
+![Pour editor after Propose: the pad and kicker as one base pour, the column above it as a lift](../images/pours-propose.png)
+
+**Try it:** on the [column test](../getting-started/first-run.md), press **Propose**. The pad and the column's kicker become `Base F1`, and the column above it becomes `C1 lift 1 (+75 to +3000)`. Save, then run **Detail rebar**: the starters now lap above the kicker.
 
 ## Make parts
 

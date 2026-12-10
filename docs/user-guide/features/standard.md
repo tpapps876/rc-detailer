@@ -16,8 +16,5 @@ A box in its **middle state**, or a **blank** number, keeps the engine's default
 | Largest automatic link nudge (mm) | How far a link may move to clear a clash |
 | Largest move clear of a cast-in (mm) | How far a bar may move to clear a cast-in |
 | Crank slope (1 in n) | Slope of a crank |
-
-> [!IMPORTANT]
-> **Coming in PR 4**
->
-> **Kicker height** (default 75 mm, 0 for none) and **Largest wall lift** (default 3500 mm), used by [Propose pours](pours.md#propose-pours).
+| Proposed pours: kicker height (mm, 0 = none) | Kicker cast with the floor or base below, used by [Propose pours](pours.md#propose-pours). Default 75 |
+| Proposed pours: longest wall lift (mm) | Tall walls are split into equal lifts no longer than this. Default 3500 |

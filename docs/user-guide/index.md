@@ -14,7 +14,7 @@ This help covers every button on the **RC Detailer** ribbon tab. It is updated w
 
 ## The usual workflow
 
-1. **Set up pours.** Open [Pours](features/pours.md) and split or combine pours to match how the job will be cast. Save.
+1. **Set up pours.** Open [Pours](features/pours.md), press **Propose** for a first recipe, then split or combine pours to match how the job will be cast. Save.
 2. **Make parts** (walls and floors only) so rebar is hosted per pour. See [Make parts](features/pours.md#make-parts).
 3. **Detail rebar.** See [Detail rebar](features/detail-rebar.md). Run it again whenever the model changes. Your own edits to the bars are kept.
 4. **Check clashes.** Look at the `RCD Clashes` 3D view and [approve](features/clashes.md) what is acceptable.

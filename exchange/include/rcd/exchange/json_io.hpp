@@ -5,6 +5,7 @@
 //   rcd.model/1  : elements (with Revit UniqueId), pour recipe, members, standard
 //   rcd.result/1 : pours, bars (path, shape, host pour, export host), issues, BBS
 //   rcd.log/1    : the engine's log of one run (stages, counts, timings, failures)
+//   rcd.recipe/1 : a proposed pour recipe (pour operations, as in rcd.model/1 pourRecipe)
 //
 // See docs/exchange-format.md for the field-by-field description.
 #include <functional>
@@ -22,6 +23,7 @@ namespace rcd::exchange {
 inline constexpr const char* kModelSchema = "rcd.model/1";
 inline constexpr const char* kResultSchema = "rcd.result/1";
 inline constexpr const char* kLogSchema = "rcd.log/1";
+inline constexpr const char* kRecipeSchema = "rcd.recipe/1";
 
 struct FormatError : std::runtime_error {
     using std::runtime_error::runtime_error;
@@ -69,6 +71,10 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
 // Convenience: model JSON in, result JSON out. Throws FormatError / std::invalid_argument.
 // `log` gets the parse, the engine's stages (see runDetailing) and the result writing.
 std::string runFromJson(const std::string& modelJson, const Logger& log = {});
+
+// Model JSON in, an rcd.recipe/1 document out: the engine's proposed pour recipe for the model's
+// elements (rcd::proposePours). The model's own recipe is ignored. Throws FormatError.
+std::string proposePoursFromJson(const std::string& modelJson, const Logger& log = {});
 
 // An rcd.log/1 document of the records, in order.
 std::string logToJson(const std::vector<LogRecord>& records);

@@ -50,6 +50,15 @@ function runEngine(model) {
   return { dir: out, result: JSON.parse(readFileSync(join(out, 'result.json'), 'utf8')) };
 }
 
+// The model with the engine's proposed pour recipe (Pours > Propose), and its run.
+function runProposed(model) {
+  const out = mkdtempSync(join(tmpdir(), 'rcd-guide-'));
+  const proposed = join(out, 'proposed.json');
+  execFileSync(rcd, ['--model', join(here, 'models', model), '--propose-pours', proposed], { stdio: 'ignore' });
+  execFileSync(rcd, ['--model', proposed, '--out', out], { stdio: 'ignore' });
+  return { model: JSON.parse(readFileSync(proposed, 'utf8')), result: JSON.parse(readFileSync(join(out, 'result.json'), 'utf8')) };
+}
+
 // ---------------------------------------------------------------- page chrome
 
 const FONT = `'Segoe UI', 'DejaVu Sans', Arial, sans-serif`;
@@ -196,16 +205,23 @@ function detailSummary(result, warnings, { kept = false } = {}) {
   return text;
 }
 
-const NO_RECIPE = "No pour recipe stored: every element is its own pour. Use 'Load pours' to set one.";
+const NO_RECIPE = 'No pour recipe stored: every element is its own pour. Use Pours > Propose (or Load pours) to set one.';
 
-function pourEditor(result, model) {
-  const describe = (o) => {
-    if (o.op === 'split') return `split ${uid(o.pour)} at ${o.plane.axis} ${Math.round(o.plane.value)} -> ${o.low} | ${o.high}`;
-    return o.op;
-  };
-  const steps = model.pourRecipe.map((o) => `<div>${esc(describe(o))}</div>`).join('');
-  const pours = result.pours.map((p, i) => `<div class="${i === 2 ? 'sel' : ''}">${p.sequence}. ${esc(uid(p.name))}  [${p.kind}, ${p.sourceElements.length} element(s)]</div>`).join('');
-  const btns = ['Combine picked...', 'Combine selected...', 'Split...', 'Sequence...', 'Rename...', 'Remove step', 'Step up', 'Step down', 'Save', 'Cancel']
+// As PourRecipe.Describe in the add-in.
+function describeStep(o) {
+  switch (o.op) {
+    case 'split': return `split ${uid(o.pour)} at ${o.plane.axis} ${Math.round(o.plane.value)} -> ${o.low} | ${o.high}`;
+    case 'combine': return `combine ${o.pours.map(uid).join(' + ')} -> ${o.id}`;
+    case 'sequence': return `sequence ${o.pour} = ${o.value}`;
+    case 'rename': return `rename ${o.pour} to ${o.name}`;
+    default: return o.op;
+  }
+}
+
+function pourEditor(result, model, { selected = 2 } = {}) {
+  const steps = model.pourRecipe.map((o) => `<div>${esc(describeStep(o))}</div>`).join('');
+  const pours = result.pours.map((p, i) => `<div class="${i === selected ? 'sel' : ''}">${p.sequence}. ${esc(uid(p.name))}  [${p.kind}, ${p.sourceElements.length} element(s)]</div>`).join('');
+  const btns = ['Propose', 'Combine picked...', 'Combine selected...', 'Split...', 'Sequence...', 'Rename...', 'Remove step', 'Step up', 'Step down', 'Save', 'Cancel']
     .map((b) => `<span class="btn">${b}</span>`).join(' ');
   return page(`<div class="win"><div class="title"><b>RC Detailer: pours</b><span class="x">✕</span></div>
     <div class="body" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
@@ -226,6 +242,7 @@ function standardForm() {
     box('off', 'Crank straight bars locally (instead of moving the whole bar)'),
     num('Largest automatic link nudge (mm)', ''), num('Largest move clear of a cast-in (mm)', '75'),
     num('Crank slope, run per unit offset (1 in n)', ''),
+    num('Proposed pours: kicker height (mm, 0 = none)', ''), num('Proposed pours: longest wall lift (mm)', '3000'),
     '<div style="color:#6b7280;margin-top:6px">Middle state / blank = engine default.</div>'].join(''), ['OK', 'Cancel']), 520);
 }
 
@@ -279,6 +296,8 @@ async function main() {
 
   await shot(page(taskDialog(`Divided into parts per pour: 0; up to date: 0; parts removed: 0\n${NO_RECIPE}`), 560), 'make-parts-dialog.png');
   await shot(pourEditor(split.result, model('column-split.json')), 'pours-editor.png');
+  const proposed = runProposed('column.json');
+  await shot(pourEditor(proposed.result, proposed.model, { selected: -1 }), 'pours-propose.png');
   await shot(page(taskDialog('Stored 2 pour operations.'), 420), 'load-pours-dialog.png');
   await shot(page(taskDialog('', {
     main: 'B1 primary at its junction with B2?', buttons: ['Cancel'],

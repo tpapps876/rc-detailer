@@ -8,7 +8,7 @@ Use a **new, empty project** (Structural template). The add-in exports *every* w
 2. **Model** one concrete structural column, 400×400 from Level 1 to Level 2 (3 m), on a 1500×1500×500 pad foundation. Set the column's **Mark** to `C1`. Members are named by Mark, and bar marks follow it (`C1/01`, ...).
 3. **Design parameters** are optional. Without them the column gets 4H20 with H8 links, and the run says so. See [Set up your model](../model-setup.md).
 4. Click **RC Detailer → Detail rebar**.
-5. Expect a summary like this: 18 Rebar (4 starters in the pad, 4 main bars and 10 links in the column). Pours are named after the element's Revit UniqueId until you rename them in [Pours](../features/pours.md).
+5. Expect a summary like this: 18 Rebar (4 starters in the pad, 4 main bars and 10 links in the column). Pours are named after the element's Revit UniqueId until you set pours in [Pours](../features/pours.md) (press **Propose** for a first recipe).
 
     ![Detail rebar summary after the first run: 18 bars created](../images/detail-summary.png)
 

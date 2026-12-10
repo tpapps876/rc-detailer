@@ -26,6 +26,8 @@ namespace RcDetailer.Revit.UI
             ("maxLinkShift", "Largest automatic link nudge (mm)"),
             ("maxCastInShift", "Largest move clear of a cast-in (mm)"),
             ("crankSlope", "Crank slope, run per unit offset (1 in n)"),
+            ("kickerHeight", "Proposed pours: kicker height (mm, 0 = none)"),
+            ("maxWallLift", "Proposed pours: longest wall lift (mm)"),
         };
 
         private readonly Dictionary<string, CheckBox> _switches = new();

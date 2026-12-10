@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using RcDetailer.Revit.Diagnostics;
 using RcDetailer.Revit.Exchange;
 
@@ -23,6 +24,18 @@ namespace RcDetailer.Revit.Native
             if (log.Length > 0) _log.Engine(Json.ReadLog(log));
             if (status != RcdNative.Status.Ok) throw new RcdException(status, result);
             return Json.ReadResult(result);
+        }
+
+        /// <summary>The engine's proposed pour recipe for the model's elements (its own recipe is
+        /// ignored). Throws <see cref="RcdException"/> when the engine fails.</summary>
+        public JsonArray ProposePours(ModelDto model)
+        {
+            var json = Json.Write(model);
+            _log.LastModelJson = json;
+            var (status, result, log) = RcdNative.ProposePours(json);
+            if (log.Length > 0) _log.Engine(Json.ReadLog(log));
+            if (status != RcdNative.Status.Ok) throw new RcdException(status, result);
+            return Json.ReadRecipe(result).PourRecipe;
         }
     }
 }

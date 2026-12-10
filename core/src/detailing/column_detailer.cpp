@@ -210,7 +210,7 @@ ColumnDetail detailColumn(const Column& col, const ColumnDesign& d, const std::v
     if (base) {
         const double footZ = *base->solid.bottomAt(col.x, col.y) + st.foundationBottomCover + st.foundationMatAllowance +
                              d.barDia / 2.0;
-        const double topZ = col.zBase + lap;
+        const double topZ = out.spliceLevels.front() + lap;  // above a kicker cast with the base
         const double foot = std::max(st.starterFootMin, st.starterFootFactor * d.barDia);
         int k = 0;
         for (const auto& p : positions) {

@@ -7,7 +7,9 @@ Every **Detail rebar** run checks the bars against each other, against cast-ins,
 After the run:
 
 - the clashing bars are **selected**, and
-- the 3D view **`RCD Clashes`** shows them in red (clash) and orange (cover).
+- the 3D view **`RCD Clashes`** shows them in red (new) and orange (still open from the last run).
+
+The run also reports **Lap does not fit between joints** when a lift or bay is shorter than the lap the bars need. Move the joint in [Pours](pours.md), or approve the finding if you will use couplers.
 
 ![RCD Clashes 3D view with a duct through a beam](../images/rcd-clashes-3d.png)
 

@@ -105,7 +105,7 @@ namespace RcDetailer.Revit.Commands
             var stored = ProjectStore.LoadModelJson(doc);
             if (stored == null)
             {
-                warnings.Add("No pour recipe stored: every element is its own pour. Use 'Load pours' to set one.");
+                warnings.Add("No pour recipe stored: every element is its own pour. Use Pours > Propose (or Load pours) to set one.");
                 return model;
             }
             var saved = Json.ReadModel(stored);
