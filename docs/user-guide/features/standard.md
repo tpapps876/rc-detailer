@@ -1,0 +1,23 @@
+# Standard
+
+**Standard** holds company-standard switches, stored with the project.
+
+A box in its **middle state**, or a **blank** number, keeps the engine's default.
+
+![Standard dialog](../images/standard-form.png)
+
+| Setting | What it does |
+|---|---|
+| Diagonal bars at opening corners | Adds diagonal bars at the corners of openings |
+| U-bars round wall openings | Trims wall openings with U-bars |
+| U-bars at wall L corners | Uses U-bars at L corners instead of L-bars |
+| Fix common clashes automatically | Nudges links and moves bars clear of clashes |
+| Crank straight bars locally | Cranks a bar round a clash instead of moving the whole bar |
+| Largest automatic link nudge (mm) | How far a link may move to clear a clash |
+| Largest move clear of a cast-in (mm) | How far a bar may move to clear a cast-in |
+| Crank slope (1 in n) | Slope of a crank |
+
+> [!IMPORTANT]
+> **Coming in PR 4**
+>
+> **Kicker height** (default 75 mm, 0 for none) and **Largest wall lift** (default 3500 mm), used by [Propose pours](pours.md#propose-pours).

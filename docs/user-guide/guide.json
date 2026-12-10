@@ -1,0 +1,43 @@
+{
+  "home": "index.md",
+  "contents": [
+    { "title": "Home", "page": "index.md" },
+    { "title": "What's new", "page": "whats-new.md" },
+    { "title": "Getting started", "pages": [
+      { "title": "Install", "page": "getting-started/install.md" },
+      { "title": "Your first test", "page": "getting-started/first-run.md" },
+      { "title": "Set up your model", "page": "model-setup.md" }
+    ] },
+    { "title": "Features", "pages": [
+      { "title": "Detail rebar", "page": "features/detail-rebar.md" },
+      { "title": "Pours, parts and loading", "page": "features/pours.md" },
+      { "title": "Set junction", "page": "features/junctions.md" },
+      { "title": "Your edits and Reset bars", "page": "features/edits.md" },
+      { "title": "Clashes", "page": "features/clashes.md" },
+      { "title": "Standard", "page": "features/standard.md" },
+      { "title": "Make sheets", "page": "features/sheets.md" },
+      { "title": "Export model", "page": "features/export.md" }
+    ] },
+    { "title": "Help", "pages": [
+      { "title": "Support", "page": "help/support.md" },
+      { "title": "Where output goes", "page": "help/output.md" },
+      { "title": "Troubleshooting", "page": "help/troubleshooting.md" }
+    ] },
+    { "title": "For developers", "page": "developers.md" }
+  ],
+  "commands": {
+    "Detail rebar": "features/detail-rebar.md",
+    "Make sheets": "features/sheets.md",
+    "Make parts": "features/pours.md#make-parts",
+    "Pours": "features/pours.md",
+    "Load pours": "features/pours.md#load-pours",
+    "Set junction": "features/junctions.md",
+    "Reset bars": "features/edits.md#reset-bars",
+    "Approve clashes": "features/clashes.md#approve-clashes",
+    "Standard": "features/standard.md",
+    "Export model": "features/export.md",
+    "Report issue": "help/support.md#report-issue",
+    "Open logs": "help/support.md#open-logs",
+    "Help": "index.md"
+  }
+}

@@ -80,7 +80,7 @@ cmake -S . -B build -DRCD_WITH_PROJECT=OFF && cmake --build build --config Relea
 dotnet build revit\RcDetailer.Revit\RcDetailer.Revit.csproj -c Release
 ```
 
-Copy `RcDetailer.addin` and the contents of `revit\RcDetailer.Revit\bin\Release\net8.0-windows\` (including `rcd_capi.dll`) to `%APPDATA%\Autodesk\Revit\Addins\2025\`. CI also publishes the built add-in as an artifact. Step-by-step build, install and first test: [docs/revit-addin-guide.md](docs/revit-addin-guide.md).
+Copy `RcDetailer.addin` and the contents of `revit\RcDetailer.Revit\bin\Release\net8.0-windows\` (including `rcd_capi.dll`) to `%APPDATA%\Autodesk\Revit\Addins\2025\`. CI also publishes the built add-in as an artifact. Install, first test and every button: the [user help](docs/user-guide/index.md), also shown inside Revit by the **Help** button.
 
 Ribbon tab **RC Detailer**:
 - **Detail rebar:** exports concrete, runs the engine, creates Rebar and updates it in place on re-runs (unchanged rebar is kept, changed replaced, removed deleted); hosts on parts where Make parts has divided the element. Rebar in clash or cover findings is selected and shown red in the `RCD Clashes` 3D view. Edits made to our rebar in Revit are kept: a moved bar (whole-bar move), a changed bar size and a deleted bar become bar overrides, stored with the recipe and replayed by the engine on every run.
@@ -96,6 +96,7 @@ Ribbon tab **RC Detailer**:
 
 Panel **Support**:
 - **Report issue:** for a problem without an error message (wrong bars, a missing view). Asks for one line, runs the engine on the current model, writes a report file and opens a prefilled GitHub issue; drag the report file (its folder opens) into the issue and submit.
+- **Help:** opens the help panel (docked in Revit, offline, searchable). While it is open it turns to the page of each button you click.
 - **Open logs:** opens `%LOCALAPPDATA%\RcDetailer\logs`. Every command run is logged there (one file per day, kept 30 days): Revit, add-in and engine versions, warnings, the engine's stages and timings, and any error with its stack trace.
 
 When a command fails, its dialog shows the error and offers **Report this problem** (same as Report issue, with the error and stack trace filled in); result dialogs offer it too. The CLI writes the engine log to `run.log` in the output folder.

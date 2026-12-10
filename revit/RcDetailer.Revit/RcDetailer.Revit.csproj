@@ -18,6 +18,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Help pages are Markdown; the help panel parses them. -->
+    <PackageReference Include="Markdig" Version="1.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Reference assemblies only; Revit supplies the real ones at runtime. -->
     <PackageReference Include="Nice3point.Revit.Api.RevitAPI" Version="$(RevitVersion).*" ExcludeAssets="runtime" />
     <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="$(RevitVersion).*" ExcludeAssets="runtime" />
@@ -26,6 +31,10 @@
   <ItemGroup>
     <!-- Ribbon icons: drawn as SVG, rendered to PNG by tools/guide-images/make-images.mjs. -->
     <EmbeddedResource Include="Resources\Icons\*.png" LogicalName="RcDetailer.Revit.Icons.%(Filename)%(Extension)" />
+    <!-- The help panel's pages and pictures (docs/user-guide), so every build carries its own help.
+         Named RcDetailer.Revit.Guide/<path>, as EmbeddedHelpSource reads them. -->
+    <EmbeddedResource Include="..\..\docs\user-guide\**\*.md;..\..\docs\user-guide\**\*.png;..\..\docs\user-guide\guide.json"
+                      LogicalName="RcDetailer.Revit.Guide/$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\','/'))" />
   </ItemGroup>
 
   <ItemGroup>

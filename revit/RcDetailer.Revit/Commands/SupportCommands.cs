@@ -4,6 +4,7 @@ using Autodesk.Revit.Attributes;
 using Autodesk.Revit.UI;
 using RcDetailer.Revit.Diagnostics;
 using RcDetailer.Revit.UI;
+using RcDetailer.Revit.UI.Help;
 
 namespace RcDetailer.Revit.Commands
 {
@@ -53,6 +54,21 @@ namespace RcDetailer.Revit.Commands
         private protected override Result Run(CommandContext ctx)
         {
             ReportDialog.OpenLogFolder();
+            return Result.Succeeded;
+        }
+    }
+
+    /// <summary>Opens the help panel at its home page.</summary>
+    [Transaction(TransactionMode.ReadOnly)]
+    public sealed class HelpCommand : RcdCommand
+    {
+        protected override string Name => "Help";
+
+        private protected override Result Run(CommandContext ctx)
+        {
+            var panel = HelpPanel.Current
+                        ?? throw new InvalidOperationException("The help panel did not load when Revit started. See the Startup entry in the log.");
+            panel.Show(ctx.App, Name);
             return Result.Succeeded;
         }
     }

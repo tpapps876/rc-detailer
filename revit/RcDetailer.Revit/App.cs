@@ -4,6 +4,8 @@ using System.Windows.Media.Imaging;
 using Autodesk.Revit.UI;
 using RcDetailer.Revit.Commands;
 using RcDetailer.Revit.Diagnostics;
+using RcDetailer.Revit.Help;
+using RcDetailer.Revit.UI.Help;
 
 namespace RcDetailer.Revit
 {
@@ -15,6 +17,7 @@ namespace RcDetailer.Revit
             try
             {
                 CreateRibbon(app);
+                RegisterHelp(app);
                 return Result.Succeeded;
             }
             catch (Exception ex)
@@ -56,6 +59,22 @@ namespace RcDetailer.Revit
                 "Report a problem: opens a prefilled GitHub issue and a report file (log + model) to attach.");
             Add(support, "rcd_logs", "Open\nlogs", typeof(OpenLogsCommand), "logs",
                 "Open the log folder (%LOCALAPPDATA%\\RcDetailer\\logs). Every run is logged there.");
+            Add(support, "rcd_help", "Help", typeof(HelpCommand), "help",
+                "Open the RC Detailer help panel. While it is open, it turns to the page of each button you click.");
+        }
+
+        /// <summary>The help panel, from the guide embedded in this assembly. The ribbon works without it.</summary>
+        private static void RegisterHelp(UIControlledApplication app)
+        {
+            try
+            {
+                HelpPanel.Register(app, HelpGuide.Load(new EmbeddedHelpSource(Assembly.GetExecutingAssembly())));
+            }
+            catch (Exception ex)
+            {
+                using var log = new RunLog("Startup");
+                log.Error(ex);
+            }
         }
 
         public Result OnShutdown(UIControlledApplication app) => Result.Succeeded;

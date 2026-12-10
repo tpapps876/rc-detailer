@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Tests for the add-in's Revit-free code (diagnostics, exchange DTOs). Compiles those files
+  <!-- Tests for the add-in's Revit-free code (diagnostics, exchange DTOs, help content). Compiles those files
        directly, so it needs neither Revit nor Windows and runs on any CI runner. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -14,12 +14,20 @@
   <ItemGroup>
     <Compile Include="..\RcDetailer.Revit\Diagnostics\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\RcDetailer.Revit\Exchange\Dto.cs" Link="Linked\Dto.cs" />
+    <Compile Include="..\RcDetailer.Revit\Help\*.cs" Link="Linked\Help\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The help embedded exactly as the add-in embeds it, to test EmbeddedHelpSource's names. -->
+    <EmbeddedResource Include="..\..\docs\user-guide\**\*.md;..\..\docs\user-guide\**\*.png;..\..\docs\user-guide\guide.json"
+                      LogicalName="RcDetailer.Revit.Guide/$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\','/'))" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="Markdig" Version="1.6.0" />
   </ItemGroup>
 
 </Project>

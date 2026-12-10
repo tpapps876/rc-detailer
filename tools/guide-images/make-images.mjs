@@ -1,10 +1,10 @@
-// Makes the Revit add-in ribbon icons and the illustrations in docs/revit-addin-guide.md.
+// Makes the Revit add-in ribbon icons and the illustrations in the help (docs/user-guide).
 //
 //   cmake --build build --target rcd
 //   RCD_BIN=build/rcd node tools/guide-images/make-images.mjs
 //
 // Icons: revit/RcDetailer.Revit/Resources/Icons/<name>.svg -> <name>-16.png, <name>-32.png.
-// Illustrations: docs/images/revit-guide/*.png, drawn from real engine runs of the models in
+// Illustrations: docs/user-guide/images/*.png, drawn from real engine runs of the models in
 // models/ (the same small tests the guide asks for) and mock-ups of the add-in's dialogs, which
 // copy the texts the commands build. Every illustration is labelled as one: nothing here is a
 // Revit screenshot. Needs Node with Playwright (Chromium).
@@ -21,14 +21,14 @@ const { chromium } = createRequire(import.meta.url)('playwright');  // CommonJS:
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
 const iconDir = join(root, 'revit', 'RcDetailer.Revit', 'Resources', 'Icons');
-const outDir = join(root, 'docs', 'images', 'revit-guide');
+const outDir = join(root, 'docs', 'user-guide', 'images');
 const rcd = resolve(process.env.RCD_BIN ?? join(root, 'build', 'rcd'));
 const MOCKUP = 'Illustration: mock-up of the add-in. Not a Revit screenshot.';
 const DIALOG_FROM_ENGINE = 'Illustration: mock-up of the add-in dialog, text from a real engine run. Not a Revit screenshot.';
 const FROM_ENGINE = 'Illustration drawn from a real RC Detailer engine run. Not a Revit screenshot.';
 
 // Ribbon buttons in App.cs order: icon file, label (\n = line break as on the ribbon), panel.
-const SUPPORT = [['report', 'Report\nissue'], ['logs', 'Open\nlogs']];
+const SUPPORT = [['report', 'Report\nissue'], ['logs', 'Open\nlogs'], ['help', 'Help']];
 const BUTTONS = [
   ['detail', 'Detail\nrebar'], ['sheets', 'Make\nsheets'], ['parts', 'Make\nparts'], ['pours', 'Pours'],
   ['load-pours', 'Load\npours'], ['junction', 'Set\njunction'], ['reset', 'Reset\nbars'],
