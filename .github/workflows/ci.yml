@@ -53,7 +53,8 @@ jobs:
           path: revit/RcDetailer.Revit/bin/Release/net8.0-windows/
 
   occt:
-    runs-on: ubuntu-latest
+    # Pinned: the OCCT package names below are Ubuntu 24.04's; ubuntu-latest (26.04) does not have them.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Open CASCADE

@@ -1,0 +1,98 @@
+{
+ "barOverrides": [],
+ "beams": [],
+ "castIns": [],
+ "clashRules": {
+  "approved": [],
+  "barTolerance": 0.5,
+  "castInClearance": 0.0,
+  "obstructionClearance": 0.0,
+  "previousKeys": []
+ },
+ "columns": [
+  {
+   "id": "C1",
+   "elementId": "C1",
+   "b": 400.0,
+   "h": 400.0,
+   "x": 0.0,
+   "y": 0.0,
+   "zBase": 0.0,
+   "zTop": 3000.0,
+   "design": {
+    "barCount": 6,
+    "barDia": 20,
+    "barsAlongB": 2,
+    "barsAlongH": 2,
+    "cover": 40.0,
+    "fck": 32,
+    "fyk": 500,
+    "linkDia": 8
+   }
+  }
+ ],
+ "detailGroups": [],
+ "elements": [
+  {
+   "id": "F1",
+   "kind": "Foundation",
+   "externalId": "",
+   "box": {
+    "min": [
+     -750,
+     -750,
+     -500
+    ],
+    "max": [
+     750,
+     750,
+     0
+    ]
+   }
+  },
+  {
+   "id": "C1",
+   "kind": "Column",
+   "externalId": "",
+   "box": {
+    "min": [
+     -200,
+     -200,
+     0
+    ],
+    "max": [
+     200,
+     200,
+     3000
+    ]
+   }
+  }
+ ],
+ "junctions": [],
+ "obstructions": [],
+ "openings": [],
+ "pourRecipe": [],
+ "schema": "rcd.model/1",
+ "slabs": [],
+ "standard": {
+  "autoResolveClashes": true,
+  "crankClashes": true,
+  "crankSlope": 6.0,
+  "firstLinkOffset": 50.0,
+  "foundationBottomCover": 75.0,
+  "foundationMatAllowance": 40.0,
+  "lapRounding": 25.0,
+  "lengthRounding": 5.0,
+  "maxCastInShift": 100.0,
+  "maxLinkShift": 50.0,
+  "openingDiagonals": true,
+  "starterFootFactor": 12.0,
+  "starterFootMin": 300.0,
+  "stockLength": 12000.0,
+  "wallCornerUBars": false,
+  "wallOpeningUBars": true
+ },
+ "units": "mm",
+ "walls": [],
+ "zones": []
+}

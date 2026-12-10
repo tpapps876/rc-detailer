@@ -55,9 +55,12 @@ revit/RcDetailer.Revit/  C# Revit 2025+ add-in (.NET 8): thin host over rcd_capi
   Exchange/              DTOs mirroring the JSON schemas
   RevitIO/               Revit → model (ConcreteExporter; linked models → obstructions, ObstructionExporter), result → Rebar updated in place (RebarWriter), pour cuts → parts (PartsWriter), findings → `RCD Clashes` 3D view (ClashHighlighter), drawing set → sheets/section views (SheetWriter), edited rebar → bar overrides (EditReader), extensible storage (ProjectStore)
   Commands/              Detail rebar, Make parts, Make sheets, Pours, Load pours, Set junction, Reset bars, Approve clashes, Standard, Export model
+  Resources/Icons/       ribbon icons: SVG sources, embedded 16/32 px PNGs made by tools/guide-images
   UI/                    WinForms dialogs (StandardForm: standard switches, middle state = engine default; PourEditorForm: recipe steps + engine preview; Prompt)
 tools/ifc2rcd/           IFC → rcd.model/1 importer (Python, IfcOpenShell), fixture builder and tests
+tools/guide-images/      ribbon icon PNGs and the Revit guide's illustrations, from real engine runs of small test models (Node, Playwright)
 docs/exchange-format.md  the engine ↔ host contract
+docs/revit-addin-guide.md  build, install and first test of the Revit add-in, with an illustration of every button
 examples/                rcd_examples: sample models (stand-ins for IFC import)
 project/                 rcd_project: SQLite project file (rcd.project/1): the model document plus the history of runs
                          (open finding keys, bar id/mark/pour/signature per run); compareRuns lists bars added /
