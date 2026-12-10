@@ -788,11 +788,26 @@ std::string resultToJson(const DetailingRun& run, const Model& model, const io::
     return j.dump(2);
 }
 
-std::string runFromJson(const std::string& modelJson) {
-    const Model m = normalised(modelFromJson(modelJson));
-    const DetailingRun run = runDetailing(m);
+std::string runFromJson(const std::string& modelJson, const Logger& log) {
+    const Model m = [&] {
+        const LogStage stage(log, "read model");
+        log.debug(stage.name(), std::to_string(modelJson.size()) + " bytes");
+        return normalised(modelFromJson(modelJson));
+    }();
+    const DetailingRun run = runDetailing(m, log);
+    const LogStage stage(log, "write result");
     const auto saved = drawingSetFromJson(modelJson);
     return resultToJson(run, m, saved ? *saved : io::defaultDrawingSet(run, m), presentationFromJson(modelJson));
+}
+
+std::string logToJson(const std::vector<LogRecord>& records) {
+    json out = {{"schema", kLogSchema}, {"records", json::array()}};
+    for (const auto& r : records) {
+        json j = {{"level", std::string(toString(r.level))}, {"stage", r.stage}, {"message", r.message}};
+        if (r.durationMs) j["ms"] = std::round(*r.durationMs * 10) / 10;
+        out["records"].push_back(std::move(j));
+    }
+    return out.dump();
 }
 
 }  // namespace rcd::exchange

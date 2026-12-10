@@ -21,6 +21,7 @@ core/                    rcd_core: the engine (no I/O)
     geometry.hpp         Vec3, Box3, Plane, Piece (convex: box clipped by planes), Solid (union of pieces), BreakPlane, span maths
     model.hpp            ConcreteElement, Pour, Column, Bar, Issue, Model
     engine.hpp           runDetailing(): the single entry point for front ends
+    log.hpp              Logger / LogSink / LogStage: the engine's run log, written to a sink the front end supplies
     codes/ec2.hpp        EC2 + UK NA: bond, laps, column link rules
     codes/bs8666.hpp     shape codes, radii, scheduling lengths
     hosting/pour_builder.hpp   users make hosts: combine elements, split with break planes
@@ -54,9 +55,12 @@ revit/RcDetailer.Revit/  C# Revit 2025+ add-in (.NET 8): thin host over rcd_capi
   Native/                P/Invoke wrapper
   Exchange/              DTOs mirroring the JSON schemas
   RevitIO/               Revit → model (ConcreteExporter; linked models → obstructions, ObstructionExporter), result → Rebar updated in place (RebarWriter), pour cuts → parts (PartsWriter), findings → `RCD Clashes` 3D view (ClashHighlighter), drawing set → sheets/section views (SheetWriter), edited rebar → bar overrides (EditReader), extensible storage (ProjectStore)
-  Commands/              Detail rebar, Make parts, Make sheets, Pours, Load pours, Set junction, Reset bars, Approve clashes, Standard, Export model
+  Native/Engine          the one way commands run the engine: DTOs in/out, engine log into the run log
+  Commands/              RcdCommand (base: run log, failure dialog), Detail rebar, Make parts, Make sheets, Pours, Load pours, Set junction, Reset bars, Approve clashes, Standard, Export model, Report issue, Open logs
+  Diagnostics/           Revit-free: RunLog (per-run log file), IssueReport (report bundle zip, prefilled GitHub issue link)
   Resources/Icons/       ribbon icons: SVG sources, embedded 16/32 px PNGs made by tools/guide-images
-  UI/                    WinForms dialogs (StandardForm: standard switches, middle state = engine default; PourEditorForm: recipe steps + engine preview; Prompt)
+  UI/                    WinForms dialogs (StandardForm: standard switches, middle state = engine default; PourEditorForm: recipe steps + engine preview; Prompt), ReportDialog (result / failure dialogs with "Report this problem")
+revit/RcDetailer.Revit.Tests/  xunit tests of the add-in's Revit-free code (net8.0, no Revit or Windows needed)
 tools/ifc2rcd/           IFC → rcd.model/1 importer (Python, IfcOpenShell), fixture builder and tests
 tools/guide-images/      ribbon icon PNGs and the Revit guide's illustrations, from real engine runs of small test models (Node, Playwright)
 docs/exchange-format.md  the engine ↔ host contract
@@ -85,6 +89,20 @@ Revit elements ──ConcreteExporter──► rcd.model/1 (+ pour recipe from P
 - **Pour editor.** The Pours button edits the stored recipe: combine (selected pours, or pours of elements picked in Revit), split, sequence, rename, remove and reorder steps. Every change re-runs the engine on the live model to preview the pours (`PourRecipe` builds the ops; the form is Revit-free). Save stores only the recipe.
 - **Sheets follow the engine's drawing set.** `rcd.result/1` carries each view's region (`box`, `lookAlong`) and resolved style, so Revit makes the same views without re-deriving geometry. `SheetWriter` finds or creates sheet `RCD-<id>` and view `RCD <view id>`: a section for X/Y (section box = region, viewer on the low-coordinate side) or a structural plan for Z (level at or below the cut, view range = the slice), places views on the sheet, and maps styles: SingleLine → Coarse detail level, AllBars/Typical → Fine; Typical hides non-typical rebar; member styles override per member (detail level is per view, so a SingleLine member in a Fine view is reported); bars not hosted by a pour view's pour are halftone.
 - **Planned:** pull Revit-side edits back as overrides.
+
+## Logging and issue reports
+
+```
+core LogStage / Logger ──► LogSink (front end's) ──► rcd_capi: rcd.log/1 JSON ──► RunLog ──► %LOCALAPPDATA%\RcDetailer\logs\rcd-<date>.log
+                                                     CLI: <out>/run.log                 │ failure or "Report issue"
+                                                                                        ▼
+                                          report zip (report, run log, today's log, model.json) + prefilled GitHub issue
+```
+- **Core logs through an interface, never to a file.** `runDetailing(model, log)` takes a `Logger` (a non-owning handle to a `LogSink`); a default `Logger` drops everything, so nothing changes for callers that do not log. No globals: the sink is passed in.
+- **Stages are RAII.** `LogStage` writes `done` with the elapsed time when a stage ends, or `failed` at ERROR when it is left by an exception, without catching it. Each member is its own stage (`detail column C1`), so a crash names the member.
+- **The log is not the result.** Detailing problems stay `Issue`s in `rcd.result/1`; the log says what the run did. It crosses the C API as `rcd.log/1` (`rcd_run_with_log`), returned on failure too.
+- **Revit:** every command derives from `RcdCommand`, which opens a `RunLog` (one line per event, tagged with a run id, in a daily file kept 30 days) and logs Revit / add-in / engine versions, warnings, the engine log and any exception with its stack. Failures and result dialogs offer **Report this problem**; the ribbon's Support panel has **Report issue** (for wrong results without an error) and **Open logs**.
+- **Reports need no credentials in the add-in.** `IssueReport` writes a zip (report, this run's log, today's log, the last model sent to the engine) to `%LOCALAPPDATA%\RcDetailer\reports`, opens its folder, and opens a GitHub new-issue page with title, environment and the last log lines filled in (label `revit-report`, URL kept under 7 KB). The user drags the zip in and submits. Trade-off: one click and a drag per report, instead of a silent upload, which would need a token in the add-in or a relay service to hold it.
 
 ## Data flow (engine)
 

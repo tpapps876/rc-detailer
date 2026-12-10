@@ -45,7 +45,7 @@ dotnet build revit\RcDetailer.Revit\RcDetailer.Revit.csproj -c Release
    ```
    (use `...\Addins\2026\` for Revit 2026). The manifest names the assembly without a path, so `RcDetailer.addin`, `RcDetailer.Revit.dll` and `rcd_capi.dll` must sit side by side in that folder.
 3. Start Revit. It asks whether to load the unsigned add-in: choose **Always Load**.
-4. An **RC Detailer** ribbon tab appears with the Detailing panel and ten buttons:
+4. An **RC Detailer** ribbon tab appears with the Detailing panel (ten buttons) and the Support panel (two):
 
 ![RC Detailer ribbon tab](images/revit-guide/ribbon.png)
 
@@ -147,9 +147,16 @@ Icons as they appear on the ribbon (32 px) and in small form (16 px):
 
 ![Export model dialog](images/revit-guide/export-dialog.png)
 
+### Report issue (Support panel)
+- **Does:** for a problem without an error message (wrong bars, a missing view). Asks for one line, runs the engine on the current model, writes a report zip and opens a prefilled GitHub issue plus the folder holding the zip.
+- **You:** drag the zip into the issue, add what you expected, submit.
+
+### Open logs (Support panel)
+- **Does:** opens `%LOCALAPPDATA%\RcDetailer\logs`.
+
 ## 6. Where output and errors go
 
-The add-in writes **into the Revit project**; it writes no files or log files of its own.
+The add-in writes **into the Revit project**, plus its own log and report files.
 
 | What | Where |
 |---|---|
@@ -159,7 +166,9 @@ The add-in writes **into the Revit project**; it writes no files or log files of
 | Sheets and views | `RCD-<id>` sheets, `RCD <view>` views (**Make sheets**) |
 | Pour recipe, standard, overrides, run state | Extensible storage inside the `.rvt` (saved with the project) |
 | Model JSON | The file you choose in **Export model** |
-| Engine errors (bad model, crash in the engine) | Revit's *External Command failed* dialog: `Detailing engine error (<status>): <message>` |
+| Engine errors (bad model, crash in the engine) | The add-in's *<command> failed* dialog: `Detailing engine error (<status>): <message>`, with **Report this problem** |
+| Log of every run | `%LOCALAPPDATA%\RcDetailer\logs\rcd-<date>.log` (kept 30 days): versions, warnings, engine stages and timings, errors with stack traces |
+| Problem reports | `%LOCALAPPDATA%\RcDetailer\reports\rcd-report-*.zip` (report, logs, model JSON), attached to a GitHub issue labelled `revit-report` |
 | Revit-side record of everything | Revit journal files: `%LOCALAPPDATA%\Autodesk\Revit\Autodesk Revit 2025\Journals\` (newest `journal.*.txt`) |
 
 ## 7. Troubleshooting
@@ -169,7 +178,7 @@ The add-in writes **into the Revit project**; it writes no files or log files of
 - **`DllNotFoundException: rcd_capi`:** `rcd_capi.dll` is missing from the add-ins folder. Rebuild step 1 and copy it over.
 - **`[FAILED] ... no rebar bar type for N mm`:** add a Rebar Bar Type named `H<N>` (see 4.1).
 - **Wrong bar sizes or counts:** check the RCD parameters are *Integer* (see 4.3).
-- **Anything else:** send the dialog text (or a screenshot), the newest journal file and the JSON from **Export model**.
+- **Anything else:** click **Report this problem** in the error dialog (or **Report issue** on the Support panel) and drag the report zip into the GitHub issue it opens.
 
 ## 8. Regenerating the icons and pictures
 

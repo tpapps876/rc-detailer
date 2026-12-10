@@ -7,7 +7,6 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
 using RcDetailer.Revit.Exchange;
-using RcDetailer.Revit.Native;
 using RcDetailer.Revit.RevitIO;
 using RcDetailer.Revit.UI;
 
@@ -19,67 +18,55 @@ namespace RcDetailer.Revit.Commands
     /// Revit and reopens it. Save stores the recipe; nothing else in the model changes.
     /// </summary>
     [Transaction(TransactionMode.Manual)]
-    public sealed class PourEditorCommand : IExternalCommand
+    public sealed class PourEditorCommand : RcdCommand
     {
-        public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
+        protected override string Name => "Pours";
+
+        private protected override Result Run(CommandContext ctx)
         {
-            var uidoc = data.Application.ActiveUIDocument;
+            var uidoc = ctx.UiDoc;
             var doc = uidoc.Document;
-            try
+            var stored = ProjectStore.LoadModelJson(doc);
+            var saved = (stored == null ? null : Json.ReadModel(stored)) ?? new ModelDto();
+            var recipe = (JsonArray)saved.PourRecipe.DeepClone();
+            var live = ModelBuilder.Build(doc, new List<string>());
+
+            (List<PourDto>, string?) Preview(JsonArray steps)
             {
-                var stored = ProjectStore.LoadModelJson(doc);
-                var saved = (stored == null ? null : Json.ReadModel(stored)) ?? new ModelDto();
-                var recipe = (JsonArray)saved.PourRecipe.DeepClone();
-                var live = ModelBuilder.Build(doc, new List<string>());
-
-                (List<PourDto>, string?) Preview(JsonArray steps)
+                try
                 {
-                    try
-                    {
-                        live.PourRecipe = (JsonArray)steps.DeepClone();
-                        return (Json.ReadResult(RcdNative.Run(Json.Write(live))).Pours, null);
-                    }
-                    catch (Exception ex)
-                    {
-                        return (new List<PourDto>(), ex.Message);
-                    }
+                    live.PourRecipe = (JsonArray)steps.DeepClone();
+                    return (ctx.Engine.Run(live).Pours, null);
                 }
-
-                while (true)
+                catch (Exception ex)
                 {
-                    using var form = new PourEditorForm(recipe, Preview);
-                    var answer = form.ShowDialog();
-                    if (answer == System.Windows.Forms.DialogResult.OK) break;
-                    if (answer != System.Windows.Forms.DialogResult.Retry) return Result.Cancelled;
-                    CombinePicked(uidoc, form);
+                    ctx.Log.Warning($"Pour preview failed: {ex.Message}");
+                    return (new List<PourDto>(), ex.Message);
                 }
-
-                saved.PourRecipe = recipe;
-                using var tx = new Transaction(doc, "RC Detailer: pours");
-                tx.Start();
-                ProjectStore.SaveModelJson(doc, Json.Write(saved));
-                tx.Commit();
-                return Result.Succeeded;
             }
-            catch (Exception ex)
+
+            while (true)
             {
-                message = ex.Message;
-                return Result.Failed;
+                using var form = new PourEditorForm(recipe, Preview);
+                var answer = form.ShowDialog();
+                if (answer == System.Windows.Forms.DialogResult.OK) break;
+                if (answer != System.Windows.Forms.DialogResult.Retry) return Result.Cancelled;
+                CombinePicked(uidoc, form);
             }
+
+            saved.PourRecipe = recipe;
+            using var tx = new Transaction(doc, "RC Detailer: pours");
+            tx.Start();
+            ProjectStore.SaveModelJson(doc, Json.Write(saved));
+            tx.Commit();
+            return Result.Succeeded;
         }
 
         /// <summary>Adds a combine step for the pours holding the picked elements (cancel adds nothing).</summary>
         private static void CombinePicked(UIDocument uidoc, PourEditorForm form)
         {
             IList<Reference> picked;
-            try
-            {
-                picked = uidoc.Selection.PickObjects(ObjectType.Element, "Pick the elements to cast together, then Finish");
-            }
-            catch (Autodesk.Revit.Exceptions.OperationCanceledException)
-            {
-                return;
-            }
+            picked = uidoc.Selection.PickObjects(ObjectType.Element, "Pick the elements to cast together, then Finish");
             var ids = picked.Select(r => uidoc.Document.GetElement(r)?.UniqueId).OfType<string>();
             var pours = form.PoursOf(ids);
             if (pours.Count < 2)

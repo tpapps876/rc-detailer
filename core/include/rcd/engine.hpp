@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "rcd/log.hpp"
 #include "rcd/model.hpp"
 
 namespace rcd {
@@ -30,6 +31,8 @@ struct DetailingRun {
 Model normalised(const Model& model);
 
 // Throws std::invalid_argument if the pour recipe is invalid.
-DetailingRun runDetailing(const Model& model);
+// `log` receives each stage (pours, each member, hosting, marks, checks) with counts and timings;
+// a stage left by an exception is logged as failed, naming the member being detailed.
+DetailingRun runDetailing(const Model& model, const Logger& log = {});
 
 }  // namespace rcd

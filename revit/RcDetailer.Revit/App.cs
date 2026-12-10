@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Windows.Media.Imaging;
 using Autodesk.Revit.UI;
 using RcDetailer.Revit.Commands;
+using RcDetailer.Revit.Diagnostics;
 
 namespace RcDetailer.Revit
 {
@@ -10,6 +11,21 @@ namespace RcDetailer.Revit
     public sealed class App : IExternalApplication
     {
         public Result OnStartup(UIControlledApplication app)
+        {
+            try
+            {
+                CreateRibbon(app);
+                return Result.Succeeded;
+            }
+            catch (Exception ex)
+            {
+                using var log = new RunLog("Startup");
+                log.Error(ex);
+                return Result.Failed;
+            }
+        }
+
+        private static void CreateRibbon(UIControlledApplication app)
         {
             const string tab = "RC Detailer";
             app.CreateRibbonTab(tab);
@@ -34,7 +50,12 @@ namespace RcDetailer.Revit
                 "Company-standard switches: opening U-bars and diagonals, corner U-bars, clash fixing.");
             Add(panel, "rcd_export", "Export\nmodel", typeof(ExportModelCommand), "export",
                 "Write the model as rcd.model/1 JSON for the rcd CLI.");
-            return Result.Succeeded;
+
+            var support = app.CreateRibbonPanel(tab, "Support");
+            Add(support, "rcd_report", "Report\nissue", typeof(ReportIssueCommand), "report",
+                "Report a problem: opens a prefilled GitHub issue and a report file (log + model) to attach.");
+            Add(support, "rcd_logs", "Open\nlogs", typeof(OpenLogsCommand), "logs",
+                "Open the log folder (%LOCALAPPDATA%\\RcDetailer\\logs). Every run is logged there.");
         }
 
         public Result OnShutdown(UIControlledApplication app) => Result.Succeeded;

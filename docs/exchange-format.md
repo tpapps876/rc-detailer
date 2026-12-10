@@ -1,6 +1,6 @@
 # Exchange format
 
-The engine talks to Revit (and any other host) only through two JSON documents.
+The engine talks to Revit (and any other host) only through two JSON documents, plus the engine's log of each run.
 Units are millimetres. Schemas are versioned; breaking changes bump the number.
 
 ```
@@ -65,7 +65,16 @@ Revit needs one host element per bar. The engine picks it (`exportHost`):
 the source elements of the bar's **host pour**, the one holding most of the bar, with the bar's own member element winning ties.
 So a starter cast in the base is hosted on the foundation, and a column link inside slab concrete stays on the column.
 
+## `rcd.log/1` (engine → host, diagnostics)
+
+The engine's log of one run, for the host's own log file and issue reports. Not part of the result: detailing problems stay `issues[]`.
+
+| Field | Meaning |
+|---|---|
+| `records[]` | In order: `level` (`DEBUG`/`INFO`/`WARNING`/`ERROR`), `stage` (`capi`, `read model`, `run`, `normalise`, `pours`, `detail <kind> <member>`, `detail`, `overrides`, `hosting`, `marks`, `checks`, `resolve clashes`, `write result`), `message`, optional `ms` (on a stage's `done` / `failed` record: elapsed time, 0.1 ms). A stage left by an exception logs `failed` at `ERROR` (so the member being detailed is named); a failed run ends with an `ERROR` record from `capi` holding the error message. |
+
 ## C API (`capi/include/rcd_capi.h`)
 - `int rcd_run(const char* model_json, char** result_json)`: returns `RCD_OK` or an error code; `result_json` is the result or `{"error": "..."}`.
+- `int rcd_run_with_log(const char* model_json, char** result_json, char** log_json)`: as `rcd_run`; when `log_json` is not null it is set to an `rcd.log/1` document, on success and on failure. The Revit add-in uses this.
 - `char* rcd_example_model(void)`, `const char* rcd_version(void)`, `void rcd_free(char*)`.
 - Strings are UTF-8; always free returned strings with `rcd_free`.

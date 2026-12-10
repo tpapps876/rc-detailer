@@ -21,27 +21,27 @@ namespace RcDetailer.Revit.Native
         private static extern IntPtr rcd_version();
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
-        private static extern int rcd_run(byte[] modelJsonUtf8, out IntPtr resultJson);
+        private static extern int rcd_run_with_log(byte[] modelJsonUtf8, out IntPtr resultJson, out IntPtr logJson);
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         private static extern void rcd_free(IntPtr p);
 
         public static string Version() => Marshal.PtrToStringUTF8(rcd_version()) ?? "?";
 
-        /// <summary>Runs the engine. Throws RcdException with the engine's message on failure.</summary>
-        public static string Run(string modelJson)
+        /// <summary>Runs the engine: the result (or {"error": ...}) and its rcd.log/1 log, both as JSON.
+        /// Never throws for an engine failure: the status says what happened. Use <see cref="Engine"/>.</summary>
+        public static (Status Status, string Result, string Log) RunWithLog(string modelJson)
         {
             var bytes = System.Text.Encoding.UTF8.GetBytes(modelJson + "\0");
-            var status = (Status)rcd_run(bytes, out var result);
+            var status = (Status)rcd_run_with_log(bytes, out var result, out var log);
             try
             {
-                var text = Marshal.PtrToStringUTF8(result) ?? string.Empty;
-                if (status != Status.Ok) throw new RcdException(status, text);
-                return text;
+                return (status, Marshal.PtrToStringUTF8(result) ?? string.Empty, Marshal.PtrToStringUTF8(log) ?? string.Empty);
             }
             finally
             {
                 rcd_free(result);
+                rcd_free(log);
             }
         }
     }

@@ -28,7 +28,7 @@ enum rcd_status {
     RCD_INTERNAL_ERROR = 4
 };
 
-/* Engine version, e.g. "0.2.0". Static string; do not free. */
+/* Engine version, e.g. "0.3.0". Static string; do not free. */
 RCD_API const char* rcd_version(void);
 
 /*
@@ -36,6 +36,14 @@ RCD_API const char* rcd_version(void);
  * On error, *result_json is {"error": "..."}. Always free it with rcd_free.
  */
 RCD_API int rcd_run(const char* model_json, char** result_json);
+
+/*
+ * As rcd_run, and if log_json is not null, *log_json is an rcd.log/1 document: the engine's
+ * stages, counts and timings for this run, ending with an ERROR record when it failed (the
+ * stage that failed, e.g. "detail column C1", is logged too). Set on success and on error;
+ * free it with rcd_free. Hosts write it to their own log file.
+ */
+RCD_API int rcd_run_with_log(const char* model_json, char** result_json, char** log_json);
 
 /* Returns the built-in example model as rcd.model/1 JSON. Free with rcd_free. */
 RCD_API char* rcd_example_model(void);

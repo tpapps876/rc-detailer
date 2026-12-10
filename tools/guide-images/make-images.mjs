@@ -27,11 +27,13 @@ const MOCKUP = 'Illustration: mock-up of the add-in. Not a Revit screenshot.';
 const DIALOG_FROM_ENGINE = 'Illustration: mock-up of the add-in dialog, text from a real engine run. Not a Revit screenshot.';
 const FROM_ENGINE = 'Illustration drawn from a real RC Detailer engine run. Not a Revit screenshot.';
 
-// Ribbon buttons in App.cs order: icon file, label (\n = line break as on the ribbon).
+// Ribbon buttons in App.cs order: icon file, label (\n = line break as on the ribbon), panel.
+const SUPPORT = [['report', 'Report\nissue'], ['logs', 'Open\nlogs']];
 const BUTTONS = [
   ['detail', 'Detail\nrebar'], ['sheets', 'Make\nsheets'], ['parts', 'Make\nparts'], ['pours', 'Pours'],
   ['load-pours', 'Load\npours'], ['junction', 'Set\njunction'], ['reset', 'Reset\nbars'],
   ['approve', 'Approve\nclashes'], ['standard', 'Standard'], ['export', 'Export\nmodel'],
+  ...SUPPORT,
 ];
 
 // Revit names pours after the element's UniqueId; members after the element's Mark.
@@ -82,8 +84,10 @@ const taskDialog = (text, opts = {}) => dialog('RC Detailer',
 
 function ribbon() {
   const tabs = ['File', 'Architecture', 'Structure', 'Insert', 'Annotate', 'View', 'Manage', 'Add-Ins', 'RC Detailer'];
-  const buttons = BUTTONS.map(([name, label], i) => `<div class="rb" ${i === 0 ? 'style="background:#dbeafe;outline:1px solid #93c5fd"' : ''}>
-      <img src="${svgData(icon(name))}" width="32" height="32"><span>${esc(label).replace('\n', '<br>')}</span></div>`).join('');
+  const support = new Set(SUPPORT.map(([name]) => name));
+  const button = ([name, label]) => `<div class="rb" ${name === 'detail' ? 'style="background:#dbeafe;outline:1px solid #93c5fd"' : ''}>
+      <img src="${svgData(icon(name))}" width="32" height="32"><span>${esc(label).replace('\n', '<br>')}</span></div>`;
+  const panel = (title, list) => `<div class="panel"><div class="row">${list.map(button).join('')}</div><div class="pname">${title}</div></div>`;
   return page(`<style>
     .ribbon { background: #fff; border: 1px solid #b8c0ca; }
     .tabs { display: flex; background: #2b3440; padding: 0 6px; }
@@ -97,8 +101,8 @@ function ribbon() {
   </style>
   <div class="ribbon">
     <div class="tabs">${tabs.map((t) => `<span class="${t === 'RC Detailer' ? 'on' : ''}">${t}</span>`).join('')}</div>
-    <div class="panel"><div class="row">${buttons}</div><div class="pname">Detailing</div></div>
-  </div>`, 720);
+    ${panel('Detailing', BUTTONS.filter(([name]) => !support.has(name)))}${panel('Support', SUPPORT)}
+  </div>`, 840);
 }
 
 function iconSheet() {
