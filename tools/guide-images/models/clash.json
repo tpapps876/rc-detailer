@@ -1,0 +1,175 @@
+{
+ "barOverrides": [],
+ "beams": [
+  {
+   "id": "B1",
+   "elementId": "B1",
+   "design": {
+    "bottom": {
+     "count": 3,
+     "dia": 20
+    },
+    "top": {
+     "count": 2,
+     "dia": 16
+    },
+    "cover": 30.0,
+    "fck": 32,
+    "fyk": 500,
+    "linkDia": 8,
+    "linkSpacing": 200.0
+   }
+  }
+ ],
+ "castIns": [],
+ "clashRules": {
+  "approved": [],
+  "barTolerance": 0.5,
+  "castInClearance": 0.0,
+  "obstructionClearance": 0.0,
+  "previousKeys": []
+ },
+ "columns": [
+  {
+   "id": "C1",
+   "elementId": "C1",
+   "b": 400.0,
+   "h": 400.0,
+   "x": 0.0,
+   "y": 0.0,
+   "zBase": 0.0,
+   "zTop": 3000.0,
+   "design": {
+    "barCount": 6,
+    "barDia": 20,
+    "barsAlongB": 2,
+    "barsAlongH": 2,
+    "cover": 40.0,
+    "fck": 32,
+    "fyk": 500,
+    "linkDia": 8
+   }
+  },
+  {
+   "id": "C2",
+   "elementId": "C2",
+   "b": 400.0,
+   "h": 400.0,
+   "x": 6000.0,
+   "y": 0.0,
+   "zBase": 0.0,
+   "zTop": 3000.0,
+   "design": {
+    "barCount": 6,
+    "barDia": 20,
+    "barsAlongB": 2,
+    "barsAlongH": 2,
+    "cover": 40.0,
+    "fck": 32,
+    "fyk": 500,
+    "linkDia": 8
+   }
+  }
+ ],
+ "detailGroups": [],
+ "elements": [
+  {
+   "id": "C1",
+   "kind": "Column",
+   "externalId": "",
+   "box": {
+    "min": [
+     -200,
+     -200,
+     0
+    ],
+    "max": [
+     200,
+     200,
+     3000
+    ]
+   }
+  },
+  {
+   "id": "C2",
+   "kind": "Column",
+   "externalId": "",
+   "box": {
+    "min": [
+     5800,
+     -200,
+     0
+    ],
+    "max": [
+     6200,
+     200,
+     3000
+    ]
+   }
+  },
+  {
+   "id": "B1",
+   "kind": "Beam",
+   "externalId": "",
+   "box": {
+    "min": [
+     -200,
+     -150,
+     2400
+    ],
+    "max": [
+     6200,
+     150,
+     3000
+    ]
+   }
+  }
+ ],
+ "junctions": [],
+ "obstructions": [
+  {
+   "id": "D1",
+   "discipline": "MEP",
+   "description": "Duct 300x300",
+   "externalId": "",
+   "source": "MEP.rvt",
+   "box": {
+    "min": [
+     2850,
+     -600,
+     2550
+    ],
+    "max": [
+     3150,
+     600,
+     2850
+    ]
+   }
+  }
+ ],
+ "openings": [],
+ "pourRecipe": [],
+ "schema": "rcd.model/1",
+ "slabs": [],
+ "standard": {
+  "autoResolveClashes": true,
+  "crankClashes": true,
+  "crankSlope": 6.0,
+  "firstLinkOffset": 50.0,
+  "foundationBottomCover": 75.0,
+  "foundationMatAllowance": 40.0,
+  "lapRounding": 25.0,
+  "lengthRounding": 5.0,
+  "maxCastInShift": 100.0,
+  "maxLinkShift": 50.0,
+  "openingDiagonals": true,
+  "starterFootFactor": 12.0,
+  "starterFootMin": 300.0,
+  "stockLength": 12000.0,
+  "wallCornerUBars": false,
+  "wallOpeningUBars": true
+ },
+ "units": "mm",
+ "walls": [],
+ "zones": []
+}
